@@ -1,0 +1,123 @@
+// Renders a WAV file through the grain engine, the way a DAW would feed it.
+
+#include "GrainEngine.h"
+
+#define DR_WAV_IMPLEMENTATION
+#include <dr_wav.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace
+{
+const char* usage =
+    "Usage: nebula-render input.wav output.wav [options]\n"
+    "  --size ms          grain length (120)\n"
+    "  --density n        overlapping grains (4)\n"
+    "  --position ms      how far back grains start (200)\n"
+    "  --pitch semitones  (0)\n"
+    "  --texture 0..1     (0)\n"
+    "  --mix 0..1         (1)\n"
+    "  --seed n           random sequence (1)\n"
+    "  --block samples    buffer size to simulate (512)\n"
+    "  --tail seconds     silence added after the input (2)\n";
+
+int fail (const std::string& message)
+{
+    std::fprintf (stderr, "%s\n%s", message.c_str(), usage);
+    return 1;
+}
+}
+
+int main (int argc, char** argv)
+{
+    std::map<std::string, double> options {
+        { "--size", 120 }, { "--density", 4 }, { "--position", 200 }, { "--pitch", 0 }, { "--texture", 0 },
+        { "--mix", 1 }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
+    };
+    if (argc < 3)
+        return fail ("An input and an output file are needed.");
+    for (int i = 3; i < argc; i += 2)
+    {
+        const auto option = options.find (argv[i]);
+        if (option == options.end())
+            return fail (std::string ("Unknown option: ") + argv[i]);
+        if (i + 1 >= argc)
+            return fail (std::string ("Missing value for ") + argv[i]);
+        char* end = nullptr;
+        option->second = std::strtod (argv[i + 1], &end);
+        if (end == argv[i + 1] || *end != 0 || ! std::isfinite (option->second))
+            return fail (std::string ("Not a number: ") + argv[i + 1]);
+    }
+    if (options["--block"] < 1 || options["--tail"] < 0 || options["--seed"] < 0)
+        return fail ("--block must be at least 1, and --tail and --seed cannot be negative.");
+
+    unsigned int channels = 0, sampleRate = 0;
+    drwav_uint64 frames = 0;
+    float* interleaved = drwav_open_file_and_read_pcm_frames_f32 (argv[1], &channels, &sampleRate, &frames, nullptr);
+    if (interleaved == nullptr)
+        return fail (std::string ("Could not read ") + argv[1]);
+
+    const auto total = static_cast<std::size_t> (frames) + static_cast<std::size_t> (options["--tail"] * sampleRate);
+    std::vector<float> left (total), right (total);
+    for (std::size_t i = 0; i < frames; ++i)
+    {
+        left[i] = interleaved[i * channels];
+        right[i] = interleaved[i * channels + (channels > 1 ? 1 : 0)];
+    }
+    drwav_free (interleaved, nullptr);
+
+    nebula::GrainEngine engine;
+    engine.setParams ({ .sizeMs = static_cast<float> (options["--size"]),
+                        .density = static_cast<float> (options["--density"]),
+                        .positionMs = static_cast<float> (options["--position"]),
+                        .pitchSemitones = static_cast<float> (options["--pitch"]),
+                        .texture = static_cast<float> (options["--texture"]),
+                        .mix = static_cast<float> (options["--mix"]) });
+    engine.prepare ({ .sampleRate = static_cast<double> (sampleRate),
+                      .seed = static_cast<std::uint64_t> (options["--seed"]) });
+
+    const auto begin = std::chrono::steady_clock::now();
+    const auto block = static_cast<std::size_t> (options["--block"]);
+    for (std::size_t pos = 0; pos < total; pos += block)
+    {
+        float* io[] { left.data() + pos, right.data() + pos };
+        engine.process (io, 2, io, 2, static_cast<int> (std::min (block, total - pos)));
+    }
+    const double seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - begin).count();
+
+    std::vector<float> out (total * 2);
+    float peak = 0.0f;
+    for (std::size_t i = 0; i < total; ++i)
+    {
+        out[2 * i] = left[i];
+        out[2 * i + 1] = right[i];
+        peak = std::max ({ peak, std::abs (left[i]), std::abs (right[i]) });
+    }
+
+    drwav_data_format format {};
+    format.container = drwav_container_riff;
+    format.format = DR_WAVE_FORMAT_IEEE_FLOAT;
+    format.channels = 2;
+    format.sampleRate = sampleRate;
+    format.bitsPerSample = 32;
+    drwav wav;
+    if (! drwav_init_file_write (&wav, argv[2], &format, nullptr))
+        return fail (std::string ("Could not write ") + argv[2]);
+    const auto writtenFrames = drwav_write_pcm_frames (&wav, total, out.data());
+    drwav_uninit (&wav);
+    if (writtenFrames != total)
+        return fail (std::string ("Could not finish writing ") + argv[2]);
+
+    std::printf ("%s: %llu grains, peak %.1f dBFS, %.2f%% of one core\n", argv[2],
+                 static_cast<unsigned long long> (engine.grainsStarted()),
+                 20.0 * std::log10 (std::max (peak, 1.0e-9f)),
+                 100.0 * seconds * sampleRate / static_cast<double> (total));
+    return 0;
+}

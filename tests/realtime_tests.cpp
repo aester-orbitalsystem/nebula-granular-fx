@@ -18,6 +18,15 @@ void* operator new (std::size_t size)
     if (void* p = std::malloc (size ? size : 1)) return p;
     throw std::bad_alloc();
 }
+void* operator new (std::size_t size, std::align_val_t align)
+{
+    if (watching) ++allocations;
+    const auto a = static_cast<std::size_t> (align);
+    if (void* p = std::aligned_alloc (a, (size + a - 1) / a * a)) return p;
+    throw std::bad_alloc();
+}
+void operator delete (void* p, std::align_val_t) noexcept { std::free (p); }
+void operator delete (void* p, std::size_t, std::align_val_t) noexcept { std::free (p); }
 void operator delete (void* p) noexcept { std::free (p); }
 void operator delete (void* p, std::size_t) noexcept { std::free (p); }
 
@@ -31,7 +40,7 @@ TEST_CASE ("no memory allocation while processing")
     watching = true;
     for (int i = 0; i < 20; ++i)
     {
-        e.setParams ({ .sizeMs = 20.0f + 30.0f * static_cast<float> (i), .density = 60, .texture = 1 });
+        e.setParams ({ .sizeMs = 20.0f + 30.0f * static_cast<float> (i), .density = 60, .pitchSemitones = i % 4 < 2 ? 3.0f : 0.0f, .texture = 1, .freeze = i % 3 == 1 });
         e.process (io, 2, io, 2, 4800);
     }
     e.reset();

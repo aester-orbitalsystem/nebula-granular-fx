@@ -1,7 +1,8 @@
 #pragma once
 
-#include "core/CaptureBuffer.h"
+#include "core/FreezeRecorder.h"
 #include "core/Grain.h"
+#include "output/GlobalTranspose.h"
 #include "output/Limiter.h"
 #include "output/LinearRamp.h"
 #include "scheduler/GrainScheduler.h"
@@ -17,9 +18,10 @@ struct EngineParams
     float sizeMs = 120.0f;         // grain length
     float density = 4.0f;          // average number of overlapping grains
     float positionMs = 200.0f;     // how far back in time grains start
-    float pitchSemitones = 0.0f;   // playback speed of each grain
+    float pitchSemitones = 0.0f;   // transposes the whole processed sound, never the dry signal
     float texture = 0.0f;          // 0 = regular and focused, 1 = spread in time and space
     float mix = 1.0f;              // 0 = dry, 1 = wet
+    bool freeze = false;           // hold the recent past and granulate only that
 };
 
 struct EngineConfig
@@ -49,33 +51,29 @@ public:
     int activeGrains() const;
     std::uint64_t grainsStarted() const { return started; }
 
-    // The delay in use after limits are applied. Upward pitch needs a minimum delay.
+    // The delay in use after limits are applied. PITCH and FREEZE both need a
+    // minimum delay.
     float effectivePositionMs() const;
+
+    bool isFrozen() const { return recorder.isFrozen(); }
 
 private:
     static constexpr int maxSegment = 64;
 
-    struct GrainPlan
-    {
-        int length = 1;
-        double rate = 1.0;
-        double delay = 0.0;
-        double minDelay = 0.0;
-        double maxDelay = 0.0;
-        double spread = 0.0;    // random extra delay, in samples
-        float gain = 1.0f;
-    };
-
-    void updatePlan();
+    void updateFreeze();
     void startGrain();
+    double grainDelay() const;
+    double longestDelay() const;
     void processSegment (const float* const* input, int numInputs,
                          float* const* output, int numOutputs, int offset, int numSamples);
 
     EngineConfig config;
     EngineParams params;
-    GrainPlan plan;
-    CaptureBuffer capture;
+    int grainLength = 1;
+    float grainGain = 1.0f;
+    FreezeRecorder recorder;
     GrainScheduler scheduler;
+    GlobalTranspose transpose;
     Limiter limiter;
     LinearRamp mix;
     Random random;

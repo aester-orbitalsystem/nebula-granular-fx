@@ -23,6 +23,8 @@ public:
         remaining = 0;
     }
 
+    bool isAt (float value) const { return remaining == 0 && current == value; }
+
     float next()
     {
         if (remaining > 0)

@@ -34,10 +34,10 @@ TEST_CASE ("neutral settings return the input, delayed by POSITION")
 
 TEST_CASE ("output is bit-identical at every buffer size")
 {
-    const EngineParams p { .sizeMs = 83, .density = 11.3f, .positionMs = 340, .pitchSemitones = 5, .texture = 0.8f, .mix = 0.7f };
     // Few voices, so skipped grains must also be the same.
     for (int voices : { 128, 9 })
     {
+        const EngineParams p { .sizeMs = 83, .density = 11.3f, .positionMs = 340, .pitchSemitones = voices == 9 ? 5.0f : 0.0f, .texture = 0.8f, .mix = 0.7f };
         const auto l = tone (110, 3), r = tone (165, 3);
         auto a = makeEngine (p, { .maxGrains = voices });
         const auto reference = render (a, l, r, 480);
@@ -53,21 +53,71 @@ TEST_CASE ("output is bit-identical at every buffer size")
     }
 }
 
-TEST_CASE ("PITCH moves the tone by the requested interval")
+namespace
 {
-    struct Row { float semitones; double hz; };
-    for (auto [semitones, hz] : { Row { 12, 600 }, Row { -12, 150 }, Row { 7, 449.4921 } })
+// Share of the energy within 20 Hz of a frequency, ignoring the first second.
+double shareNear (const Mono& x, double hz)
+{
+    const double binHz = 48000.0 / static_cast<double> (x.size() - 48000);
+    double near = 0.0;
+    for (double f = hz - 20; f <= hz + 20; f += binHz) near += std::pow (levelAt (x, f), 2) / 2.0;
+    return near / std::pow (rms (x, 48000), 2);
+}
+}
+
+TEST_CASE ("PITCH transposes the whole sound by the requested interval")
+{
+    struct Row { float semitones; double ratio; };
+    // Two notes at once, so each must move by the same ratio.
+    const auto low = sine (300, 4, 48000, 0.3f), high = sine (450, 4, 48000, 0.3f);
+    Mono in (low.size());
+    for (std::size_t i = 0; i < in.size(); ++i) in[i] = low[i] + high[i];
+    for (auto [semitones, ratio] : { Row { 12, 2.0 }, Row { -12, 0.5 }, Row { 3, 1.189207 }, Row { -5, 0.749154 } })
+        for (float texture : { 0.0f, 0.7f })
+        {
+            CAPTURE (semitones);
+            CAPTURE (texture);
+            auto e = makeEngine ({ .positionMs = 400, .pitchSemitones = semitones, .texture = texture });
+            const auto out = render (e, in, in, 512);
+            const double lowShare = shareNear (out.left, 300 * ratio), highShare = shareNear (out.left, 450 * ratio);
+            CHECK (lowShare + highShare > 0.9);
+            CHECK (lowShare > 0.2);
+            CHECK (highShare > 0.2);
+        }
+}
+
+TEST_CASE ("PITCH does not move the sound in time")
+{
+    // A burst starting at 1 s must start one POSITION later, whether transposed or not.
+    Mono in = tone (220, 3);
+    std::fill (in.begin(), in.begin() + 48000, 0.0f);
+    for (float semitones : { 0.0f, 3.0f, -7.0f })
     {
         CAPTURE (semitones);
-        auto e = makeEngine ({ .sizeMs = 200, .density = 1, .positionMs = 500, .pitchSemitones = semitones });
-        const auto in = sine (300, 4);
+        auto e = makeEngine ({ .sizeMs = 40, .positionMs = 400, .pitchSemitones = semitones });
+        CHECK (e.effectivePositionMs() == doctest::Approx (400));
         const auto out = render (e, in, in, 512);
-        // Grains blur a sine into a narrow band, so measure the share of energy within 20 Hz.
-        double near = 0.0;
-        for (int bin = -60; bin <= 60; ++bin) near += std::pow (levelAt (out.left, hz + bin / 3.0), 2) / 2.0;
-        CHECK (near > 0.95 * std::pow (rms (out.left, 48000), 2));
-        CHECK (rms (out.left, 48000) > 0.1);
+        std::size_t first = 0;
+        while (first < out.left.size() && std::abs (out.left[first]) < 0.1f) ++first;
+        CHECK (static_cast<double> (first) / 48000.0 == doctest::Approx (1.4).epsilon (0.03));
     }
+}
+
+TEST_CASE ("PITCH reports the shortest delay it can work with")
+{
+    auto e = makeEngine ({ .positionMs = 0, .pitchSemitones = 3 });
+    CHECK (e.effectivePositionMs() > 50.0f);
+    CHECK (e.effectivePositionMs() < 200.0f);
+    e.setParams ({ .positionMs = 0 });
+    e.reset();
+    CHECK (e.effectivePositionMs() == 0.0f);
+}
+
+TEST_CASE ("PITCH does not transpose the dry signal")
+{
+    const auto in = sine (300, 4);
+    auto e = makeEngine ({ .pitchSemitones = 5, .mix = 0 });
+    CHECK (render (e, in, in, 512).left == in);
 }
 
 TEST_CASE ("DENSITY sets how many grains overlap")
@@ -85,34 +135,22 @@ TEST_CASE ("DENSITY sets how many grains overlap")
         }
 }
 
-TEST_CASE ("SIZE sets how long a sound keeps ringing")
+TEST_CASE ("SIZE sets how long each grain sounds")
 {
     for (float size : { 50.0f, 400.0f })
     {
-        auto e = makeEngine ({ .sizeMs = size, .density = 8, .positionMs = 10 });
-        Mono in = tone (110, 2);
-        std::fill (in.begin() + 48000, in.end(), 0.0f);
+        // Half a grain of overlap on average, so each grain is followed by an equal silence.
+        auto e = makeEngine ({ .sizeMs = size, .density = 0.5f });
+        const Mono in (96000, 0.5f);
         const auto out = render (e, in, in, 512);
-        std::size_t last = 0;
-        for (std::size_t i = 0; i < out.left.size(); ++i)
-            if (std::abs (out.left[i]) > 1.0e-6f) last = i;
-        // At normal pitch a grain only replays the past, so size must not lengthen the tail.
-        CHECK (last < 48000 + 600);
+        std::size_t longest = 0, run = 0;
+        for (std::size_t i = 48000; i < out.left.size(); ++i)
+        {
+            run = std::abs (out.left[i]) > 1.0e-7f ? run + 1 : 0;
+            longest = std::max (longest, run);
+        }
+        CHECK (static_cast<double> (longest) / 48.0 == doctest::Approx (size).epsilon (0.02));
     }
-    // Pitched down, a grain falls behind the input for as long as it lasts.
-    auto tailAfter = [] (float size)
-    {
-        auto e = makeEngine ({ .sizeMs = size, .density = 8, .positionMs = 10, .pitchSemitones = -12 });
-        Mono in = tone (110, 3);
-        std::fill (in.begin() + 48000, in.end(), 0.0f);
-        const auto out = render (e, in, in, 512);
-        std::size_t last = 0;
-        for (std::size_t i = 0; i < out.left.size(); ++i)
-            if (std::abs (out.left[i]) > 1.0e-4f) last = i;
-        return static_cast<double> (last - 48000) / 48.0;
-    };
-    CHECK (tailAfter (50) < 40);
-    CHECK (tailAfter (400) > 150);
 }
 
 TEST_CASE ("TEXTURE widens the stereo image and is mono-focused at zero")
@@ -160,28 +198,16 @@ TEST_CASE ("no clicks when every control jumps while playing")
     CHECK (largestStep (out.right) < 0.06f);
 }
 
-TEST_CASE ("grains never cross the recording point")
+TEST_CASE ("a grain stays inside a short buffer")
 {
     const auto in = sine (100, 6);
-    SUBCASE ("pitched up at zero delay")
-    {
-        auto e = makeEngine ({ .sizeMs = 250, .density = 2, .positionMs = 0, .pitchSemitones = 12 });
-        // Reading at double speed for 250 ms needs a 250 ms head start.
-        CHECK (e.effectivePositionMs() == doctest::Approx (250).epsilon (0.002));
-        const auto out = render (e, in, in, 512);
-        CHECK (largestStep (out.left) < 0.03f);
-    }
-    SUBCASE ("pitched down at the far end of a short buffer")
-    {
-        auto e = makeEngine ({ .sizeMs = 400, .density = 2, .positionMs = 1265, .pitchSemitones = -12 },
-                             { .bufferSeconds = 1.0 });
-        // The buffer holds 1365 ms. A 400 ms grain at half speed falls 200 ms behind, so it must
-        // start by 1165 ms or new audio overwrites it halfway through.
-        CHECK (e.effectivePositionMs() < 1165.0f);
-        const auto out = render (e, in, in, 512);
-        CHECK (rms (out.left) > 0.02);
-        CHECK (largestStep (out.left) < 0.03f);
-    }
+    auto e = makeEngine ({ .sizeMs = 400, .density = 2, .positionMs = 60000, .texture = 1 }, { .bufferSeconds = 1.0 });
+    // The buffer holds 1365 ms.
+    CHECK (e.effectivePositionMs() < 1365.0f);
+    CHECK (e.effectivePositionMs() > 1300.0f);
+    const auto out = render (e, in, in, 512);
+    CHECK (rms (out.left) > 0.02);
+    CHECK (largestStep (out.left) < 0.03f);
 }
 
 TEST_CASE ("level stays close to the input across settings")

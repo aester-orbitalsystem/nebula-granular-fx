@@ -38,18 +38,27 @@ private:
 
 inline const WindowTable hannWindow;
 
-// One short, windowed read from the capture buffer. Its settings are fixed when it starts.
+// One short, windowed excerpt of the recording, always at its original speed.
+// Its settings are fixed when it starts.
 struct Grain
 {
+    static constexpr int fadeLength = 256;
+
     std::int64_t startTime = 0;
-    double startFraction = 0.0;
-    double rate = 1.0;
     int length = 0;
     int age = 0;
+    int fadeRemaining = 0;   // above zero while the grain is being stopped early
     float gainLeft = 1.0f;
     float gainRight = 1.0f;
+    bool readsHeld = false;
 
     bool active() const { return age < length; }
+
+    void stopEarly()
+    {
+        if (fadeRemaining == 0)
+            fadeRemaining = fadeLength;
+    }
 
     void render (const CaptureBuffer& source, float* left, float* right, int numSamples)
     {
@@ -57,14 +66,18 @@ struct Grain
         const double windowStep = 1.0 / length;
         for (int i = 0; i < n; ++i, ++age)
         {
-            // Computed from the age rather than accumulated, so long grains do not drift.
-            const double offset = startFraction + age * rate;
-            const auto whole = static_cast<std::int64_t> (offset);
-            float l, r;
-            source.read (startTime + whole, static_cast<float> (offset - static_cast<double> (whole)), l, r);
-            const float w = hannWindow.at (age * windowStep);
-            left[i] += l * w * gainLeft;
-            right[i] += r * w * gainRight;
+            float w = hannWindow.at (age * windowStep);
+            if (fadeRemaining > 0)
+            {
+                w *= static_cast<float> (fadeRemaining) / fadeLength;
+                if (--fadeRemaining == 0)
+                {
+                    length = 0;
+                    return;
+                }
+            }
+            left[i] += source.readLeft (startTime + age) * w * gainLeft;
+            right[i] += source.readRight (startTime + age) * w * gainRight;
         }
     }
 };

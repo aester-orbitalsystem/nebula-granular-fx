@@ -34,3 +34,30 @@ add_test(NAME nebula_tests COMMAND nebula_tests)
 add_test(NAME render_tool COMMAND ${CMAKE_COMMAND}
   -DRENDER=$<TARGET_FILE:nebula-render> -DINPUT=${CMAKE_SOURCE_DIR}/tests/audio/trumpet.wav
   -DWORK=${CMAKE_BINARY_DIR} -P ${CMAKE_SOURCE_DIR}/tests/render_test.cmake)
+
+option(NEBULA_BUILD_PLUGIN "Build the VST3 plugin. Downloads JUCE unless FETCHCONTENT_SOURCE_DIR_JUCE is set." ON)
+if(NEBULA_BUILD_PLUGIN)
+  enable_language(C)
+  include(FetchContent)
+  FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 9.0.7 GIT_SHALLOW ON)
+  FetchContent_MakeAvailable(JUCE)
+
+  juce_add_plugin(Nebula
+    COMPANY_NAME "ORBITAL SYSTEM"
+    BUNDLE_ID com.orbitalsystem.nebula
+    PLUGIN_MANUFACTURER_CODE Orbs
+    PLUGIN_CODE Nebu
+    FORMATS VST3
+    PRODUCT_NAME "Nebula"
+    VST3_CATEGORIES Fx
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE)
+  target_sources(Nebula PRIVATE plugin/NebulaProcessor.cpp plugin/Parameters.cpp)
+  target_compile_definitions(Nebula PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0)
+  target_link_libraries(Nebula
+    PRIVATE nebula_dsp juce::juce_audio_utils
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+endif()

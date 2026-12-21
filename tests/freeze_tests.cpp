@@ -184,7 +184,7 @@ TEST_CASE ("isFrozen reports the state for the interface")
     auto e = makeEngine ({});
     Mono x = tone (110, 1);
     float* io[] { x.data() };
-    e.process (io, 1, io, 1, 4800);
+    e.process (io, 1, io, 1, 24000);
     CHECK_FALSE (e.isFrozen());
     e.setParams ({ .freeze = true });
     e.process (io, 1, io, 1, 4800);
@@ -192,4 +192,11 @@ TEST_CASE ("isFrozen reports the state for the interface")
     e.setParams ({});
     e.process (io, 1, io, 1, 4800);
     CHECK_FALSE (e.isFrozen());
+}
+
+TEST_CASE ("a project that opens with FREEZE on captures sound instead of silence")
+{
+    const auto in = tone (110, 4);
+    const auto out = renderFrozen ({ .positionMs = 500 }, in, { { 0, 4 } });
+    CHECK (rms (slice (out.left, 2, 4)) > 0.05);
 }

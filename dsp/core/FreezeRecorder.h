@@ -57,7 +57,7 @@ public:
     // True if a freeze now would have at least this much history to play.
     bool canFreeze (std::int64_t historyNeeded) const
     {
-        return state == State::following && (missingFrom >= missingTo || time - missingTo >= historyNeeded);
+        return state == State::following && time >= historyNeeded && (missingFrom >= missingTo || time - missingTo >= historyNeeded);
     }
 
     void freeze()

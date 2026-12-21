@@ -1,0 +1,41 @@
+#pragma once
+
+#include "GrainEngine.h"
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+namespace nebula
+{
+
+// IDs are saved in users' projects and automation. Never change or reuse one after a release.
+namespace id
+{
+inline const juce::ParameterID size { "size", 1 };
+inline const juce::ParameterID density { "density", 1 };
+inline const juce::ParameterID position { "position", 1 };
+inline const juce::ParameterID pitch { "pitch", 1 };
+inline const juce::ParameterID texture { "texture", 1 };
+inline const juce::ParameterID freeze { "freeze", 1 };
+inline const juce::ParameterID mix { "mix", 1 };
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
+// Reads the current values without locking, for the audio thread.
+class ParameterReader
+{
+public:
+    explicit ParameterReader (juce::AudioProcessorValueTreeState& state);
+    EngineParams read() const;
+
+private:
+    const std::atomic<float>& size;
+    const std::atomic<float>& density;
+    const std::atomic<float>& position;
+    const std::atomic<float>& pitch;
+    const std::atomic<float>& texture;
+    const std::atomic<float>& freeze;
+    const std::atomic<float>& mix;
+};
+
+} // namespace nebula

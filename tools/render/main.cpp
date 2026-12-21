@@ -16,14 +16,18 @@
 
 namespace
 {
+constexpr double never = 1.0e9;
+
 const char* usage =
     "Usage: nebula-render input.wav output.wav [options]\n"
     "  --size ms          grain length (120)\n"
     "  --density n        overlapping grains (4)\n"
     "  --position ms      how far back grains start (200)\n"
-    "  --pitch semitones  (0)\n"
+    "  --pitch semitones  transposes the wet signal (0)\n"
     "  --texture 0..1     (0)\n"
     "  --mix 0..1         (1)\n"
+    "  --freeze-at s      when FREEZE turns on, in seconds\n"
+    "  --release-at s     when it turns off again\n"
     "  --seed n           random sequence (1)\n"
     "  --block samples    buffer size to simulate (512)\n"
     "  --tail seconds     silence added after the input (2)\n";
@@ -39,7 +43,7 @@ int main (int argc, char** argv)
 {
     std::map<std::string, double> options {
         { "--size", 120 }, { "--density", 4 }, { "--position", 200 }, { "--pitch", 0 }, { "--texture", 0 },
-        { "--mix", 1 }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
+        { "--mix", 1 }, { "--freeze-at", never }, { "--release-at", never }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
     };
     if (argc < 3)
         return fail ("An input and an output file are needed.");
@@ -73,13 +77,14 @@ int main (int argc, char** argv)
     }
     drwav_free (interleaved, nullptr);
 
+    nebula::EngineParams params { .sizeMs = static_cast<float> (options["--size"]),
+                                  .density = static_cast<float> (options["--density"]),
+                                  .positionMs = static_cast<float> (options["--position"]),
+                                  .pitchSemitones = static_cast<float> (options["--pitch"]),
+                                  .texture = static_cast<float> (options["--texture"]),
+                                  .mix = static_cast<float> (options["--mix"]) };
     nebula::GrainEngine engine;
-    engine.setParams ({ .sizeMs = static_cast<float> (options["--size"]),
-                        .density = static_cast<float> (options["--density"]),
-                        .positionMs = static_cast<float> (options["--position"]),
-                        .pitchSemitones = static_cast<float> (options["--pitch"]),
-                        .texture = static_cast<float> (options["--texture"]),
-                        .mix = static_cast<float> (options["--mix"]) });
+    engine.setParams (params);
     engine.prepare ({ .sampleRate = static_cast<double> (sampleRate),
                       .seed = static_cast<std::uint64_t> (options["--seed"]) });
 
@@ -87,6 +92,9 @@ int main (int argc, char** argv)
     const auto block = static_cast<std::size_t> (options["--block"]);
     for (std::size_t pos = 0; pos < total; pos += block)
     {
+        const double time = static_cast<double> (pos) / sampleRate;
+        params.freeze = time >= options["--freeze-at"] && time < options["--release-at"];
+        engine.setParams (params);
         float* io[] { left.data() + pos, right.data() + pos };
         engine.process (io, 2, io, 2, static_cast<int> (std::min (block, total - pos)));
     }

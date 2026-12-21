@@ -343,10 +343,26 @@ NebulaRenderer::Place NebulaRenderer::place (int formation, float along, float p
     const float before = 0.5f + 0.5f * edge / std::pow (1.0f + edge * edge * edge * edge, 0.25f);
     const float after = before / ((1.0f / centre - 2.0f) * (1.0f - before) + 1.0f);
     const float lift = 0.13f * std::sin (after * 4.2f + sway * 5.0f + turn * 0.05f) * std::min (1.0f, std::abs (sway) * 2.2f);
-    spot.y = 0.37f * std::tanh ((spot.y * (1.0f + 0.35f * sway * (after - 0.5f) * 2.0f) + lift) / 0.37f);
-    // The last factor avoids a straight edge where matter gathers.
-    spot.x = (2.0f * after - 1.0f) * half * (1.0f - 0.42f * std::abs (sway) * (0.5f + 0.5f * std::sin (spot.y * 13.0f + turn * 0.07f)));
+    spot.x = (2.0f * after - 1.0f) * half;
+    spot.y = spot.y * (1.0f + 0.35f * sway * (after - 0.5f) * 2.0f) + lift;
+
+    // One main mass, placed by the timbre, with thin irregular arms: never an even band.
+    const auto form = shape (s);
+    const float offset = spot.x / half - form.x, distance = std::abs (offset);
+    const float x = form.x + std::copysign (std::pow (distance, 1.2f) * 1.02f, offset);
+    const float tall = 0.34f + 0.80f * std::exp (-(distance * 1.45f) * (distance * 1.45f)) + 0.36f * std::sin (x * 5.1f + s[3] * 6.0f + 1.0f);
+    spot.x = x * half;
+    spot.y = 0.44f * std::tanh ((spot.y * tall + form.y + form.slope * (x - form.x) + 0.10f * std::sin ((x - form.x) * 4.3f + s[0] * 5.0f)) / 0.44f);
     return spot;
+}
+
+// The centre of the main mass, x in half widths, and the lean of the whole form.
+NebulaRenderer::Shape NebulaRenderer::shape (const std::array<float, 4>& s) const
+{
+    const float sway = std::min (1.0f, past) - 0.25f;
+    const float own = 0.52f * std::sin (s[0] * 1.6f + s[3] * 2.2f - 0.5f) + 0.16f * std::sin (turn * 0.06f + s[1] * 3.0f);
+    return { std::clamp (own * (1.0f - 0.6f * std::abs (sway)) + 0.62f * sway, -0.62f, 0.72f), 0.10f * std::sin (s[0] * 3.0f + 1.1f),
+             0.30f * std::sin (s[3] * 3.1f + s[0] * 2.0f + 0.9f) };
 }
 
 // The six structures at rest.
@@ -437,7 +453,8 @@ void NebulaRenderer::drop (const Hearing& sound, int band, float amount, float s
     };
     put (places, spot.x + pan * 0.30f + bell() * 0.24f * spread, spot.y + bell() * 0.20f * spread,
          (0.020f + 0.060f * low + 0.020f * mid) * (0.36f + 2.2f * grow) * (formation == 3 ? 0.6f : 1.0f), 0.0f);
-    put (colours, amount * (low + 0.15f), amount * (mid + 0.12f), amount * high * 1.2f, amount * heat * 0.9f);
+    const float thick = amount * (1.0f + 2.4f * (1.0f - scale) * (1.0f - scale));   // small drops cover less, so they are thicker
+    put (colours, thick * (low + 0.15f), thick * (mid + 0.12f), thick * high * 1.2f, amount * heat * 0.9f);
     put (directions, spot.alongX / length, spot.alongY / length, 1.5f + 0.7f * (1.0f - low) * (1.0f - scatter), 0.030f * amount * (0.4f + 1.4f * sound.level));
     ++drops;
 }
@@ -450,8 +467,9 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     step = seconds;
     time += seconds * motion;
     turn += seconds * motion * (0.3f + 1.6f * sound.level);
-    eyeX = 0.45f * sound.timbre[1] + 0.12f * std::sin (turn * 0.1f) + aspect * 0.5f * (past - 0.25f);
-    eyeY = 0.05f * std::sin (turn * 0.14f);
+    const auto form = shape (sound.timbre);
+    eyeX = form.x * aspect * 0.45f + 0.06f * std::sin (turn * 0.1f);
+    eyeY = form.y + 0.04f * std::sin (turn * 0.14f);
 
     // The strongest formation leads clearly.
     float sum = 0.0f;
@@ -557,7 +575,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     begin (curl, { { "V", velocity.texture[0] } });
     end (scratch);
     begin (swirl, { { "V", velocity.texture[0] }, { "Q", scratch.texture[0] } });
-    gl.Uniform1f (uniform ("k"), (0.10f + 0.35f * sound.high + 0.25f * sound.mid) * motion * (1.0f - 0.55f * sound.sustain) * 0.30f);
+    gl.Uniform1f (uniform ("k"), (0.10f + 0.35f * sound.high + 0.25f * sound.mid) * motion * (1.0f - 0.55f * sound.sustain) * 0.12f);
     end (velocity);
 
     begin (divergence, { { "V", velocity.texture[0] }, { "M", matter.texture[0] }, volume });

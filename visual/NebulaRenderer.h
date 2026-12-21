@@ -54,6 +54,7 @@ private:
     struct Program { unsigned id = 0; };
     struct Burst { float x, y, radius, speed, age; };
     struct Place { float x, y, alongX, alongY; };
+    struct Shape { float x, y, slope; };
     struct Input { const char* name; unsigned texture; bool volume = false; };
     enum Pass { advect, carry, origin, emit, force, curl, swirl, divergence, solve, project, light, show, passCount };
 
@@ -70,6 +71,7 @@ private:
 
     void advance (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
     Place place (int formation, float along, float part, const std::array<float, 4>& timbre) const;
+    Shape shape (const std::array<float, 4>& timbre) const;
     Place structure (int formation, float along, float part, const std::array<float, 4>& timbre) const;
     void drop (const Hearing& sound, int band, float amount, float scatter, float pan, float grow);
     int pickBand (const Hearing& sound, float total);

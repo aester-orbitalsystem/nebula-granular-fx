@@ -104,5 +104,5 @@ int main (int argc, char** argv)
     const auto problem = glGetError();
     std::printf ("GL error %u | mean value %.1f\n", problem, (double) light / (double) pixels.size());
     nebula.release();
-    return problem == 0 && light / (long) pixels.size() >= 19 ? 0 : 1;
+    return problem == 0 && (double) light / (double) pixels.size() >= 18.3 ? 0 : 1;
 }

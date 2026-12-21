@@ -352,7 +352,7 @@ NebulaRenderer::Place NebulaRenderer::place (int formation, float along, float p
     const float x = form.x + std::copysign (std::pow (distance, 1.2f) * 1.02f, offset);
     const float tall = 0.34f + 0.80f * std::exp (-(distance * 1.45f) * (distance * 1.45f)) + 0.36f * std::sin (x * 5.1f + s[3] * 6.0f + 1.0f);
     spot.x = x * half;
-    spot.y = 0.44f * std::tanh ((spot.y * tall + form.y + form.slope * (x - form.x) + 0.10f * std::sin ((x - form.x) * 4.3f + s[0] * 5.0f)) / 0.44f);
+    spot.y = 0.37f * std::tanh ((spot.y * tall + form.y + form.slope * (x - form.x) + 0.10f * std::sin ((x - form.x) * 4.3f + s[0] * 5.0f)) / 0.37f);
     return spot;
 }
 

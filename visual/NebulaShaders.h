@@ -257,7 +257,11 @@ void main()
         big=big<0.?big:big/(1.+big*1.9);
         float env=1.-exp(-bd*.6);
         env*=mix(env+.35*(1.-env),1.,min(1.,dens*1.4));
-        if(big<-.62)continue;
+        vec2 room=vec2(A*.5-abs(w.x),.5-abs(w.y))+(vec2(a.r+a.b,b.r+a.r)-1.)*vec2(.42,.22);
+        float rim=smoothstep(.02,.24,room.y)*smoothstep(.04,.42,room.x);
+        env*=rim;
+        big-=(1.-rim)*.45;
+        if(big<-.62||rim<=0.)continue;
         float kind=clamp(thread+(b.a-.5)*2.6-1.1*min(big,.12),0.,1.),calm=smoothstep(.35,.7,b.g);
         vec4 k=vec4(0,1,2,3)-mid-(a.g-.62)*2.2;
         k=exp(-k*k*.55)+vec4(.05,.07,.10,.12);

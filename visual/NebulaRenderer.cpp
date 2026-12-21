@@ -338,6 +338,10 @@ NebulaRenderer::Place NebulaRenderer::place (int formation, float along, float p
     spot.x += (hash (piece * 7.0f + kind * 31.0f + strand * 13.0f) - 0.5f) * 0.34f * loose;
     spot.y += (hash (piece * 11.0f + kind * 17.0f + strand * 5.0f) - 0.5f) * 0.26f * loose;
 
+    // Each strand has its own length and its own limit, so their ends never line up into a straight edge.
+    spot.x *= 0.86f + 0.14f * std::sin (part * 19.0f + s[2] * 5.0f);
+    const float limit = 0.33f + 0.05f * std::sin (part * 13.0f + spot.x * 2.7f + s[1] * 4.0f);
+
     // POSITION moves the centre of gravity: the edges stay, the matter between them gathers to one side and lifts.
     const float half = aspect * 0.45f, edge = spot.x / half, sway = std::min (1.0f, past) - 0.25f, centre = 0.5f + sway * 0.40f;
     const float before = 0.5f + 0.5f * edge / std::pow (1.0f + edge * edge * edge * edge, 0.25f);
@@ -352,7 +356,7 @@ NebulaRenderer::Place NebulaRenderer::place (int formation, float along, float p
     const float x = form.x + std::copysign (std::pow (distance, 1.2f) * 1.02f, offset);
     const float tall = 0.34f + 0.80f * std::exp (-(distance * 1.45f) * (distance * 1.45f)) + 0.36f * std::sin (x * 5.1f + s[3] * 6.0f + 1.0f);
     spot.x = x * half;
-    spot.y = 0.37f * std::tanh ((spot.y * tall + form.y + form.slope * (x - form.x) + 0.10f * std::sin ((x - form.x) * 4.3f + s[0] * 5.0f)) / 0.37f);
+    spot.y = limit * std::tanh ((spot.y * tall + form.y + form.slope * (x - form.x) + 0.10f * std::sin ((x - form.x) * 4.3f + s[0] * 5.0f)) / limit);
     return spot;
 }
 
@@ -460,6 +464,23 @@ void NebulaRenderer::drop (const Hearing& sound, int band, float amount, float s
 }
 
 //==============================================================================
+// The controls glide to where the knobs point, with a soft start and a soft landing. The sound itself is never slowed.
+Controls NebulaRenderer::glide (const Controls& controls, float seconds)
+{
+    const std::array target { std::log (std::max (0.1f, controls.sizeMs)), std::log (std::clamp (controls.density, 0.5f, 64.0f)),
+                              controls.texture, controls.mix, controls.pitchSemitones };
+    if (! gliding)
+        halfway = settled = target;
+    gliding = true;
+    const float share = 1.0f - std::exp (-seconds / 0.15f);
+    for (size_t i = 0; i < target.size(); ++i)
+    {
+        halfway[i] += (target[i] - halfway[i]) * share;
+        settled[i] += (halfway[i] - settled[i]) * share;
+    }
+    return { std::exp (settled[0]), std::exp (settled[1]), settled[2], settled[3], settled[4], controls.freeze };
+}
+
 void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds)
 {
     // FREEZE nearly stops the matter's clock, so the form holds but never becomes a still picture.
@@ -607,7 +628,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     end (origins);
 }
 
-void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls,
+void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> grains, const Controls& knobs,
                            float seconds, float expectedSeconds, unsigned framebuffer, int width, int height)
 {
     if (programs[show].id == 0 || width < 8 || height < 8)
@@ -618,6 +639,7 @@ void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> gra
         gl.Disable (feature);
     gl.ColorMask (NEBULA_GL_TRUE, NEBULA_GL_TRUE, NEBULA_GL_TRUE, NEBULA_GL_TRUE);
     resize (width, height);
+    const auto controls = glide (knobs, std::clamp (seconds, 0.001f, 0.25f));
     advance (sound, grains, controls, std::clamp (seconds, 0.001f, 0.034f));
 
     begin (light, { { "M", matter.texture[0] }, { "O", origins.texture[0] }, { "N", noise, true } });

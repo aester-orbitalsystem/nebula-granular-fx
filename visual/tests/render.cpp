@@ -1,8 +1,10 @@
 // Renders raw stereo 32-bit float audio at 44.1 kHz with evenly spaced grains through the nebula, offscreen, 30 pictures a second.
-// usage: render sound.f32 seconds out.ppm [sizeMs density texture freezeAtSecond reopen(0 or 1) delaySeconds]
+// usage: render sound.f32 seconds out.ppm [sizeMs density texture freezeAtSecond reopen(0 or 1) delaySeconds turnAtSecond]
+// With turnAtSecond the knobs start at SIZE 20 ms, DENSITY 2, TEXTURE 0 and jump to the given values then; prints how much the pictures change.
 #include "../Nebula.h"
 #include "TestGl.h"
 #include <X11/Xlib.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -59,12 +61,19 @@ int main (int argc, char** argv)
 
     const float delay = argc > 9 ? (float) std::atof (argv[9]) : 0.2f;
 
+    const int turnAt = argc > 10 ? (int) (std::atof (argv[10]) * 30) : -1;
+    const Controls turned = controls;
+    if (turnAt >= 0) { controls.sizeMs = 20.0f; controls.density = 2.0f; controls.texture = 0.0f; }
+    std::vector<unsigned char> now ((size_t) (width * height * 4)), earlier;
+    double still = 0.0, moving = 0.0;
+
     std::vector<float> mono;
     std::vector<GrainStart> grains;
     const int pictures = (int) (std::atof (argv[2]) * 30), hop = 1470;
     double due = 0.0;
     for (int k = 0; k < pictures; ++k)
     {
+        if (k == turnAt) controls = turned;
         controls.freeze = k / 30.0 >= freezeAt;
         mono.clear();
         for (int i = 0; i < hop; ++i)
@@ -84,6 +93,16 @@ int main (int argc, char** argv)
         input.numGrains = (int) grains.size();
         input.controls = controls;
         nebula.render (input, target, width, height);
+        if (turnAt >= 0 && k >= turnAt - 16 && k < turnAt + 30)
+        {
+            glBindFramebuffer (GL_FRAMEBUFFER, target);
+            glReadPixels (0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, now.data());
+            double change = 0.0;
+            for (size_t i = 0; i < earlier.size(); ++i) change += std::abs ((int) now[i] - (int) earlier[i]);
+            change /= (double) now.size();
+            (k < turnAt ? still : moving) = std::max (k < turnAt ? still : moving, change);
+            earlier = now;
+        }
         if (k % 20 == 0) glFinish();
         if (argc > 8 && argv[8][0] == '1' && k == pictures / 2)   // closing and reopening the window
         {
@@ -102,6 +121,7 @@ int main (int argc, char** argv)
     long light = 0;
     for (const auto p : pixels) light += p;
     const auto problem = glGetError();
+    if (turnAt >= 0) std::printf ("largest change still %.2f, turning %.2f | ", still, moving);
     std::printf ("GL error %u | mean value %.1f\n", problem, (double) light / (double) pixels.size());
     nebula.release();
     return problem == 0 && (double) light / (double) pixels.size() >= 18.3 ? 0 : 1;

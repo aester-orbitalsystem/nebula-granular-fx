@@ -42,7 +42,7 @@ public:
 
     // Advances the matter by the given time and draws it into the framebuffer, filling width x height pixels.
     // expectedSeconds is the time between pictures that the window asks for; quality drops if they come much slower.
-    void draw (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls,
+    void draw (const Hearing& sound, std::span<const GrainStart> grains, const Controls& knobs,
                float seconds, float expectedSeconds, unsigned framebuffer, int width, int height);
 
     // 0 = full, 1 = reduced, 2 = lowest. draw() lowers it by itself when pictures come too slowly.
@@ -69,6 +69,7 @@ private:
     void begin (Pass pass, std::initializer_list<Input> inputs);
     void end (Field& target);
 
+    Controls glide (const Controls& knobs, float seconds);
     void advance (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
     Place place (int formation, float along, float part, const std::array<float, 4>& timbre) const;
     Shape shape (const std::array<float, 4>& timbre) const;
@@ -93,6 +94,8 @@ private:
     float aspect = 4.0f, step = 0.016f, time = 20.0f, turn = 0.0f, motion = 1.0f;
     float eyeX = 0.0f, eyeY = 0.0f, heat = 0.0f, breath = 0.0f, learned = 0.0f;
     float scale = 0.5f, past = 0.22f;   // SIZE and POSITION as the matter sees them, 0 to 1
+    std::array<float, 5> halfway {}, settled {};   // SIZE, DENSITY, TEXTURE, MIX and PITCH on their way to the knobs
+    bool gliding = false;
     float slowness = 1.0f;
     int framesSeen = 0;
     std::array<float, 3> seed {};

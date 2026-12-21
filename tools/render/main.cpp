@@ -26,6 +26,11 @@ const char* usage =
     "  --pitch semitones  transposes the wet signal (0)\n"
     "  --texture 0..1     (0)\n"
     "  --mix 0..1         (1)\n"
+    "  --bpm tempo        turns SYNC on; the song starts with the file. SYNC uses these notes\n"
+    "                     instead of --size, --density and --position:\n"
+    "  --size-note n      1/64 to 1/2, with D for dotted or T for triplet, 1 BAR, 2 BARS, 4 BARS (1/8)\n"
+    "  --density-note n   one grain every n (1/8)\n"
+    "  --position-note n  (1/4), or 0\n"
     "  --freeze-at s      when FREEZE turns on, in seconds\n"
     "  --release-at s     when it turns off again\n"
     "  --seed n           random sequence (1)\n"
@@ -43,12 +48,29 @@ int main (int argc, char** argv)
 {
     std::map<std::string, double> options {
         { "--size", 120 }, { "--density", 4 }, { "--position", 200 }, { "--pitch", 0 }, { "--texture", 0 },
-        { "--mix", 1 }, { "--freeze-at", never }, { "--release-at", never }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
+        { "--mix", 1 }, { "--bpm", 0 }, { "--freeze-at", never }, { "--release-at", never }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
+    };
+    nebula::EngineParams params;
+    const std::map<std::string, nebula::NoteLength*> notes {
+        { "--size-note", &params.sizeNote }, { "--density-note", &params.densityNote }, { "--position-note", &params.positionNote }
     };
     if (argc < 3)
         return fail ("An input and an output file are needed.");
     for (int i = 3; i < argc; i += 2)
     {
+        if (const auto note = notes.find (argv[i]); note != notes.end() && i + 1 < argc)
+        {
+            const std::string wanted = argv[i + 1];
+            const auto division = std::find_if (nebula::noteDivisions.begin(), nebula::noteDivisions.end(),
+                                                [&] (const auto& d) { return wanted == d.name; });
+            if (division != nebula::noteDivisions.end())
+                *note->second = division->length;
+            else if (wanted == "0" && note->first == "--position-note")
+                *note->second = {};
+            else
+                return fail ("Not a note length: " + wanted);
+            continue;
+        }
         const auto option = options.find (argv[i]);
         if (option == options.end())
             return fail (std::string ("Unknown option: ") + argv[i]);
@@ -77,12 +99,13 @@ int main (int argc, char** argv)
     }
     drwav_free (interleaved, nullptr);
 
-    nebula::EngineParams params { .sizeMs = static_cast<float> (options["--size"]),
-                                  .density = static_cast<float> (options["--density"]),
-                                  .positionMs = static_cast<float> (options["--position"]),
-                                  .pitchSemitones = static_cast<float> (options["--pitch"]),
-                                  .texture = static_cast<float> (options["--texture"]),
-                                  .mix = static_cast<float> (options["--mix"]) };
+    params.sizeMs = static_cast<float> (options["--size"]);
+    params.density = static_cast<float> (options["--density"]);
+    params.positionMs = static_cast<float> (options["--position"]);
+    params.pitchSemitones = static_cast<float> (options["--pitch"]);
+    params.texture = static_cast<float> (options["--texture"]);
+    params.mix = static_cast<float> (options["--mix"]);
+    params.sync = options["--bpm"] > 0;
     nebula::GrainEngine engine;
     engine.setParams (params);
     engine.prepare ({ .sampleRate = static_cast<double> (sampleRate),
@@ -95,6 +118,7 @@ int main (int argc, char** argv)
         const double time = static_cast<double> (pos) / sampleRate;
         params.freeze = time >= options["--freeze-at"] && time < options["--release-at"];
         engine.setParams (params);
+        engine.setTransport ({ .bpm = options["--bpm"], .playing = params.sync, .position = time * options["--bpm"] / 60.0 });
         float* io[] { left.data() + pos, right.data() + pos };
         engine.process (io, 2, io, 2, static_cast<int> (std::min (block, total - pos)));
     }

@@ -29,7 +29,7 @@ target_include_directories(nebula-render SYSTEM PRIVATE third_party)
 target_link_libraries(nebula-render PRIVATE nebula_dsp)
 
 enable_testing()
-add_executable(nebula_tests tests/main.cpp tests/engine_tests.cpp tests/freeze_tests.cpp tests/realtime_tests.cpp)
+add_executable(nebula_tests tests/main.cpp tests/engine_tests.cpp tests/freeze_tests.cpp tests/sync_tests.cpp tests/realtime_tests.cpp)
 target_include_directories(nebula_tests SYSTEM PRIVATE third_party)
 target_link_libraries(nebula_tests PRIVATE nebula_dsp nebula_warnings)
 add_test(NAME nebula_tests COMMAND nebula_tests)
@@ -80,6 +80,12 @@ if(NEBULA_BUILD_PLUGIN)
   target_link_libraries(Nebula
     PRIVATE nebula_dsp juce::juce_audio_utils
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+  add_executable(nebula_plugin_tests tests/plugin_tests.cpp)
+  target_include_directories(nebula_plugin_tests PRIVATE plugin)
+  target_include_directories(nebula_plugin_tests SYSTEM PRIVATE third_party)
+  target_link_libraries(nebula_plugin_tests PRIVATE Nebula nebula_dsp juce::juce_audio_utils)
+  add_test(NAME nebula_plugin_tests COMMAND nebula_plugin_tests)
 
   if(WIN32)
     add_test(NAME windows_manifest COMMAND ${CMAKE_COMMAND} -DPLUGIN=$<TARGET_FILE:Nebula_VST3>

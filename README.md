@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 2: the grain engine and a VST3 plugin with plain controls. The MAIN and ADV views come later.
+This is stage 3: the grain engine, SYNC, and a VST3 plugin with plain controls. The MAIN and ADV views come later.
 
 ## Build and test
 
@@ -51,22 +51,37 @@ build/nebula-render guitar.wav out.wav --size 180 --density 10 --position 150 --
 | FREEZE | Holds the recent past and granulates only that. Recording continues, so release returns to the live input |
 | TEXTURE | Irregular timing, up to 300 ms of extra delay, and stereo spread |
 | MIX | Dry to wet |
+| SYNC | Starts grains on the song's grid. See below |
 
 Two controls set a minimum delay, and `effectivePositionMs()` reports the value in use:
 
 - PITCH needs about 150 ms, unless it is at 0. The transposer switches off two seconds after returning to 0.
 - FREEZE needs one grain length, because a frozen grain must end before the freeze point.
 
+### SYNC
+
+SIZE, DENSITY and POSITION each have a second value in notes, from 1/64 to 4 BARS, with dotted (D) and triplet (T) notes from 1/32 to 1/2. SYNC chooses which set is in use, so switching it never loses a setting. PITCH, TEXTURE and MIX stay continuous.
+
+- DENSITY becomes the time from one grain to the next. When SIZE is shorter than DENSITY, there is silence between grains and a clear rhythm.
+- Grains follow the song position, so they stay on the grid through loops, jumps and tempo changes. Bars follow the time signature.
+- When the song is stopped, the grid continues at the last tempo. Without a tempo from the host, it uses 120 BPM in 4/4.
+- TEXTURE changes where grains read and their stereo place, but not when they start.
+- With PITCH in use, grains start early to make up for the transposer's delay. The first grain after pressing play can be late by up to 150 ms.
+- With FREEZE, grains 60 ms or more apart repeat the same frozen moment exactly.
+- A SIZE or POSITION too long for the buffer is halved until it fits. If more than 64 grains would overlap, grains start on every second line, or every fourth, and so on.
+
+## Timing
+
 Grain settings are fixed when a grain starts. The output is identical at every host buffer size. With PITCH in use, rounding can differ by less than 0.000001.
 
 ## Layout
 
 - `dsp/core` recording buffer, FREEZE, grains, window
-- `dsp/scheduler` grain timing and seeded random values
+- `dsp/scheduler` grain timing, the song grid and seeded random values
 - `dsp/output` global transpose, mix ramp and safety limiter
 - `plugin` VST3 plugin, built with JUCE
 - `tools/render` command-line renderer
-- `tests` engine tests, plus a renderer test on a real recording
+- `tests` engine and plugin tests, plus a renderer test on a real recording
 
 ## Third-party code
 

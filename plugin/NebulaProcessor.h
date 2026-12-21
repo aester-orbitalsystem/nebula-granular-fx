@@ -33,9 +33,12 @@ public:
     void setStateInformation (const void* data, int size) override;
 
 private:
+    void updateTail();
+
     juce::AudioProcessorValueTreeState state;
     nebula::ParameterReader parameters { state };
     nebula::GrainEngine engine;
+    std::atomic<float> tailSeconds { 1.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NebulaProcessor)
 };

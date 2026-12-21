@@ -49,6 +49,27 @@ std::unique_ptr<juce::AudioParameterFloat> number (const juce::ParameterID& para
 }
 }
 
+namespace
+{
+// The choices are the note divisions, in order. POSITION also has "0" in front.
+std::unique_ptr<juce::AudioParameterChoice> notes (const juce::ParameterID& parameter, const juce::String& name,
+                                                   const juce::String& initial, bool withZero = false)
+{
+    juce::StringArray names;
+    if (withZero)
+        names.add ("0");
+    for (const auto& division : noteDivisions)
+        names.add (division.name);
+    return std::make_unique<juce::AudioParameterChoice> (parameter, name, names, names.indexOf (initial));
+}
+
+NoteLength noteAt (float index, bool withZero = false)
+{
+    const int i = juce::roundToInt (index) - (withZero ? 1 : 0);
+    return i < 0 ? NoteLength {} : noteDivisions[std::min (static_cast<std::size_t> (i), noteDivisions.size() - 1)].length;
+}
+}
+
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
     return {
@@ -62,6 +83,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         number (id::texture, "Texture", { 0.0f, 100.0f, 0.1f }, 25.0f, "%"),
         std::make_unique<SwitchParameter> (id::freeze, "Freeze"),
         number (id::mix, "Mix", { 0.0f, 100.0f, 0.1f }, 50.0f, "%"),
+        std::make_unique<SwitchParameter> (id::sync, "Sync"),
+        notes (id::sizeNote, "Size (Sync)", "1/8"),
+        notes (id::densityNote, "Density (Sync)", "1/8"),
+        notes (id::positionNote, "Position (Sync)", "1/4", true),
     };
 }
 
@@ -72,7 +97,11 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
       pitch (*state.getRawParameterValue (id::pitch.getParamID())),
       texture (*state.getRawParameterValue (id::texture.getParamID())),
       freeze (*state.getRawParameterValue (id::freeze.getParamID())),
-      mix (*state.getRawParameterValue (id::mix.getParamID()))
+      mix (*state.getRawParameterValue (id::mix.getParamID())),
+      sync (*state.getRawParameterValue (id::sync.getParamID())),
+      sizeNote (*state.getRawParameterValue (id::sizeNote.getParamID())),
+      densityNote (*state.getRawParameterValue (id::densityNote.getParamID())),
+      positionNote (*state.getRawParameterValue (id::positionNote.getParamID()))
 {
 }
 
@@ -84,7 +113,11 @@ EngineParams ParameterReader::read() const
              .pitchSemitones = pitch,
              .texture = texture / 100.0f,
              .mix = mix / 100.0f,
-             .freeze = freeze > 0.5f };
+             .freeze = freeze > 0.5f,
+             .sync = sync > 0.5f,
+             .sizeNote = noteAt (sizeNote),
+             .densityNote = noteAt (densityNote),
+             .positionNote = noteAt (positionNote, true) };
 }
 
 } // namespace nebula

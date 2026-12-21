@@ -6,6 +6,8 @@
 #include "output/Limiter.h"
 #include "output/LinearRamp.h"
 #include "scheduler/GrainScheduler.h"
+#include "scheduler/GridClock.h"
+#include "scheduler/NoteDivision.h"
 
 #include <cstdint>
 #include <vector>
@@ -22,6 +24,12 @@ struct EngineParams
     float texture = 0.0f;          // 0 = regular and focused, 1 = spread in time and space
     float mix = 1.0f;              // 0 = dry, 1 = wet
     bool freeze = false;           // hold the recent past and granulate only that
+
+    // SYNC starts grains on the song's grid. These replace sizeMs, density and positionMs.
+    bool sync = false;
+    NoteLength sizeNote { .quarters = 0.5 };
+    NoteLength densityNote { .quarters = 0.5 };   // time from one grain to the next
+    NoteLength positionNote { .quarters = 1.0 };
 };
 
 struct EngineConfig
@@ -44,6 +52,9 @@ public:
     // Call from the audio thread. Grain settings apply to grains started from now on.
     void setParams (const EngineParams& params);
 
+    // Call before each process call when the host reports its tempo or position.
+    void setTransport (const Transport& transport);
+
     // One or two channels in, one or two out. Input and output may be the same memory.
     void process (const float* const* input, int numInputs,
                   float* const* output, int numOutputs, int numSamples);
@@ -54,25 +65,33 @@ public:
     // The delay in use after limits are applied. PITCH and FREEZE both need a
     // minimum delay.
     float effectivePositionMs() const;
+    float effectiveSizeMs() const;
 
     bool isFrozen() const { return recorder.isFrozen(); }
 
 private:
     static constexpr int maxSegment = 64;
 
+    void updateTiming();
+    double halvedToFit (NoteLength note, double longestSamples) const;
     void updateFreeze();
+    void updateLookahead();
     void startGrain();
     double grainDelay() const;
     double longestDelay() const;
+    double spreadSeconds (bool frozen) const;
     void processSegment (const float* const* input, int numInputs,
                          float* const* output, int numOutputs, int offset, int numSamples);
 
     EngineConfig config;
     EngineParams params;
     int grainLength = 1;
+    double grainInterval = 1.0;   // samples, on average
+    double wantedDelay = 0.0;     // samples
     float grainGain = 1.0f;
     FreezeRecorder recorder;
     GrainScheduler scheduler;
+    GridClock clock;
     GlobalTranspose transpose;
     Limiter limiter;
     LinearRamp mix;

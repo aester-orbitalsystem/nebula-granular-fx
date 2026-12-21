@@ -11,6 +11,8 @@ namespace
 constexpr double textureSpreadSeconds = 0.3;
 // Frozen grains that all start at the same place sound like a buzz at the grain rate.
 constexpr double freezeSpreadSeconds = 0.08;
+// SYNC starts fewer grains than asked, still on the grid, before it goes over this overlap.
+constexpr double mostSyncedOverlap = 64.0;
 constexpr double mixRampSeconds = 0.02;
 
 float limit (float value, float low, float high, float fallback)
@@ -31,6 +33,7 @@ float gainForOverlap (float overlap, float texture, bool frozen)
 void GrainEngine::prepare (const EngineConfig& newConfig)
 {
     config = newConfig;
+    clock.prepare (config.sampleRate);
     recorder.prepare (static_cast<std::size_t> (std::ceil (config.bufferSeconds * config.sampleRate)));
     grains.assign (static_cast<std::size_t> (std::max (1, config.maxGrains)), Grain {});
     transpose.prepare (config.sampleRate, maxSegment);
@@ -45,6 +48,9 @@ void GrainEngine::reset()
     recorder.reset();
     std::fill (grains.begin(), grains.end(), Grain {});
     scheduler.reset();
+    clock.reset();
+    updateTiming();
+    clock.restart();
     random.seed (config.seed);
     transpose.reset();
     limiter.reset();
@@ -62,14 +68,66 @@ void GrainEngine::setParams (const EngineParams& p)
     params.texture = limit (p.texture, 0.0f, 1.0f, defaults.texture);
     params.mix = limit (p.mix, 0.0f, 1.0f, defaults.mix);
     params.freeze = p.freeze;
+    params.sizeNote = p.sizeNote;
+    params.densityNote = p.densityNote;
+    params.positionNote = p.positionNote;
+    const bool syncStarts = p.sync && ! params.sync;
+    params.sync = p.sync;
 
-    const double longest = static_cast<double> (std::max<std::int64_t> (recorder.capacity(), 2) / 2);
-    grainLength = static_cast<int> (std::min (std::round (params.sizeMs * config.sampleRate / 1000.0), longest));
-    grainLength = std::max (2, grainLength);
-    scheduler.setGrainsPerSample (static_cast<double> (params.density) / grainLength);
-    grainGain = gainForOverlap (params.density, params.texture, params.freeze);
     transpose.setSemitones (params.pitchSemitones);
     mix.setTarget (params.mix);
+    updateTiming();
+    if (syncStarts)
+        clock.restart();
+}
+
+void GrainEngine::setTransport (const Transport& transport)
+{
+    clock.setTransport (transport);
+    updateTiming();
+}
+
+// Halving keeps a length on the grid.
+double GrainEngine::halvedToFit (NoteLength note, double longestSamples) const
+{
+    double samples = note.inQuarters (clock.quartersPerBar()) / clock.quartersPerSample();
+    while (samples > longestSamples)
+        samples *= 0.5;
+    return samples;
+}
+
+// Works out the grain length, rate and delay in samples, from milliseconds or from notes.
+void GrainEngine::updateTiming()
+{
+    const double longest = static_cast<double> (std::max<std::int64_t> (recorder.capacity(), 2) / 2);
+    const double samplesPerMs = config.sampleRate / 1000.0;
+    double length = 0.0, overlap = params.density;
+    if (params.sync)
+    {
+        length = halvedToFit (params.sizeNote, longest);
+        wantedDelay = halvedToFit (params.positionNote, static_cast<double> (std::max<std::int64_t> (recorder.capacity() - maxSegment, 1)));
+
+        double step = params.densityNote.inQuarters (clock.quartersPerBar());
+        const double lengthInQuarters = length * clock.quartersPerSample();
+        while (lengthInQuarters > step * mostSyncedOverlap * (1.0 + 1.0e-6))
+            step *= 2.0;
+        clock.setStep (step);
+        grainInterval = step / clock.quartersPerSample();
+        overlap = length / grainInterval;
+    }
+    else
+    {
+        length = std::min (params.sizeMs * samplesPerMs, longest);
+        wantedDelay = params.positionMs * samplesPerMs;
+    }
+
+    grainLength = std::max (2, static_cast<int> (std::round (length)));
+    if (! params.sync)
+    {
+        grainInterval = grainLength / static_cast<double> (params.density);
+        scheduler.setGrainsPerSample (static_cast<double> (params.density) / grainLength);
+    }
+    grainGain = gainForOverlap (static_cast<float> (overlap), params.texture, params.freeze);
 }
 
 double GrainEngine::longestDelay() const
@@ -82,13 +140,30 @@ double GrainEngine::longestDelay() const
 
 double GrainEngine::grainDelay() const
 {
-    double wanted = params.positionMs * config.sampleRate / 1000.0;
+    double wanted = wantedDelay;
     double shortest = 0.0;
     if (params.freeze)
         shortest = grainLength;                          // a grain must end before the freeze point
     else if (transpose.isEngaged())
         wanted = std::max (0.0, wanted - transpose.latency());  // the transposer adds the rest
     return std::clamp (wanted, shortest, longestDelay());
+}
+
+double GrainEngine::spreadSeconds (bool frozen) const
+{
+    const double fromTexture = params.texture * textureSpreadSeconds;
+    if (! frozen)
+        return fromTexture;
+    // Slow synced grains cannot buzz, so they repeat the frozen sound exactly.
+    const double interval = grainInterval / config.sampleRate;
+    const double buzz = params.sync ? std::clamp ((0.06 - interval) / 0.03, 0.0, 1.0) : 1.0;
+    return std::max (fromTexture, freezeSpreadSeconds * buzz);
+}
+
+// The transposer delays the grains, so synced grains start early by the same amount.
+void GrainEngine::updateLookahead()
+{
+    clock.setLookahead (transpose.isEngaged() ? transpose.latency() : 0.0);
 }
 
 void GrainEngine::updateFreeze()
@@ -119,15 +194,17 @@ void GrainEngine::startGrain()
     const float timing = random.next();
     const float place = random.next();
     const float side = random.next();
-    scheduler.grainStarted (params.texture, timing);
+    if (params.sync)
+        clock.grainStarted();
+    else
+        scheduler.grainStarted (params.texture, timing);
 
     const auto slot = std::find_if (grains.begin(), grains.end(), [] (const Grain& g) { return ! g.active(); });
     if (slot == grains.end())
         return;
 
     const bool frozen = recorder.isFrozen();
-    const double spread = std::max (params.texture * textureSpreadSeconds, frozen ? freezeSpreadSeconds : 0.0);
-    const double delay = std::min (grainDelay() + spread * config.sampleRate * place, longestDelay());
+    const double delay = std::min (grainDelay() + spreadSeconds (frozen) * config.sampleRate * place, longestDelay());
     const float pan = params.texture * (2.0f * side - 1.0f);
 
     *slot = Grain {};
@@ -146,9 +223,22 @@ void GrainEngine::process (const float* const* input, int numInputs,
     for (int offset = 0; offset < numSamples;)
     {
         updateFreeze();
-        while (scheduler.isDue())
-            startGrain();
-        const int n = scheduler.advance (std::min (maxSegment, numSamples - offset));
+        updateLookahead();
+        const int most = std::min (maxSegment, numSamples - offset);
+        int n = most;
+        if (params.sync)
+        {
+            while (clock.isDue())
+                startGrain();
+            n = clock.distance (most);
+        }
+        else
+        {
+            while (scheduler.isDue())
+                startGrain();
+            n = scheduler.advance (most);
+        }
+        clock.advance (n);
         processSegment (input, numInputs, output, numOutputs, offset, n);
         offset += n;
     }
@@ -193,6 +283,11 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
 int GrainEngine::activeGrains() const
 {
     return static_cast<int> (std::count_if (grains.begin(), grains.end(), [] (const Grain& g) { return g.active(); }));
+}
+
+float GrainEngine::effectiveSizeMs() const
+{
+    return static_cast<float> (grainLength * 1000.0 / config.sampleRate);
 }
 
 float GrainEngine::effectivePositionMs() const

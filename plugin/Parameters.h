@@ -17,6 +17,10 @@ inline const juce::ParameterID pitch { "pitch", 1 };
 inline const juce::ParameterID texture { "texture", 1 };
 inline const juce::ParameterID freeze { "freeze", 1 };
 inline const juce::ParameterID mix { "mix", 1 };
+inline const juce::ParameterID sync { "sync", 1 };
+inline const juce::ParameterID sizeNote { "sizeNote", 1 };
+inline const juce::ParameterID densityNote { "densityNote", 1 };
+inline const juce::ParameterID positionNote { "positionNote", 1 };
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -36,6 +40,10 @@ private:
     const std::atomic<float>& texture;
     const std::atomic<float>& freeze;
     const std::atomic<float>& mix;
+    const std::atomic<float>& sync;
+    const std::atomic<float>& sizeNote;
+    const std::atomic<float>& densityNote;
+    const std::atomic<float>& positionNote;
 };
 
 } // namespace nebula

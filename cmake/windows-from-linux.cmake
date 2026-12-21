@@ -31,7 +31,7 @@ set(CMAKE_C_FLAGS_INIT "${includes}")
 set(CMAKE_CXX_FLAGS_INIT "${includes} /EHsc")
 set(CMAKE_RC_FLAGS_INIT "-I ${NEBULA_WINSDK}/sdk/include/um -I ${NEBULA_WINSDK}/sdk/include/shared -I ${NEBULA_WINSDK}/crt/include -I ${NEBULA_WINSDK}/sdk/include/ucrt")
 
-set(libraries "/libpath:${NEBULA_WINSDK}/crt/lib/x86_64 /libpath:${NEBULA_WINSDK}/sdk/lib/um/x86_64 /libpath:${NEBULA_WINSDK}/sdk/lib/ucrt/x86_64 /manifest:no")
+set(libraries "/libpath:${NEBULA_WINSDK}/crt/lib/x86_64 /libpath:${NEBULA_WINSDK}/sdk/lib/um/x86_64 /libpath:${NEBULA_WINSDK}/sdk/lib/ucrt/x86_64")
 foreach(kind EXE SHARED MODULE)
   set(CMAKE_${kind}_LINKER_FLAGS_INIT "${libraries}")
 endforeach()

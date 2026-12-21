@@ -80,4 +80,9 @@ if(NEBULA_BUILD_PLUGIN)
   target_link_libraries(Nebula
     PRIVATE nebula_dsp juce::juce_audio_utils
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+  if(WIN32)
+    add_test(NAME windows_manifest COMMAND ${CMAKE_COMMAND} -DPLUGIN=$<TARGET_FILE:Nebula_VST3>
+      -P ${CMAKE_SOURCE_DIR}/tests/windows_manifest_test.cmake)
+  endif()
 endif()

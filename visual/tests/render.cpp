@@ -1,0 +1,106 @@
+// Renders raw stereo 32-bit float audio at 44.1 kHz with evenly spaced grains through the nebula, offscreen, 30 pictures a second.
+// usage: render sound.f32 seconds out.ppm [sizeMs density texture freezeAtSecond reopen]
+#include "../Nebula.h"
+#include "TestGl.h"
+#include <X11/Xlib.h>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+
+extern "C"
+{
+typedef struct Config* GLXFBConfig;
+typedef struct Context* GLXContext;
+GLXFBConfig* glXChooseFBConfig (Display*, int, const int*, int*);
+GLXContext glXCreateContextAttribsARB (Display*, GLXFBConfig, GLXContext, int, const int*);
+XID glXCreatePbuffer (Display*, GLXFBConfig, const int*);
+int glXMakeContextCurrent (Display*, XID, XID, GLXContext);
+void (*glXGetProcAddressARB (const unsigned char*)) ();
+}
+
+using namespace nebula::visual;
+
+int main (int argc, char** argv)
+{
+    if (argc < 4) return 2;
+    auto* display = XOpenDisplay (nullptr);
+    int count = 0;
+    const int wanted[] { 0x8010, 4, 0x8011, 1, 8, 8, 9, 8, 10, 8, 0 };
+    auto* configs = display ? glXChooseFBConfig (display, 0, wanted, &count) : nullptr;
+    if (count == 0) { std::puts ("no display"); return 3; }
+    const int version[] { 0x2091, 3, 0x2092, 2, 0x9126, 1, 0 }, size[] { 0x8041, 16, 0x8040, 16, 0 };
+    auto make = (GLXContext (*) (Display*, GLXFBConfig, GLXContext, int, const int*)) glXGetProcAddressARB ((const unsigned char*) "glXCreateContextAttribsARB");
+    auto context = make (display, configs[0], nullptr, 1, version);
+    const auto buffer = glXCreatePbuffer (display, configs[0], size);
+    glXMakeContextCurrent (display, buffer, buffer, context);
+    std::printf ("%s | ", (const char*) glGetString (GL_VERSION));
+
+    std::ifstream file (argv[1], std::ios::binary);
+    std::vector<char> bytes ((std::istreambuf_iterator<char> (file)), {});
+    const auto* audio = (const float*) bytes.data();
+    const size_t frames = bytes.size() / 8;
+
+    const auto find = [] (const char* name) { return (void*) glXGetProcAddressARB ((const unsigned char*) name); };
+    Nebula nebula;
+    if (! nebula.create (find)) { std::printf ("FAILED: %s\n", nebula.error()); return 1; }
+    const int width = 1440, height = 348;
+    GLuint texture, target;
+    glGenTextures (1, &texture); glBindTexture (GL_TEXTURE_2D, texture);
+    glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glGenFramebuffers (1, &target); glBindFramebuffer (GL_FRAMEBUFFER, target);
+    glFramebufferTexture2D (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+
+    Controls controls;
+    if (argc > 4) controls.sizeMs = (float) std::atof (argv[4]);
+    if (argc > 5) controls.density = (float) std::atof (argv[5]);
+    if (argc > 6) controls.texture = (float) std::atof (argv[6]);
+    const double freezeAt = argc > 7 ? std::atof (argv[7]) : 1.0e9;
+
+    std::vector<float> mono;
+    std::vector<GrainStart> grains;
+    const int pictures = (int) (std::atof (argv[2]) * 30), hop = 1470;
+    double due = 0.0;
+    for (int k = 0; k < pictures; ++k)
+    {
+        controls.freeze = k / 30.0 >= freezeAt;
+        mono.clear();
+        for (int i = 0; i < hop; ++i)
+        {
+            const auto j = (size_t) (k * hop + i) % frames;
+            mono.push_back ((audio[2 * j] + audio[2 * j + 1]) * 0.5f);
+        }
+        grains.clear();
+        for (due += controls.density / controls.sizeMs * 1000.0 / 30.0; due >= 1.0; due -= 1.0)
+            grains.push_back ({ 0.2f + controls.texture * 0.3f * (float) std::rand() / (float) RAND_MAX, controls.texture * (2.0f * (float) std::rand() / (float) RAND_MAX - 1.0f) });
+        Input input;
+        input.seconds = input.expectedSeconds = 1.0f / 30.0f;
+        input.sampleRate = 44100.0;
+        input.mono = mono.data();
+        input.numSamples = hop;
+        input.grains = grains.data();
+        input.numGrains = (int) grains.size();
+        input.controls = controls;
+        nebula.render (input, target, width, height);
+        if (k % 20 == 0) glFinish();
+        if (argc > 8 && k == pictures / 2)   // closing and reopening the window
+        {
+            nebula.release();
+            if (! nebula.create (find)) return 1;
+        }
+    }
+    std::vector<unsigned char> pixels ((size_t) (width * height * 3));
+    glBindFramebuffer (GL_FRAMEBUFFER, target);
+    glPixelStorei (GL_PACK_ALIGNMENT, 1);
+    glReadPixels (0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+    std::ofstream out (argv[3], std::ios::binary);
+    out << "P6\n" << width << ' ' << height << "\n255\n";
+    for (int y = height; --y >= 0;) out.write ((const char*) pixels.data() + y * width * 3, width * 3);
+
+    long light = 0;
+    for (const auto p : pixels) light += p;
+    const auto problem = glGetError();
+    std::printf ("GL error %u | mean value %.1f\n", problem, (double) light / (double) pixels.size());
+    nebula.release();
+    return problem == 0 && light / (long) pixels.size() >= 19 ? 0 : 1;
+}

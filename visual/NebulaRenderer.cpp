@@ -1,0 +1,594 @@
+#include "NebulaRenderer.h"
+#include "NebulaShaders.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+
+namespace nebula::visual
+{
+
+namespace
+{
+constexpr float twoPi = 6.283f;
+constexpr int noiseSize = 64;
+
+float fraction (float x) { return x - std::floor (x); }
+float hash (float i) { return fraction (std::sin (i * 91.17f + 4.1f) * 43758.5453f); }
+float rounded (float x) { return std::floor (x + 0.5f); }
+
+// Tiling gradient noise. cells = how many cells fit across the volume.
+std::vector<float> noiseLayer (int cells, int offset, const std::array<int, 256>& order, const std::vector<std::array<float, 3>>& slopes)
+{
+    std::vector<float> out ((size_t) (noiseSize * noiseSize * noiseSize));
+    const float cell = (float) noiseSize / (float) cells;
+    std::array<float, noiseSize> fade {};
+    for (int i = 0; i < noiseSize; ++i)
+    {
+        const float t = fraction ((float) i / cell);
+        fade[(size_t) i] = t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
+    }
+    size_t at = 0;
+    for (int z = 0; z < noiseSize; ++z)
+        for (int y = 0; y < noiseSize; ++y)
+            for (int x = 0; x < noiseSize; ++x)
+            {
+                const int cx = (int) ((float) x / cell), cy = (int) ((float) y / cell), cz = (int) ((float) z / cell);
+                const float fx = (float) x / cell - (float) cx, fy = (float) y / cell - (float) cy, fz = (float) z / cell - (float) cz;
+                float sum = 0.0f;
+                for (int corner = 0; corner < 8; ++corner)
+                {
+                    const int a = corner & 1, b = (corner >> 1) & 1, c = corner >> 2;
+                    const int first = order[(size_t) (((cx + a) % cells + offset) & 255)];
+                    const int second = order[(size_t) ((first + (cy + b) % cells) & 255)];
+                    const auto& slope = slopes[(size_t) order[(size_t) ((second + (cz + c) % cells) & 255)]];
+                    const float weight = (a ? fade[(size_t) x] : 1.0f - fade[(size_t) x]) * (b ? fade[(size_t) y] : 1.0f - fade[(size_t) y])
+                                       * (c ? fade[(size_t) z] : 1.0f - fade[(size_t) z]);
+                    sum += weight * (slope[0] * (fx - (float) a) + slope[1] * (fy - (float) b) + slope[2] * (fz - (float) c));
+                }
+                out[at++] = sum * 1.5f;
+            }
+    return out;
+}
+
+// Red = soft cloud, green = ridged filaments, blue = dark lanes, alpha = slow flow.
+// Made once per process and never changed, so reopening a window is quick.
+const std::vector<std::uint8_t>& noisePixels()
+{
+    static const std::vector<std::uint8_t> made = []
+    {
+        std::int64_t state = 7;
+        const auto next = [&state] { state = state * 16807 % 2147483647; return (double) state / 2147483647.0; };
+        std::array<int, 256> order {};
+        std::iota (order.begin(), order.end(), 0);
+        for (int i = 255; i > 0; --i)
+            std::swap (order[(size_t) i], order[(size_t) (next() * (i + 1))]);
+        std::vector<std::array<float, 3>> slopes (256);
+        for (auto& slope : slopes)
+        {
+            const double z = next() * 2.0 - 1.0, angle = next() * 6.2832, flat = std::sqrt (1.0 - z * z);
+            slope = { (float) (flat * std::cos (angle)), (float) (flat * std::sin (angle)), (float) z };
+        }
+
+        const auto a = noiseLayer (4, 0, order, slopes), b = noiseLayer (8, 31, order, slopes), c = noiseLayer (16, 77, order, slopes),
+                   d = noiseLayer (4, 120, order, slopes), e = noiseLayer (8, 200, order, slopes);
+        std::vector<std::uint8_t> pixels (a.size() * 4);
+        const auto toByte = [] (float v) { return (std::uint8_t) std::clamp (rounded (v * 255.0f), 0.0f, 255.0f); };
+        for (size_t i = 0; i < a.size(); ++i)
+        {
+            pixels[4 * i] = toByte (0.5f + 0.55f * a[i] + 0.3f * b[i] + 0.16f * c[i]);
+            pixels[4 * i + 1] = toByte ((1.0f - std::abs (d[i] + 0.25f * b[i]) * 1.9f) * 0.62f + (1.0f - std::abs (e[i] + 0.2f * c[i]) * 1.9f) * 0.38f);
+            pixels[4 * i + 2] = toByte (0.5f + 0.6f * e[i] + 0.3f * c[i]);
+            pixels[4 * i + 3] = toByte (0.5f + 0.6f * d[i] + 0.12f * e[i]);
+        }
+        return pixels;
+    }();
+    return made;
+}
+}
+
+//==============================================================================
+bool NebulaRenderer::create (GetFunction getFunction)
+{
+    destroy();
+    problem.clear();
+    if (const char* missing = gl.load (getFunction))
+    {
+        problem = std::string ("OpenGL 3.2 is not available, missing ") + missing;
+        gl = {};
+        return false;
+    }
+    bursts.reserve (maxBursts + 1);
+    gl.GenVertexArrays (1, &vertexArray);
+    gl.BindVertexArray (vertexArray);
+
+    const std::array<const char*, passCount> sources { shaders::advect, shaders::carry, shaders::origin, shaders::emit,
+                                                       shaders::force, shaders::curl, shaders::swirl, shaders::divergence,
+                                                       shaders::solve, shaders::project, shaders::light, shaders::show };
+    for (int i = 0; i < passCount; ++i)
+        if (! build ((Pass) i, sources[(size_t) i]))
+        {
+            const auto reason = problem;
+            destroy();
+            problem = reason;
+            return false;
+        }
+    createNoise();
+
+    Field probe;
+    const bool works = makeField (probe, 16, 16);
+    dropField (probe);
+    if (! works)
+    {
+        destroy();
+        problem = "This graphics driver cannot draw into RGBA16F textures";
+    }
+    return works;
+}
+
+void NebulaRenderer::destroy()
+{
+    if (gl.DeleteProgram == nullptr)
+        return;
+    for (auto* field : { &velocity, &pressure, &scratch, &matter, &origins, &picture })
+        dropField (*field);
+    for (auto& program : programs)
+    {
+        if (program.id != 0)
+            gl.DeleteProgram (program.id);
+        program = {};
+    }
+    if (noise != 0)
+        gl.DeleteTextures (1, &noise);
+    if (vertexArray != 0)
+        gl.DeleteVertexArrays (1, &vertexArray);
+    noise = vertexArray = 0;
+    viewWidth = viewHeight = 0;
+}
+
+bool NebulaRenderer::build (Pass pass, const char* source)
+{
+    const auto compile = [this] (unsigned type, std::initializer_list<const char*> parts)
+    {
+        const unsigned shader = gl.CreateShader (type);
+        gl.ShaderSource (shader, (int) parts.size(), parts.begin(), nullptr);
+        gl.CompileShader (shader);
+        int ok = 0;
+        gl.GetShaderiv (shader, NEBULA_GL_COMPILE_STATUS, &ok);
+        if (! ok)
+        {
+            std::array<char, 1024> log {};
+            gl.GetShaderInfoLog (shader, (int) log.size() - 1, nullptr, log.data());
+            problem += log.data();
+        }
+        return shader;
+    };
+
+    const unsigned vertex = compile (NEBULA_GL_VERTEX_SHADER, { shaders::vertex });
+    const unsigned fragment = compile (NEBULA_GL_FRAGMENT_SHADER, { shaders::common, source });
+    const unsigned id = programs[pass].id = gl.CreateProgram();
+    gl.AttachShader (id, vertex);
+    gl.AttachShader (id, fragment);
+    gl.LinkProgram (id);
+    gl.DeleteShader (vertex);
+    gl.DeleteShader (fragment);
+
+    int ok = 0;
+    gl.GetProgramiv (id, NEBULA_GL_LINK_STATUS, &ok);
+    if (! ok && problem.empty())
+        problem = "A shader did not link";
+    return ok != 0;
+}
+
+void NebulaRenderer::createNoise()
+{
+    gl.GenTextures (1, &noise);
+    gl.ActiveTexture (NEBULA_GL_TEXTURE0);
+    gl.BindTexture (NEBULA_GL_TEXTURE_3D, noise);
+    gl.PixelStorei (NEBULA_GL_UNPACK_ALIGNMENT, 1);
+    gl.TexImage3D (NEBULA_GL_TEXTURE_3D, 0, NEBULA_GL_RGBA8, noiseSize, noiseSize, noiseSize, 0, NEBULA_GL_RGBA, NEBULA_GL_UNSIGNED_BYTE, noisePixels().data());
+    gl.TexParameteri (NEBULA_GL_TEXTURE_3D, NEBULA_GL_TEXTURE_MIN_FILTER, NEBULA_GL_LINEAR);
+    gl.TexParameteri (NEBULA_GL_TEXTURE_3D, NEBULA_GL_TEXTURE_MAG_FILTER, NEBULA_GL_LINEAR);
+    for (const auto wrap : { NEBULA_GL_TEXTURE_WRAP_S, NEBULA_GL_TEXTURE_WRAP_T, NEBULA_GL_TEXTURE_WRAP_R })
+        gl.TexParameteri (NEBULA_GL_TEXTURE_3D, wrap, NEBULA_GL_REPEAT);
+}
+
+//==============================================================================
+bool NebulaRenderer::makeField (Field& field, int width, int height)
+{
+    dropField (field);
+    field.width = std::max (1, width);
+    field.height = std::max (1, height);
+    gl.GenTextures (2, field.texture);
+    gl.GenFramebuffers (2, field.framebuffer);
+    bool complete = true;
+    for (int i = 0; i < 2; ++i)
+    {
+        gl.BindTexture (NEBULA_GL_TEXTURE_2D, field.texture[i]);
+        gl.TexImage2D (NEBULA_GL_TEXTURE_2D, 0, NEBULA_GL_RGBA16F, field.width, field.height, 0, NEBULA_GL_RGBA, NEBULA_GL_HALF_FLOAT, nullptr);
+        gl.TexParameteri (NEBULA_GL_TEXTURE_2D, NEBULA_GL_TEXTURE_MIN_FILTER, NEBULA_GL_LINEAR);
+        gl.TexParameteri (NEBULA_GL_TEXTURE_2D, NEBULA_GL_TEXTURE_MAG_FILTER, NEBULA_GL_LINEAR);
+        gl.TexParameteri (NEBULA_GL_TEXTURE_2D, NEBULA_GL_TEXTURE_WRAP_S, NEBULA_GL_CLAMP_TO_EDGE);
+        gl.TexParameteri (NEBULA_GL_TEXTURE_2D, NEBULA_GL_TEXTURE_WRAP_T, NEBULA_GL_CLAMP_TO_EDGE);
+        gl.BindFramebuffer (NEBULA_GL_FRAMEBUFFER, field.framebuffer[i]);
+        gl.FramebufferTexture2D (NEBULA_GL_FRAMEBUFFER, NEBULA_GL_COLOR_ATTACHMENT0, NEBULA_GL_TEXTURE_2D, field.texture[i], 0);
+        complete = complete && gl.CheckFramebufferStatus (NEBULA_GL_FRAMEBUFFER) == NEBULA_GL_FRAMEBUFFER_COMPLETE;
+        gl.ClearColor (0.0f, 0.0f, 0.0f, 1.0f);
+        gl.Clear (NEBULA_GL_COLOR_BUFFER_BIT);
+    }
+    return complete;
+}
+
+void NebulaRenderer::dropField (Field& field)
+{
+    if (field.texture[0] != 0)
+    {
+        gl.DeleteTextures (2, field.texture);
+        gl.DeleteFramebuffers (2, field.framebuffer);
+    }
+    field = {};
+}
+
+// Only the picture shrinks with quality. The flow keeps its shape, so the structures stay the same.
+void NebulaRenderer::resize (int width, int height)
+{
+    if (width == viewWidth && height == viewHeight && ! pictureStale)
+        return;
+    viewWidth = width;
+    viewHeight = height;
+    pictureStale = false;
+    aspect = (float) width / (float) height;
+    const auto across = [this] (int rows) { return (int) rounded ((float) rows * aspect); };
+    if (std::abs (velocity.width - across (80)) > 1)
+    {
+        makeField (velocity, across (80), 80);
+        makeField (pressure, across (80), 80);
+        makeField (scratch, across (80), 80);
+        makeField (matter, across (200), 200);
+        makeField (origins, across (100), 100);
+    }
+    const float scale = 0.72f * std::array { 1.0f, 0.7f, 0.5f }[(size_t) quality];
+    makeField (picture, (int) rounded ((float) width * scale), (int) rounded ((float) height * scale));
+}
+
+void NebulaRenderer::setQuality (int level)
+{
+    quality = std::clamp (level, 0, 2);
+    pictureStale = true;
+    framesSeen = 0;
+    slowness = 1.0f;
+}
+
+void NebulaRenderer::watchSpeed (float seconds, float expected)
+{
+    if (seconds < 0.25f)
+        slowness += (seconds / expected - slowness) * 0.04f;
+    if (++framesSeen > 90 && slowness > 1.45f && quality < 2)
+        setQuality (quality + 1);
+}
+
+//==============================================================================
+int NebulaRenderer::uniform (const char* name) const
+{
+    return gl.GetUniformLocation (programs[current].id, name);
+}
+
+void NebulaRenderer::begin (Pass pass, std::initializer_list<Input> inputs)
+{
+    current = pass;
+    gl.UseProgram (programs[pass].id);
+    gl.Uniform1f (uniform ("A"), aspect);
+    gl.Uniform1f (uniform ("dt"), step);
+    gl.Uniform1f (uniform ("T"), time);
+    gl.Uniform2f (uniform ("px"), 1.0f / (float) velocity.width, 1.0f / (float) velocity.height);
+    int unit = 0;
+    for (const auto& input : inputs)
+    {
+        gl.ActiveTexture (NEBULA_GL_TEXTURE0 + (unsigned) unit);
+        gl.BindTexture (input.volume ? NEBULA_GL_TEXTURE_3D : NEBULA_GL_TEXTURE_2D, input.texture);
+        gl.Uniform1i (uniform (input.name), unit++);
+    }
+}
+
+// Draws into the field's spare half, which then becomes the current one.
+void NebulaRenderer::end (Field& target)
+{
+    gl.BindFramebuffer (NEBULA_GL_FRAMEBUFFER, target.framebuffer[1]);
+    gl.Viewport (0, 0, target.width, target.height);
+    gl.DrawArrays (NEBULA_GL_TRIANGLES, 0, 3);
+    std::swap (target.texture[0], target.texture[1]);
+    std::swap (target.framebuffer[0], target.framebuffer[1]);
+}
+
+//==============================================================================
+float NebulaRenderer::random()
+{
+    randomState ^= randomState << 13;
+    randomState ^= randomState >> 17;
+    randomState ^= randomState << 5;
+    return (float) (randomState >> 8) / 16777216.0f;
+}
+
+int NebulaRenderer::pickBand (const Hearing& sound, float total)
+{
+    float left = random() * total;
+    int band = 0;
+    while (band < Hearing::bands - 1 && (left -= sound.energy[(size_t) band]) > 0.0f)
+        ++band;
+    return band;
+}
+
+int NebulaRenderer::pickFormation()
+{
+    float left = random();
+    int formation = 0;
+    while (formation < 5 && (left -= formations[(size_t) formation]) > 0.0f)
+        ++formation;
+    return formation;
+}
+
+// Where a formation places matter. along runs along the structure and part picks a piece of it, both 0 to 1.
+NebulaRenderer::Place NebulaRenderer::place (int formation, float along, float part, const std::array<float, 4>& s) const
+{
+    using std::cos, std::sin, std::floor, std::sqrt;
+    const float t = turn, half = aspect * 0.36f;
+
+    switch (formation)
+    {
+        case 0:   // filaments: long strands at their own angles
+        {
+            const float count = 4.0f + rounded (1.5f + 1.5f * s[2]), i = floor (part * count);
+            const float slope = 0.34f * sin (i * 2.4f + s[0] * 3.0f + t * 0.13f);
+            const float x = (along - 0.5f) * half * (1.5f + 0.45f * hash (i)) + (hash (i + 5.0f) - 0.5f) * half * 0.7f;
+            return { x, (i / (count - 1.0f) - 0.5f) * 0.42f + x * slope + 0.10f * sin (x * 2.6f + i * 1.7f + t * 0.31f + s[1] * 4.0f), 1.0f, slope };
+        }
+        case 1:   // cloud: overlapping masses
+        {
+            const float count = 4.0f + rounded (1.4f + 1.6f * s[1] + 1.4f * s[3] + 1.2f * s[0]), i = floor (part * count), angle = along * twoPi;
+            const float r = sqrt (fraction (part * count)) * (0.55f + 0.75f * hash (i + rounded (s[0] * 3.0f)));
+            return { ((i + 0.5f) / count - 0.5f) * half * 1.75f + 0.25f * sin (i * 2.1f + s[1] * 5.0f + t * 0.17f) + r * cos (angle) * 0.38f,
+                     0.15f * sin (i * 1.7f + s[0] * 4.0f + t * 0.23f) + r * sin (angle) * 0.20f, -sin (angle), cos (angle) * 0.6f };
+        }
+        case 2:   // vortex: two or three spiral arms
+        {
+            const float arms = s[1] > -0.55f ? 3.0f : 2.0f, r = 0.05f + 0.80f * along;
+            const float angle = floor (part * arms) / arms * twoPi + r * (6.2f + 2.0f * s[0]) - t * 0.35f;
+            return { eyeX + r * cos (angle) * 1.25f, eyeY + r * sin (angle) * 0.42f, -sin (angle) * 1.25f, cos (angle) * 0.42f };
+        }
+        case 3:   // clusters: separate knots of uneven size
+        {
+            const float count = 7.0f + rounded (3.0f * s[0]), i = floor (part * count), angle = along * twoPi;
+            const float r = (0.03f + 0.10f * hash (i + 3.0f)) * sqrt (hash (floor (along * 97.0f)));
+            return { ((i + 0.5f) / count - 0.5f) * half * 1.9f + 0.16f * sin (i * 2.9f + s[2] * 5.0f + t * 0.2f) + r * cos (angle),
+                     0.24f * sin (i * 2.3f + s[1] * 5.0f + t * 0.15f) + r * sin (angle), cos (angle), sin (angle) };
+        }
+        case 4:   // branches: two trunks that fork
+        {
+            const bool left = part < 0.5f;
+            const float side = left ? -1.0f : 1.0f;
+            float choice = fraction (part * 2.0f), x = eyeX * 0.8f - side * 0.05f, y = 0.06f * sin (t * 0.2f) + 0.1f * s[2];
+            float angle = left ? 3.1416f + 0.5f * s[1] : 0.45f * s[0];
+            float length = half * (left ? 0.34f + 0.1f * s[3] : 0.42f + 0.1f * s[2]), rest = along * 4.0f;
+            for (int fork = 0; fork < 4; ++fork)
+            {
+                const float reach = std::min (1.0f, rest);
+                x += cos (angle) * length * reach;
+                y += sin (angle) * length * reach * 0.62f;
+                rest -= 1.0f;
+                if (rest <= 0.0f)
+                    break;
+                choice = fraction (choice * 2.0f + 0.001f);
+                const float bend = 0.46f + 0.22f * hash ((float) fork * 3.0f + floor (choice * 2.0f) + (left ? 0.0f : 40.0f)) + 0.06f * sin (t * 0.3f + (float) fork);
+                angle += (choice < 0.5f ? -1.0f : 1.0f) * bend * (fork % 2 ? 0.8f : 1.0f);
+                length *= 0.80f;
+            }
+            return { x, y, cos (angle), sin (angle) * 0.62f };
+        }
+        default:  // waves: three layered sheets
+        {
+            const float x = (along - 0.5f) * half * 2.1f, sheet = 1.0f + floor (part * 3.0f), f = 2.0f + s[1], phase = x * f + t * 0.33f + sheet * 0.5f;
+            return { x, (0.13f + 0.05f * s[0]) * sin (phase) + 0.05f * sin (x * 4.3f - t * 0.21f + s[2] * 5.0f) + (sheet - 2.0f) * 0.075f * sin (x * 1.3f + t * 0.1f),
+                     1.0f, 0.13f * f * cos (phase) };
+        }
+    }
+}
+
+// Adds one drop of matter for a band. past: how far back the grain reads, which carries it away from the core.
+void NebulaRenderer::drop (const Hearing& sound, int band, float amount, float scatter, float pan, float size, float past)
+{
+    if (drops >= maxDrops)
+        return;
+    const float b = (float) band, height = b / 47.0f;
+    const float along = fraction (b * 0.61803f + 0.06f * std::sin (turn * 0.21f + b) + (random() - 0.5f) * (0.10f + 0.5f * scatter));
+    const float part = fraction (hash (b) + turn * 0.013f + (random() - 0.5f) * (0.06f + 0.5f * scatter));
+    const auto spot = place (pickFormation(), along, part, sound.timbre);
+    const float length = std::max (1.0e-6f, std::hypot (spot.alongX, spot.alongY));
+    const float low = std::max (0.0f, 1.0f - height * 2.6f), high = std::max (0.0f, (height - 0.52f) * 2.4f),
+                mid = std::max (0.0f, 1.0f - std::abs (height - 0.42f) * 2.4f);
+    const float away = 0.72f + 0.55f * std::min (1.1f, past), spread = scatter * scatter;
+
+    const auto put = [this] (auto& values, float x, float y, float z, float w)
+    {
+        const auto i = (size_t) drops * 4;
+        values[i] = x; values[i + 1] = y; values[i + 2] = z; values[i + 3] = w;
+    };
+    put (places, eyeX + (spot.x - eyeX) * away + pan * 0.30f + bell() * 0.24f * spread, eyeY + (spot.y - eyeY) * away + bell() * 0.20f * spread,
+         (0.020f + 0.060f * low + 0.020f * mid) * (0.5f + 2.1f * size), 0.0f);
+    put (colours, amount * (low + 0.15f), amount * (mid + 0.12f), amount * high * 1.2f, amount * heat * 0.9f);
+    put (directions, spot.alongX / length, spot.alongY / length, 1.5f + 0.7f * (1.0f - low) * (1.0f - scatter), 0.030f * amount * (0.4f + 1.4f * sound.level));
+    ++drops;
+}
+
+//==============================================================================
+void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds)
+{
+    // FREEZE nearly stops the matter's clock, so the form holds but never becomes a still picture.
+    motion += ((controls.freeze ? 0.12f : 1.0f) - motion) * (1.0f - std::exp (-seconds * 3.0f));
+    step = seconds;
+    time += seconds * motion;
+    turn += seconds * motion * (0.3f + 1.6f * sound.level);
+    eyeX = 0.45f * sound.timbre[1] + 0.12f * std::sin (turn * 0.1f);
+    eyeY = 0.05f * std::sin (turn * 0.14f);
+
+    // The strongest formation leads clearly.
+    float sum = 0.0f;
+    for (size_t i = 0; i < 6; ++i)
+        sum += formations[i] = std::pow (sound.formations[i], 2.6f);
+    for (float& f : formations)
+        f /= sum;
+
+    // The noise is placed by timbre: quickly for a new sound, then very slowly.
+    learned = std::min (20.0f, learned + seconds * sound.level);
+    for (size_t i = 0; i < 3; ++i)
+        seed[i] += (sound.timbre[i] * 1.3f - seed[i]) * (1.0f - std::exp (-seconds / (1.0f + learned)));
+
+    const float size = std::sqrt (std::clamp (controls.sizeMs / 1500.0f, 0.0f, 1.0f));
+    const float total = std::accumulate (sound.energy.begin(), sound.energy.end(), 0.0f);
+    drops = 0;
+
+    heat *= std::exp (-seconds * 5.0f);
+    for (const auto& attack : sound.attacks)
+    {
+        constexpr std::array radius { 0.15f, 0.10f, 0.065f }, speed { 5.5f, 6.5f, 8.0f };
+        heat = std::min (1.0f, heat + attack.power * 0.8f);
+        const auto spot = place (pickFormation(), fraction (attack.band * 0.61803f + bell() * 0.16f), fraction (hash (rounded (attack.band)) + bell() * 0.22f), sound.timbre);
+        bursts.push_back ({ spot.x, spot.y, radius[(size_t) attack.third], attack.power * speed[(size_t) attack.third], 0.0f });
+        if ((int) bursts.size() > maxBursts)
+            bursts.erase (bursts.begin());
+        for (int i = 0; i < 8 && motion > 0.5f && drops < maxDrops; ++i)
+        {
+            drop (sound, std::clamp ((int) rounded (attack.band + bell() * 5.0f), 0, 47), 0.55f * attack.power, 0.25f, 0.0f, size, 0.22f);
+            const auto at = (size_t) (drops - 1) * 4;
+            places[at] = spot.x + bell() * 0.11f;
+            places[at + 1] = spot.y + bell() * 0.08f;
+            places[at + 2] *= 0.5f + 0.5f * random();
+        }
+    }
+
+    // The amount follows the sound, so many short grains give fine structure rather than more light.
+    if (total > 0.02f)
+    {
+        const float flow = 1.05f * std::min (1.1f, std::sqrt (total / 14.0f)) * seconds * 60.0f * motion * sound.loudness;
+        if (const int count = (int) grains.size(); count > 0)
+        {
+            const int many = std::min (26, count < 3 ? count * 3 : count);
+            const float amount = 0.15f * flow * controls.mix * std::clamp (14.0f / (float) many, 1.0f, 2.6f) * (count < 3 ? 0.5f : 1.0f);
+            for (int i = 0; i < many; ++i)
+            {
+                const auto& grain = grains[(size_t) (i * count / many)];
+                drop (sound, pickBand (sound, total), amount, controls.texture, grain.pan, size, std::sqrt (std::max (0.0f, grain.delaySeconds) / 4.0f));
+            }
+        }
+        for (int i = 0; i < 10; ++i)
+            drop (sound, pickBand (sound, total), 0.18f * flow * (1.0f - controls.mix), 0.06f, 0.0f, 0.15f, 0.22f);
+    }
+
+    std::erase_if (bursts, [&] (Burst& burst) { return (burst.age += seconds * std::max (0.3f, motion)) >= 0.5f; });
+    std::array<float, maxBursts * 4> pushes {};
+    for (size_t i = 0; i < maxBursts; ++i)
+        pushes[i * 4 + 2] = 1.0f;
+    for (size_t i = 0; i < bursts.size(); ++i)
+    {
+        const auto& burst = bursts[i];
+        pushes[i * 4] = burst.x; pushes[i * 4 + 1] = burst.y; pushes[i * 4 + 2] = burst.radius;
+        pushes[i * 4 + 3] = burst.speed * motion * std::exp (-burst.age * 13.0f);
+    }
+    breath += (std::clamp (sound.lowChange * 7.0f, -0.5f, 0.9f) - breath) * (1.0f - std::exp (-seconds * 9.0f));
+
+    const auto keep = [&] (float life) { return std::exp (-seconds * motion / life); };
+    const auto setDrops = [&]
+    {
+        gl.Uniform4fv (uniform ("S"), maxDrops, places.data());
+        gl.Uniform4fv (uniform ("D"), maxDrops, directions.data());
+        gl.Uniform1i (uniform ("n"), drops);
+    };
+    const auto setPushes = [&]
+    {
+        gl.Uniform4fv (uniform ("B"), maxBursts, pushes.data());
+        gl.Uniform1f (uniform ("breathe"), breath * motion);
+    };
+    const Input volume { "N", noise, true };
+
+    begin (advect, { { "F", velocity.texture[0] }, { "V", velocity.texture[0] } });
+    gl.Uniform4f (uniform ("keep"), 1.0f, 1.0f, 1.0f, 1.0f);
+    end (velocity);
+
+    begin (force, { { "V", velocity.texture[0] }, { "M", matter.texture[0] }, volume });
+    setDrops();
+    gl.Uniform4f (uniform ("K"), (0.25f + 0.75f * sound.level) * motion, 1.0f + 5.0f * sound.mid + 3.0f * controls.texture,
+                 1.5f - 0.5f * formations[2] + (1.0f - motion) * 5.0f, 0.0f);
+    gl.Uniform4f (uniform ("W"), 2.6f * formations[2] * (0.3f + sound.level) * motion, 0.0f, 0.0f, 0.0f);
+    gl.Uniform2f (uniform ("eye"), eyeX, eyeY);
+    gl.Uniform2f (uniform ("at"), sound.timbre[0] * 0.9f + turn * 0.02f, sound.timbre[1] * 0.9f);
+    end (velocity);
+
+    begin (curl, { { "V", velocity.texture[0] } });
+    end (scratch);
+    begin (swirl, { { "V", velocity.texture[0] }, { "Q", scratch.texture[0] } });
+    gl.Uniform1f (uniform ("k"), (0.10f + 0.35f * sound.high + 0.25f * sound.mid) * motion * (1.0f - 0.55f * sound.sustain) * 0.30f);
+    end (velocity);
+
+    begin (divergence, { { "V", velocity.texture[0] }, { "M", matter.texture[0] }, volume });
+    setPushes();
+    end (scratch);
+    // Sixteen are enough because each picture starts from the last pressure.
+    for (int i = 0; i < 16; ++i)
+    {
+        begin (solve, { { "P", pressure.texture[0] }, { "Q", scratch.texture[0] } });
+        end (pressure);
+    }
+    begin (project, { { "V", velocity.texture[0] }, { "P", pressure.texture[0] } });
+    end (velocity);
+
+    const float life = 2.6f + 2.6f * size + 1.6f * sound.sustain;
+    begin (carry, { { "F", matter.texture[0] }, { "V", velocity.texture[0] }, volume });
+    setPushes();
+    gl.Uniform4f (uniform ("keep"), keep (life * 1.15f), keep (life * 0.9f), keep (life * 0.62f), keep (0.55f));
+    end (matter);
+    if (drops > 0)
+    {
+        begin (emit, { { "F", matter.texture[0] } });
+        setDrops();
+        gl.Uniform4fv (uniform ("C"), maxDrops, colours.data());
+        end (matter);
+    }
+    begin (origin, { { "F", origins.texture[0] }, { "V", velocity.texture[0] } });
+    gl.Uniform1f (uniform ("relax"), keep (1.7f));
+    end (origins);
+}
+
+void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls,
+                           float seconds, float expectedSeconds, unsigned framebuffer, int width, int height)
+{
+    if (programs[show].id == 0 || width < 8 || height < 8)
+        return;
+    watchSpeed (seconds, expectedSeconds);
+    gl.BindVertexArray (vertexArray);
+    for (const auto feature : { NEBULA_GL_BLEND, NEBULA_GL_DEPTH_TEST, NEBULA_GL_SCISSOR_TEST, NEBULA_GL_CULL_FACE, NEBULA_GL_STENCIL_TEST })
+        gl.Disable (feature);
+    gl.ColorMask (NEBULA_GL_TRUE, NEBULA_GL_TRUE, NEBULA_GL_TRUE, NEBULA_GL_TRUE);
+    resize (width, height);
+    advance (sound, grains, controls, std::clamp (seconds, 0.001f, 0.034f));
+
+    const float size = std::sqrt (std::clamp (controls.sizeMs / 1500.0f, 0.0f, 1.0f));
+    begin (light, { { "M", matter.texture[0] }, { "O", origins.texture[0] }, { "N", noise, true } });
+    gl.Uniform4f (uniform ("X"), std::log2 (std::clamp (controls.density, 0.5f, 64.0f) * 2.0f) / 7.0f, size, std::min (1.0f, sound.mid * 1.6f), controls.texture);
+    gl.Uniform1f (uniform ("hue"), (sound.centre - 0.42f) * 0.55f + controls.pitchSemitones / 12.0f * 0.3f);
+    gl.Uniform4fv (uniform ("W"), 1, formations.data());
+    gl.Uniform2fv (uniform ("Y"), 1, formations.data() + 4);
+    gl.Uniform2f (uniform ("eye"), eyeX, eyeY);
+    gl.Uniform3fv (uniform ("seed"), 1, seed.data());
+    end (picture);
+
+    begin (show, { { "F", picture.texture[0] } });
+    gl.Uniform1f (uniform ("gain"), 1.5f);
+    gl.BindFramebuffer (NEBULA_GL_FRAMEBUFFER, framebuffer);
+    gl.Viewport (0, 0, width, height);
+    gl.DrawArrays (NEBULA_GL_TRIANGLES, 0, 3);
+
+    gl.UseProgram (0);
+    gl.BindVertexArray (0);
+    gl.ActiveTexture (NEBULA_GL_TEXTURE0);
+}
+
+} // namespace nebula::visual

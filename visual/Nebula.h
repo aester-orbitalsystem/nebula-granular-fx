@@ -1,0 +1,53 @@
+#pragma once
+
+#include "NebulaRenderer.h"
+
+namespace nebula::visual
+{
+
+// Everything one picture needs. The pointers only have to live during the call.
+struct Input
+{
+    float seconds = 1.0f / 60.0f;           // since the last picture
+    float expectedSeconds = 1.0f / 60.0f;   // between pictures at the rate the window asks for
+    double sampleRate = 48000.0;
+    const float* mono = nullptr;            // new samples of the plugin's output, any number
+    int numSamples = 0;
+    const GrainStart* grains = nullptr;     // started since the last picture, any number
+    int numGrains = 0;
+    Controls controls;
+};
+
+enum class Quality { full, light };
+
+// The living nebula. One object per plugin window; objects share nothing that changes.
+// Call everything on the thread that owns the OpenGL 3.2 Core context.
+class Nebula
+{
+public:
+    // False with a reason in error() if this computer cannot draw it. Never throws for a driver problem.
+    bool create (GetFunction getFunction) { return renderer.create (getFunction); }
+    const char* error() const { return renderer.error(); }
+
+    // Frees the OpenGL objects while their context is current. The matter is lost, what was heard is kept.
+    void release() { renderer.destroy(); }
+
+    // Draws into the framebuffer, from its lower left corner. Changes the bound program, textures,
+    // framebuffer, viewport and vertex array, and turns off blending, depth, stencil, scissor and culling.
+    void render (const Input& input, unsigned framebuffer, int width, int height);
+
+    // Full still lowers itself when the graphics card cannot keep up.
+    void setQuality (Quality quality) { renderer.setQuality (quality == Quality::full ? 0 : 2); }
+
+private:
+    void take (const float* samples, int count);
+
+    NebulaRenderer renderer;
+    Listener listener;
+    double preparedRate = 0.0;
+    int divide = 1, inSum = 0, head = 0;
+    float sum = 0.0f;
+    std::array<float, Listener::blockSize> recent {}, ordered {};
+};
+
+} // namespace nebula::visual

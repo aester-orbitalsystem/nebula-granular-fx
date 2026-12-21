@@ -1,0 +1,212 @@
+#include "NebulaEditor.h"
+
+#include <doctest.h>
+
+using namespace nebula::ui;
+
+namespace
+{
+// A window over a plugin. Mouse events go straight to a control, in its own design pixels.
+struct Window
+{
+    NebulaProcessor processor;
+    std::unique_ptr<NebulaEditor> editor { static_cast<NebulaEditor*> (processor.createEditor()) };
+
+    static juce::Component* find (juce::Component& in, const juce::String& id)
+    {
+        for (auto* child : in.getChildren())
+        {
+            if (child->getComponentID() == id)
+                return child;
+            if (auto* deeper = find (*child, id))
+                return deeper;
+        }
+        return nullptr;
+    }
+
+    juce::Component& control (const juce::String& id)
+    {
+        auto* found = find (*editor, id);
+        REQUIRE_MESSAGE (found != nullptr, id.toStdString());
+        return *found;
+    }
+    ValueControl& value (const juce::String& id) { return dynamic_cast<ValueControl&> (control (id)); }
+
+    juce::String shown (const juce::ParameterID& id) const { return processor.parameter (id).getCurrentValueAsText(); }
+    float actual (const juce::ParameterID& id) const
+    {
+        const auto& p = processor.parameter (id);
+        return p.convertFrom0to1 (p.getValue());
+    }
+
+    static juce::MouseEvent mouse (juce::Component& c, juce::Point<float> at, juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier)
+    {
+        const auto now = juce::Time::getCurrentTime();
+        return { juce::Desktop::getInstance().getMainMouseSource(), at, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, at, now, 1, false };
+    }
+    static void drag (juce::Component& c, juce::Point<float> from, juce::Point<float> distance, int extraMods = 0)
+    {
+        const juce::ModifierKeys mods { juce::ModifierKeys::leftButtonModifier | extraMods };
+        c.mouseDown (mouse (c, from, mods));
+        for (int i = 1; i <= 10; ++i)
+            c.mouseDrag (mouse (c, from + distance * (static_cast<float> (i) / 10.0f), mods));
+        c.mouseUp (mouse (c, from + distance, mods));
+    }
+};
+
+struct Gestures final : juce::AudioProcessorParameter::Listener
+{
+    void parameterValueChanged (int, float) override { ++values; }
+    void parameterGestureChanged (int, bool starting) override { (starting ? begins : ends)++; }
+    int values = 0, begins = 0, ends = 0;
+};
+}
+
+TEST_CASE ("dragging a ring up moves its parameter in one gesture, and Shift is finer")
+{
+    Window w;
+    auto& p = w.processor.parameter (nebula::id::texture);
+    Gestures gestures;
+    p.addListener (&gestures);
+    Window::drag (w.control ("texture"), { 70, 50 }, { 0, -100 });
+    CHECK (w.actual (nebula::id::texture) == doctest::Approx (75).epsilon (0.01));
+    CHECK (gestures.begins == 1);
+    CHECK (gestures.ends == 1);
+    CHECK (gestures.values > 1);
+    Window::drag (w.control ("texture"), { 70, 50 }, { 0, 90 }, juce::ModifierKeys::shiftModifier);
+    CHECK (w.actual (nebula::id::texture) == doctest::Approx (65).epsilon (0.01));
+    p.removeListener (&gestures);
+}
+
+TEST_CASE ("double-click resets, arrow keys and the wheel move by steps")
+{
+    Window w;
+    auto& pitch = w.control ("pitch");
+    pitch.keyPressed (juce::KeyPress { juce::KeyPress::upKey });
+    pitch.keyPressed (juce::KeyPress { juce::KeyPress::upKey });
+    CHECK (w.shown (nebula::id::pitch) == "+2");
+    CHECK_FALSE (pitch.keyPressed (juce::KeyPress { juce::KeyPress::spaceKey }));
+    juce::MouseWheelDetails wheel {};
+    wheel.deltaY = -0.25f;
+    pitch.mouseWheelMove (Window::mouse (pitch, { 70, 50 }, {}), wheel);
+    CHECK (w.shown (nebula::id::pitch) == "+1");
+    pitch.mouseDoubleClick (Window::mouse (pitch, { 70, 50 }));
+    CHECK (w.shown (nebula::id::pitch) == "0");
+}
+
+TEST_CASE ("in SYNC the rings move the notes and keep the free values")
+{
+    Window w;
+    CHECK (w.value ("size").text() == "120 ms");
+    dynamic_cast<juce::Button&> (w.control ("sync")).setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.shown (nebula::id::sync) == "On");
+    CHECK (w.value ("size").text() == "1/8");
+    CHECK (w.value ("density").text() == "1/8");
+    CHECK (w.value ("position").text() == "1/4");
+    w.control ("size").keyPressed (juce::KeyPress { juce::KeyPress::upKey });
+    CHECK (w.shown (nebula::id::sizeNote) == "1/4T");
+    CHECK (w.actual (nebula::id::size) == doctest::Approx (120));
+    CHECK (w.value ("lfo2Rate").text() == "1 BAR");
+    dynamic_cast<juce::Button&> (w.control ("sync")).setToggleState (false, juce::sendNotificationSync);
+    CHECK (w.value ("size").text() == "120 ms");
+    CHECK (w.value ("lfo2Rate").text() == "0.50 Hz");
+}
+
+TEST_CASE ("MIX jumps to a click and follows the drag, but grabbing its thumb does not move it")
+{
+    Window w;
+    auto& mix = w.control ("mix");
+    const auto width = static_cast<float> (mix.getWidth());
+    Window::drag (mix, { width / 2 + 5, 12 }, { 0, 0 });
+    CHECK (w.actual (nebula::id::mix) == doctest::Approx (50));
+    Window::drag (mix, { 9 + (width - 18) * 0.25f, 12 }, { (width - 18) * 0.5f, 0 });
+    CHECK (w.actual (nebula::id::mix) == doctest::Approx (75).epsilon (0.01));
+}
+
+TEST_CASE ("FREEZE toggles, and automation from the host shows in the window")
+{
+    Window w;
+    auto& freeze = dynamic_cast<juce::Button&> (w.control ("freeze"));
+    freeze.setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.shown (nebula::id::freeze) == "On");
+    w.processor.parameter (nebula::id::freeze).setValueNotifyingHost (0.0f);
+    CHECK_FALSE (freeze.getToggleState());
+    w.processor.parameter (nebula::id::density).setValueNotifyingHost (1.0f);
+    CHECK (w.value ("density").text() == juce::String::fromUTF8 ("\xc3\x97 64"));
+}
+
+TEST_CASE ("ADV reaches every LFO setting, and every parameter has a control")
+{
+    Window w;
+    CHECK_FALSE (w.control ("lfo1Depth").isShowing());
+    w.editor->showAdv (true);
+    CHECK_FALSE (w.control ("size").getParentComponent()->isVisible());
+    CHECK (w.control ("lfo1Depth").getParentComponent()->getParentComponent()->isVisible());
+    Window::drag (w.control ("lfo2Depth"), { 70, 50 }, { 0, 100 });
+    CHECK (w.actual (nebula::id::lfo (2, "Depth")) == doctest::Approx (-50).epsilon (0.02));
+    CHECK (w.actual (nebula::id::lfo (1, "Depth")) == doctest::Approx (50));
+
+    for (auto* p : w.processor.getParameters())
+    {
+        const auto id = dynamic_cast<juce::RangedAudioParameter*> (p)->getParameterID();
+        if (! id.endsWith ("Note"))   // reached through its control in SYNC
+            w.control (id);
+    }
+}
+
+TEST_CASE ("the window size and the nebula's quality are saved with the project")
+{
+    juce::MemoryBlock data;
+    {
+        Window w;
+        w.editor->setWindowPercent (75);
+        w.editor->setNebulaMode (NebulaMode::light);
+        w.processor.getStateInformation (data);
+    }
+    NebulaProcessor restored;
+    restored.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
+    const std::unique_ptr<juce::AudioProcessorEditor> editor { restored.createEditor() };
+    CHECK (editor->getWidth() == 1080);
+    CHECK (editor->getHeight() == 540);
+    CHECK (restored.nebulaMode == static_cast<int> (NebulaMode::light));
+}
+
+TEST_CASE ("closing the window during a drag ends the gesture")
+{
+    Window w;
+    Gestures gestures;
+    auto& p = w.processor.parameter (nebula::id::size);
+    p.addListener (&gestures);
+    auto& size = w.control ("size");
+    size.mouseDown (Window::mouse (size, { 70, 50 }));
+    w.editor.reset();
+    CHECK (gestures.ends == 1);
+    p.removeListener (&gestures);
+}
+
+// Set NEBULA_SNAPSHOTS to a folder to look at the views.
+TEST_CASE ("the views draw")
+{
+    Window w;
+    const auto folder = juce::SystemStats::getEnvironmentVariable ("NEBULA_SNAPSHOTS", {});
+    const auto save = [&] (const juce::String& name)
+    {
+        const auto image = w.editor->createComponentSnapshot (w.editor->getLocalBounds());
+        REQUIRE (image.isValid());
+        if (folder.isNotEmpty())
+        {
+            juce::FileOutputStream out { juce::File { folder }.getChildFile (name + ".png") };
+            out.setPosition (0);
+            juce::PNGImageFormat {}.writeImageToStream (image, out);
+        }
+    };
+    w.editor->setWindowPercent (100);
+    save ("main");
+    w.processor.parameter (nebula::id::lfo (1, "Target")).setValueNotifyingHost (0.4f);
+    w.processor.parameter (nebula::id::lfo (2, "Shape")).setValueNotifyingHost (0.5f);
+    w.editor->showAdv (true);
+    save ("adv");
+    w.editor->setWindowPercent (75);
+    w.editor->showAdv (false);
+    save ("main-75");
+}

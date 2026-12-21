@@ -1,0 +1,180 @@
+#include "GrainEngine.h"
+
+#include <doctest.h>
+
+#include <cmath>
+#include <thread>
+#include <vector>
+
+using namespace nebula;
+
+namespace
+{
+constexpr double rate = 48000.0;
+
+struct Heard
+{
+    std::vector<float> audio;
+    std::vector<GrainEvent> grains;
+};
+
+Heard drain (VisualFeed& feed)
+{
+    Heard heard;
+    heard.audio.resize (VisualFeed::audioCapacity);
+    heard.audio.resize (static_cast<std::size_t> (feed.readAudio (heard.audio.data(), VisualFeed::audioCapacity)));
+    heard.grains.resize (VisualFeed::grainCapacity);
+    heard.grains.resize (static_cast<std::size_t> (feed.readGrains (heard.grains.data(), VisualFeed::grainCapacity)));
+    return heard;
+}
+
+// Returns the output, left then right.
+std::vector<float> run (GrainEngine& engine, int samples)
+{
+    std::vector<float> left (static_cast<std::size_t> (samples)), right (left.size());
+    for (std::size_t i = 0; i < left.size(); ++i)
+    {
+        left[i] = 0.5f * static_cast<float> (std::sin (0.05 * static_cast<double> (i)));
+        right[i] = 0.25f;
+    }
+    float* channels[] { left.data(), right.data() };
+    engine.process (channels, 2, channels, 2, samples);
+    left.insert (left.end(), right.begin(), right.end());
+    return left;
+}
+}
+
+TEST_CASE ("the picture receives the finished sound and every grain")
+{
+    VisualFeed feed;
+    GrainEngine engine;
+    engine.setVisualFeed (&feed);
+    engine.setParams ({ .sizeMs = 50, .density = 4, .positionMs = 300, .texture = 0.5f, .mix = 0.5f });
+    engine.prepare ({ .sampleRate = rate });
+    feed.open();
+    const int samples = 9600;
+    const auto out = run (engine, samples);
+    const auto heard = drain (feed);
+    REQUIRE (heard.audio.size() == samples);
+    for (std::size_t i = 0; i < heard.audio.size(); ++i)
+        REQUIRE (heard.audio[i] == doctest::Approx (0.5f * (out[i] + out[i + samples])));
+
+    CHECK (heard.grains.size() == engine.grainsStarted());
+    float leftmost = 0, rightmost = 0;
+    for (const auto& grain : heard.grains)
+    {
+        CHECK (grain.delaySeconds >= 0.299f);
+        CHECK (grain.delaySeconds <= 0.451f);   // 300 ms, plus up to half of TEXTURE's 300 ms
+        leftmost = std::min (leftmost, grain.pan);
+        rightmost = std::max (rightmost, grain.pan);
+    }
+    CHECK (leftmost < -0.1f);
+    CHECK (rightmost > 0.1f);
+    CHECK (rightmost <= 0.5f);
+}
+
+TEST_CASE ("the picture receives values after modulation, in ms and overlap even in SYNC")
+{
+    VisualFeed feed;
+    GrainEngine engine;
+    engine.setVisualFeed (&feed);
+    feed.open();
+    EngineParams params { .pitchSemitones = 3, .texture = 0.25f, .mix = 0.5f, .sync = true,
+                          .sizeNote = { 1.0 }, .densityNote = { 0.25 } };
+    params.lfos[0] = { .target = ModTarget::mix, .shape = LfoShape::square, .depth = 0.25f };
+    engine.setParams (params);
+    engine.prepare ({ .sampleRate = rate });
+    engine.setTransport ({ .bpm = 120.0 });
+    run (engine, 512);
+    const auto values = feed.values();
+    CHECK (values.sampleRate == rate);
+    CHECK (values.sizeMs == doctest::Approx (500.0f));
+    CHECK (values.overlap == doctest::Approx (4.0f));
+    CHECK (values.texture == doctest::Approx (0.25f));
+    CHECK (values.mix == doctest::Approx (0.75f));
+    CHECK (values.pitchSemitones == 3.0f);
+    CHECK_FALSE (values.freeze);
+}
+
+TEST_CASE ("a transposed grain reports the whole delay, and a frozen one counts from the freeze point")
+{
+    VisualFeed feed;
+    GrainEngine engine;
+    engine.setVisualFeed (&feed);
+    EngineParams params { .sizeMs = 50, .positionMs = 600, .pitchSemitones = 5 };
+    engine.setParams (params);
+    engine.prepare ({ .sampleRate = rate });
+    feed.open();
+    run (engine, 48000);
+    auto heard = drain (feed);
+    REQUIRE (! heard.grains.empty());
+    for (const auto& grain : heard.grains)
+        CHECK (grain.delaySeconds == doctest::Approx (0.6f).epsilon (0.001));
+
+    params.pitchSemitones = 0;
+    params.freeze = true;
+    engine.setParams (params);
+    run (engine, 48000);
+    drain (feed);
+    run (engine, 48000);
+    heard = drain (feed);
+    REQUIRE (! heard.grains.empty());
+    CHECK (feed.values().freeze);
+    for (const auto& grain : heard.grains)
+    {
+        CHECK (grain.delaySeconds >= 0.599f);
+        CHECK (grain.delaySeconds <= 0.681f);   // plus FREEZE's 80 ms variation
+    }
+}
+
+TEST_CASE ("a closed picture costs nothing, and opening it again starts from the present")
+{
+    VisualFeed feed;
+    GrainEngine engine;
+    engine.setVisualFeed (&feed);
+    engine.prepare ({ .sampleRate = rate });
+    run (engine, 4800);
+    CHECK (drain (feed).audio.empty());
+
+    feed.open();
+    run (engine, 4800);
+    feed.close();
+    run (engine, 4800);
+    feed.open();
+    CHECK (drain (feed).audio.empty());
+    CHECK (drain (feed).grains.empty());
+    run (engine, 480);
+    CHECK (drain (feed).audio.size() == 480);
+}
+
+TEST_CASE ("a stalled picture loses data without disturbing the sound")
+{
+    VisualFeed feed;
+    GrainEngine watched, plain;
+    watched.setVisualFeed (&feed);
+    watched.prepare ({ .sampleRate = rate });
+    plain.prepare ({ .sampleRate = rate });
+    feed.open();
+    CHECK (run (watched, 192000) == run (plain, 192000));
+    CHECK (drain (feed).audio.size() <= VisualFeed::audioCapacity);
+    run (watched, 480);
+    CHECK (drain (feed).audio.size() == 480);
+}
+
+TEST_CASE ("the queue keeps its order between two threads")
+{
+    SpscQueue<int, 1024> queue;
+    constexpr int count = 300000;
+    std::thread writer ([&] { for (int i = 0; i < count;) i += queue.push (&i, 1); });
+    int expected = 0;
+    bool ordered = true;
+    while (expected < count)
+    {
+        int values[100];
+        const int n = queue.pop (values, 100);
+        for (int i = 0; i < n; ++i)
+            ordered = ordered && values[i] == expected++;
+    }
+    writer.join();
+    CHECK (ordered);
+}

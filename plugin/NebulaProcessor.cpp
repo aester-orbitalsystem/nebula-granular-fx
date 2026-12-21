@@ -1,9 +1,13 @@
 #include "NebulaProcessor.h"
 
+#include "NebulaEditor.h"
+
 namespace
 {
 constexpr int stateVersion = 1;
 const juce::Identifier versionProperty { "version" };
+const juce::Identifier windowWidthProperty { "windowWidth" };
+const juce::Identifier nebulaModeProperty { "nebulaMode" };
 
 // Every value is optional, because hosts differ. The engine keeps its last tempo for a zero.
 nebula::Transport readTransport (juce::AudioPlayHead* playHead)
@@ -37,6 +41,14 @@ NebulaProcessor::NebulaProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo())),
       state (*this, nullptr, "Nebula", nebula::createParameterLayout())
 {
+    engine.setVisualFeed (&feed);
+}
+
+juce::RangedAudioParameter& NebulaProcessor::parameter (const juce::ParameterID& id) const
+{
+    auto* found = state.getParameter (id.getParamID());
+    jassert (found != nullptr);
+    return *found;
 }
 
 void NebulaProcessor::prepareToPlay (double sampleRate, int)
@@ -64,7 +76,9 @@ bool NebulaProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 void NebulaProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer&)
 {
     const juce::ScopedNoDenormals noDenormals;
-    engine.setTransport (readTransport (getPlayHead()));
+    const auto transport = readTransport (getPlayHead());
+    tempo = transport.bpm;
+    engine.setTransport (transport);
     engine.setParams (parameters.read());
     updateTail();
     engine.process (audio.getArrayOfReadPointers(), getMainBusNumInputChannels(),
@@ -73,8 +87,7 @@ void NebulaProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiB
 
 juce::AudioProcessorEditor* NebulaProcessor::createEditor()
 {
-    // Plain controls for testing the sound. The MAIN and ADV views replace this.
-    return new juce::GenericAudioProcessorEditor (*this);
+    return new nebula::ui::NebulaEditor (*this);
 }
 
 double NebulaProcessor::getTailLengthSeconds() const
@@ -86,6 +99,8 @@ void NebulaProcessor::getStateInformation (juce::MemoryBlock& data)
 {
     auto tree = state.copyState();
     tree.setProperty (versionProperty, stateVersion, nullptr);
+    tree.setProperty (windowWidthProperty, windowWidth.load(), nullptr);
+    tree.setProperty (nebulaModeProperty, nebulaMode.load(), nullptr);
     if (const auto xml = tree.createXml())
         copyXmlToBinary (*xml, data);
 }
@@ -94,7 +109,11 @@ void NebulaProcessor::setStateInformation (const void* data, int size)
 {
     if (const auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (state.state.getType()))
+        {
+            windowWidth = xml->getIntAttribute (windowWidthProperty, windowWidth);
+            nebulaMode = juce::jlimit (0, 2, xml->getIntAttribute (nebulaModeProperty, nebulaMode));
             state.replaceState (juce::ValueTree::fromXml (*xml));
+        }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

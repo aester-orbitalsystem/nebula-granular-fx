@@ -9,6 +9,7 @@
 #include "scheduler/GrainScheduler.h"
 #include "scheduler/GridClock.h"
 #include "scheduler/NoteDivision.h"
+#include "telemetry/VisualFeed.h"
 
 #include <array>
 #include <cstdint>
@@ -56,6 +57,9 @@ public:
     // Call from the audio thread. Grain settings apply to grains started from now on.
     void setParams (const EngineParams& params);
 
+    // Reports grains, output and current values to a picture. Set it before processing starts.
+    void setVisualFeed (VisualFeed* newFeed) { feed = newFeed; }
+
     // Call before each process call when the host reports its tempo or position.
     void setTransport (const Transport& transport);
 
@@ -87,6 +91,8 @@ private:
     double grainDelay() const;
     double longestDelay() const;
     double spreadSeconds (bool frozen) const;
+    void reportGrain (double delay, float pan);
+    void reportValues();
     void processSegment (const float* const* input, int numInputs,
                          float* const* output, int numOutputs, int offset, int numSamples);
 
@@ -95,7 +101,9 @@ private:
     int grainLength = 1;
     double grainInterval = 1.0;   // samples, on average
     double wantedDelay = 0.0;     // samples
-    float texture = 0.0f;         // after modulation
+    double overlap = 0.0;         // after modulation, like the next two
+    float texture = 0.0f;
+    float wetAmount = 0.0f;
     std::array<FreePhase, 2> phases;
     Modulation modulation;
     int untilModulation = 0;
@@ -109,6 +117,7 @@ private:
     Random random;
     std::vector<Grain> grains;
     std::uint64_t started = 0;
+    VisualFeed* feed = nullptr;
 };
 
 } // namespace nebula

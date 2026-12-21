@@ -32,13 +32,22 @@ public:
     void getStateInformation (juce::MemoryBlock& data) override;
     void setStateInformation (const void* data, int size) override;
 
+    // For the window.
+    juce::RangedAudioParameter& parameter (const juce::ParameterID&) const;
+    double hostTempo() const { return tempo; }        // 0 until the host reports one
+    nebula::VisualFeed& visualFeed() { return feed; }
+    std::atomic<int> windowWidth { 0 };               // saved with the project; 0 = never opened
+    std::atomic<int> nebulaMode { 0 };                // a NebulaMode, saved too
+
 private:
     void updateTail();
 
     juce::AudioProcessorValueTreeState state;
     nebula::ParameterReader parameters { state };
+    nebula::VisualFeed feed;
     nebula::GrainEngine engine;
     std::atomic<float> tailSeconds { 1.0f };
+    std::atomic<double> tempo { 0.0 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NebulaProcessor)
 };

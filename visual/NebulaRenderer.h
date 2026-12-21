@@ -1,0 +1,102 @@
+#pragma once
+
+#include "Gl.h"
+#include "Listener.h"
+
+#include <array>
+#include <cstdint>
+#include <initializer_list>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace nebula::visual
+{
+
+// One grain that the engine has started.
+struct GrainStart
+{
+    float delaySeconds = 0.0f;   // how far back it reads
+    float pan = 0.0f;            // -1 = left, 1 = right
+};
+
+// MAIN's values after modulation. With SYNC, give the lengths the notes have at the current tempo.
+struct Controls
+{
+    float sizeMs = 120.0f;
+    float density = 8.0f;          // overlapping grains
+    float texture = 0.25f;         // 0 to 1
+    float mix = 0.5f;              // 0 to 1
+    float pitchSemitones = 0.0f;
+    bool freeze = false;
+};
+
+// Draws the matter. Used by Nebula; every call needs the same current OpenGL context.
+class NebulaRenderer
+{
+public:
+    // False if a shader does not compile or the needed texture format is missing. See error().
+    bool create (GetFunction getFunction);
+    void destroy();
+    const char* error() const { return problem.c_str(); }
+
+    // Advances the matter by the given time and draws it into the framebuffer, filling width x height pixels.
+    // expectedSeconds is the time between pictures that the window asks for; quality drops if they come much slower.
+    void draw (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls,
+               float seconds, float expectedSeconds, unsigned framebuffer, int width, int height);
+
+    // 0 = full, 1 = reduced, 2 = lowest. draw() lowers it by itself when pictures come too slowly.
+    void setQuality (int level);
+    int getQuality() const { return quality; }
+
+private:
+    struct Field { int width = 0, height = 0; unsigned texture[2] {}, framebuffer[2] {}; };
+    struct Program { unsigned id = 0; };
+    struct Burst { float x, y, radius, speed, age; };
+    struct Place { float x, y, alongX, alongY; };
+    struct Input { const char* name; unsigned texture; bool volume = false; };
+    enum Pass { advect, carry, origin, emit, force, curl, swirl, divergence, solve, project, light, show, passCount };
+
+    bool build (Pass pass, const char* source);
+    void createNoise();
+    bool makeField (Field& field, int width, int height);
+    void dropField (Field& field);
+    void resize (int width, int height);
+    void watchSpeed (float seconds, float expected);
+
+    int uniform (const char* name) const;
+    void begin (Pass pass, std::initializer_list<Input> inputs);
+    void end (Field& target);
+
+    void advance (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
+    Place place (int formation, float along, float part, const std::array<float, 4>& timbre) const;
+    void drop (const Hearing& sound, int band, float amount, float scatter, float pan, float size, float past);
+    int pickBand (const Hearing& sound, float total);
+    int pickFormation();
+    float random();
+    float bell() { return random() + random() + random() - 1.5f; }
+
+    static constexpr int maxDrops = 48, maxBursts = 6;
+
+    Gl gl;
+    std::string problem;
+    std::array<Program, passCount> programs {};
+    unsigned vertexArray = 0, noise = 0;
+    Pass current = advect;
+    Field velocity, pressure, scratch, matter, origins, picture;
+    int viewWidth = 0, viewHeight = 0, quality = 0;
+    bool pictureStale = true;
+
+    float aspect = 4.0f, step = 0.016f, time = 20.0f, turn = 0.0f, motion = 1.0f;
+    float eyeX = 0.0f, eyeY = 0.0f, heat = 0.0f, breath = 0.0f, learned = 0.0f;
+    float slowness = 1.0f;
+    int framesSeen = 0;
+    std::array<float, 3> seed {};
+    std::array<float, 6> formations {};
+    std::vector<Burst> bursts;
+    int drops = 0;
+    std::array<float, maxDrops * 4> places {}, colours {}, directions {};
+    std::uint32_t randomState = 0x9e3779b9u;
+};
+
+} // namespace nebula::visual

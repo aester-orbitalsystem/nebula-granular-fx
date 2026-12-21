@@ -24,12 +24,18 @@ target_include_directories(nebula_dsp SYSTEM PRIVATE third_party/signalsmith)
 set_target_properties(nebula_dsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(nebula_dsp PRIVATE nebula_warnings)
 
+# The nebula. OpenGL 3.2, no JUCE. It loads OpenGL through a function the plugin passes in.
+add_library(nebula_visual STATIC visual/Listener.cpp visual/Nebula.cpp visual/NebulaRenderer.cpp)
+target_include_directories(nebula_visual PUBLIC visual)
+set_target_properties(nebula_visual PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(nebula_visual PRIVATE nebula_warnings)
+
 add_executable(nebula-render tools/render/main.cpp)
 target_include_directories(nebula-render SYSTEM PRIVATE third_party)
 target_link_libraries(nebula-render PRIVATE nebula_dsp)
 
 enable_testing()
-add_executable(nebula_tests tests/main.cpp tests/engine_tests.cpp tests/freeze_tests.cpp tests/sync_tests.cpp tests/modulation_tests.cpp tests/realtime_tests.cpp)
+add_executable(nebula_tests tests/main.cpp tests/engine_tests.cpp tests/freeze_tests.cpp tests/sync_tests.cpp tests/modulation_tests.cpp tests/realtime_tests.cpp tests/visual_feed_tests.cpp)
 target_include_directories(nebula_tests SYSTEM PRIVATE third_party)
 target_link_libraries(nebula_tests PRIVATE nebula_dsp nebula_warnings)
 add_test(NAME nebula_tests COMMAND nebula_tests)
@@ -72,20 +78,37 @@ if(NEBULA_BUILD_PLUGIN)
     VST3_AUTO_MANIFEST ${NEBULA_AUTO_MANIFEST}
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE)
-  target_sources(Nebula PRIVATE plugin/NebulaProcessor.cpp plugin/Parameters.cpp)
+  target_sources(Nebula PRIVATE
+    plugin/NebulaEditor.cpp
+    plugin/NebulaProcessor.cpp
+    plugin/Parameters.cpp
+    plugin/ui/Controls.cpp
+    plugin/ui/NebulaView.cpp
+    plugin/ui/Theme.cpp
+    plugin/ui/ValueControl.cpp
+    plugin/ui/Views.cpp)
+  target_include_directories(Nebula PRIVATE plugin)
+  juce_add_binary_data(nebula_fonts HEADER_NAME NebulaFonts.h NAMESPACE fonts SOURCES
+    assets/fonts/GildaDisplay-Regular.ttf assets/fonts/Inter-Medium.ttf assets/fonts/Inter-Regular.ttf)
+  set_target_properties(nebula_fonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
   target_compile_definitions(Nebula PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
   target_link_libraries(Nebula
-    PRIVATE nebula_dsp juce::juce_audio_utils
+    PRIVATE nebula_dsp nebula_visual nebula_fonts juce::juce_audio_utils juce::juce_opengl
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
-  add_executable(nebula_plugin_tests tests/plugin_tests.cpp)
+  add_executable(nebula_plugin_tests tests/plugin_tests.cpp tests/editor_tests.cpp)
   target_include_directories(nebula_plugin_tests PRIVATE plugin)
   target_include_directories(nebula_plugin_tests SYSTEM PRIVATE third_party)
-  target_link_libraries(nebula_plugin_tests PRIVATE Nebula nebula_dsp juce::juce_audio_utils)
+  target_link_libraries(nebula_plugin_tests PRIVATE Nebula nebula_dsp nebula_visual nebula_fonts juce::juce_audio_utils juce::juce_opengl)
   add_test(NAME nebula_plugin_tests COMMAND nebula_plugin_tests)
+
+  add_executable(nebula-preview tools/preview/main.cpp)
+  target_include_directories(nebula-preview PRIVATE plugin)
+  target_include_directories(nebula-preview SYSTEM PRIVATE third_party)
+  target_link_libraries(nebula-preview PRIVATE Nebula nebula_dsp nebula_visual nebula_fonts juce::juce_audio_utils juce::juce_opengl)
 
   if(WIN32)
     add_test(NAME windows_manifest COMMAND ${CMAKE_COMMAND} -DPLUGIN=$<TARGET_FILE:Nebula_VST3>

@@ -1,0 +1,56 @@
+#pragma once
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+// The look of the interface: every colour and font is here. Sizes are in design pixels, on a 1440 x 720 window.
+namespace nebula::ui
+{
+
+inline constexpr int designWidth = 1440;
+inline constexpr int designHeight = 720;
+
+namespace colour
+{
+inline const juce::Colour background { 0xff100c1a };
+inline const juce::Colour panel { 0xff130e1e };
+inline const juce::Colour field { 0xff140f20 };
+inline const juce::Colour ink { 0xffece7f6 };
+inline const juce::Colour muted { 0xffa79fbc };
+inline const juce::Colour line { 0xff352d49 };
+inline const juce::Colour strongLine { 0xff4a4260 };
+inline const juce::Colour track { 0xff3a3448 };
+inline const juce::Colour accent { 0xffb47cf5 };
+inline const juce::Colour accentFill { 0xff33214f };
+inline const juce::Colour accentTip { 0xfff4eeff };
+inline const juce::Colour thumb { 0xffe9ddfb };
+inline const juce::Colour focus { 0xffd9bdff };
+}
+
+// The fonts are built into the plugin. Each window holds a SharedResourcePointer to them, so they load once.
+struct Typefaces
+{
+    Typefaces();
+    juce::Typeface::Ptr text, medium, title;
+};
+
+// Sizes and letter spacing as in CSS: pixels, and a fraction of the size.
+juce::Font textFont (float size, float letterSpacing = 0.0f);
+juce::Font mediumFont (float size, float letterSpacing = 0.0f);
+juce::Font titleFont (float size);
+
+// Draws one line. CSS adds letter spacing after the last letter too, so centred text corrects for it.
+void drawText (juce::Graphics&, const juce::String&, const juce::Font&, juce::Colour, juce::Rectangle<float>,
+               juce::Justification = juce::Justification::centred);
+
+// Outlines a control that the keyboard is on.
+void drawFocus (juce::Graphics&, const juce::Component&, juce::Rectangle<float>, float corner);
+
+// Menus open in their own window, so they need a look and feel to match.
+class MenuLook final : public juce::LookAndFeel_V4
+{
+public:
+    MenuLook();
+    juce::Font getPopupMenuFont() override;
+};
+
+} // namespace nebula::ui

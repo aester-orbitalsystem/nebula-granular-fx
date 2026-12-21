@@ -147,7 +147,7 @@ void GrainEngine::updateTiming()
 {
     const double longest = static_cast<double> (std::max<std::int64_t> (recorder.capacity(), 2) / 2);
     const double samplesPerMs = config.sampleRate / 1000.0;
-    double length = 0.0, overlap = 0.0;
+    double length = 0.0;
     const double positionScale = std::max (0.0, 1.0 + static_cast<double> (modulation.position));
     if (params.sync)
     {
@@ -182,7 +182,8 @@ void GrainEngine::updateTiming()
         scheduler.setGrainsPerSample (overlap / grainLength);
     }
     texture = std::clamp (params.texture + modulation.texture, 0.0f, 1.0f);
-    mix.setTarget (std::clamp (params.mix + modulation.mix, 0.0f, 1.0f));
+    wetAmount = std::clamp (params.mix + modulation.mix, 0.0f, 1.0f);
+    mix.setTarget (wetAmount);
     grainGain = gainForOverlap (static_cast<float> (overlap), texture, params.freeze);
 }
 
@@ -270,6 +271,22 @@ void GrainEngine::startGrain()
     slot->gainLeft = grainGain * std::sqrt (1.0f - pan);
     slot->gainRight = grainGain * std::sqrt (1.0f + pan);
     ++started;
+    reportGrain (delay, pan);
+}
+
+void GrainEngine::reportGrain (double delay, float pan)
+{
+    if (feed == nullptr || ! feed->wantsData())
+        return;
+    const double added = ! recorder.isFrozen() && transpose.isEngaged() ? transpose.latency() : 0.0;
+    feed->grainStarted ({ static_cast<float> ((delay + added) / config.sampleRate), pan });
+}
+
+void GrainEngine::reportValues()
+{
+    if (feed != nullptr && feed->wantsData())
+        feed->setValues ({ config.sampleRate, effectiveSizeMs(), static_cast<float> (overlap), texture, wetAmount,
+                           params.pitchSemitones, params.freeze });
 }
 
 void GrainEngine::process (const float* const* input, int numInputs,
@@ -306,6 +323,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
         processSegment (input, numInputs, output, numOutputs, offset, n);
         offset += n;
     }
+    reportValues();
 }
 
 void GrainEngine::processSegment (const float* const* input, int numInputs,
@@ -317,7 +335,7 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
         recorder.write (inLeft[i], inRight[i]);
     recorder.catchUp (numSamples);
 
-    float wetLeft[maxSegment] {}, wetRight[maxSegment] {};
+    float wetLeft[maxSegment] {}, wetRight[maxSegment] {}, mono[maxSegment];
     for (auto& grain : grains)
         if (grain.active())
             grain.render (recorder.source (grain.readsHeld), wetLeft, wetRight, numSamples);
@@ -332,6 +350,7 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
         const float dryRight = std::isfinite (inRight[i]) ? inRight[i] : 0.0f;
         const float left = dry * dryLeft + wet * wetLeft[i];
         const float right = dry * dryRight + wet * wetRight[i];
+        mono[i] = 0.5f * (left + right);
         if (numOutputs > 1)
         {
             output[0][offset + i] = left;
@@ -339,9 +358,11 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
         }
         else
         {
-            output[0][offset + i] = 0.5f * (left + right);
+            output[0][offset + i] = mono[i];
         }
     }
+    if (feed != nullptr && feed->wantsData())
+        feed->addAudio (mono, numSamples);
 }
 
 int GrainEngine::activeGrains() const

@@ -1,0 +1,247 @@
+#include "Controls.h"
+
+namespace nebula::ui
+{
+
+namespace
+{
+constexpr float startAngle = -0.75f * juce::MathConstants<float>::pi;
+constexpr float sweep = 1.5f * juce::MathConstants<float>::pi;
+
+// Icons are drawn as SVG paths in a 24 x 24 box.
+void strokeIcon (juce::Graphics& g, const char* svg, juce::Rectangle<float> area, float thickness, juce::PathStrokeType::EndCapStyle ends)
+{
+    const float scale = area.getWidth() / 24.0f;
+    g.strokePath (juce::Drawable::parseSVGPath (svg), { thickness, juce::PathStrokeType::mitered, ends },
+                  juce::AffineTransform::scale (scale).translated (area.getTopLeft()));
+}
+
+juce::Colour brighterWhen (bool highlighted, juce::Colour c) { return highlighted ? c.brighter (0.25f) : c; }
+}
+
+Knob::Knob (const juce::String& title, juce::RangedAudioParameter& p, Format format, Style s)
+    : ValueControl (title, p, std::move (format)), style (s)
+{
+}
+
+int Knob::height() const { return juce::roundToInt (style.diameter + style.gap + 1.3f * style.nameSize); }
+
+juce::Rectangle<float> Knob::ring() const
+{
+    return getLocalBounds().toFloat().removeFromTop (style.diameter).withSizeKeepingCentre (style.diameter, style.diameter);
+}
+
+bool Knob::hitTest (int x, int y)
+{
+    return ring().getCentre().getDistanceFrom (juce::Point { x, y }.toFloat()) <= 0.5f * style.diameter;
+}
+
+void Knob::paint (juce::Graphics& g)
+{
+    const auto area = ring();
+    const auto centre = area.getCentre();
+    const float unit = style.diameter / 100.0f, radius = 46.0f * unit;
+    const auto arc = [&] (float from, float to, juce::Colour c, float thickness)
+    {
+        juce::Path path;
+        path.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, startAngle + sweep * from, startAngle + sweep * to, true);
+        g.setColour (c);
+        g.strokePath (path, juce::PathStrokeType { thickness * unit });
+    };
+    const float value = proportion();
+    arc (0.0f, 1.0f, colour::track, style.stroke);
+    const float origin = style.fromCentre ? 0.5f : 0.0f;
+    if (std::abs (value - origin) > 0.002f)
+        arc (juce::jmin (origin, value), juce::jmax (origin, value), colour::accent, style.stroke);
+    const float tip = juce::jlimit (0.0f, 0.982f, value < origin || value == 0.0f ? value : value - 0.018f);
+    arc (tip, tip + 0.018f, colour::accentTip, style.stroke + 0.6f);
+
+    if (style.valueAlwaysVisible || isInUse())
+        drawText (g, text(), textFont (style.valueSize), colour::ink, area);
+    const auto name = getLocalBounds().toFloat().withTrimmedTop (style.diameter + style.gap);
+    drawText (g, getTitle(), textFont (style.nameSize, 0.1f), colour::ink, name, juce::Justification::centredTop);
+    if (hasKeyboardFocus (false))
+    {
+        g.setColour (colour::focus);
+        g.drawEllipse (area.reduced (9.0f * unit), 1.5f);
+    }
+}
+
+MixSlider::MixSlider (juce::RangedAudioParameter& p)
+    : ValueControl ("MIX", p, [] (float v) { return juce::String (juce::roundToInt (v)) + " %"; })
+{
+}
+
+namespace
+{
+constexpr float thumbSize = 18.0f;
+}
+
+float MixSlider::dragged (juce::Point<float> distance) const
+{
+    return distance.x / juce::jmax (1.0f, static_cast<float> (getWidth()) - thumbSize);
+}
+
+float MixSlider::clicked (juce::Point<float> p) const
+{
+    const float travel = juce::jmax (1.0f, static_cast<float> (getWidth()) - thumbSize);
+    const float place = juce::jlimit (0.0f, 1.0f, (p.x - 0.5f * thumbSize) / travel);
+    // Grabbing the thumb off its centre must not move it.
+    return std::abs (place - proportion()) * travel <= 0.5f * thumbSize ? -1.0f : place;
+}
+
+void MixSlider::paint (juce::Graphics& g)
+{
+    const auto area = getLocalBounds().toFloat();
+    const float x = 0.5f * thumbSize + proportion() * (area.getWidth() - thumbSize), y = area.getCentreY();
+    g.setColour (colour::track);
+    g.fillRoundedRectangle (0.0f, y - 2.0f, area.getWidth(), 4.0f, 2.0f);
+    g.setColour (colour::accent);
+    g.fillRoundedRectangle (0.0f, y - 2.0f, x, 4.0f, 2.0f);
+    g.setColour (colour::thumb);
+    g.fillEllipse (juce::Rectangle<float> { thumbSize, thumbSize }.withCentre ({ x, y }));
+    drawFocus (g, *this, area, 4.0f);
+}
+
+ChoiceBox::ChoiceBox (const juce::String& title, juce::RangedAudioParameter& p, juce::LookAndFeel& menuLook)
+    : Button (title), parameter (p), look (menuLook), attachment (p, [this] (float)
+      {
+          repaint();
+          setDescription (parameter.getCurrentValueAsText());
+          juce::NullCheckedInvocation::invoke (onChange);
+      })
+{
+    setTitle (title);
+    setComponentID (p.getParameterID());
+    setMouseClickGrabsKeyboardFocus (false);
+    attachment.sendInitialUpdate();
+}
+
+void ChoiceBox::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu())
+        showHostMenu (*this, parameter);
+    else
+        Button::mouseDown (e);
+}
+
+void ChoiceBox::clicked (const juce::ModifierKeys&)
+{
+    juce::PopupMenu menu;
+    menu.setLookAndFeel (&look);
+    const auto names = parameter.getAllValueStrings();
+    const int current = juce::roundToInt (value());
+    for (int i = 0; i < names.size(); ++i)
+        menu.addItem (i + 1, names[i], true, i == current);
+    menu.showMenuAsync (juce::PopupMenu::Options {}.withTargetComponent (this).withMinimumWidth (getScreenBounds().getWidth()),
+                        [safe = juce::Component::SafePointer<ChoiceBox> { this }] (int result)
+                        {
+                            if (safe != nullptr && result > 0)
+                                safe->attachment.setValueAsCompleteGesture (static_cast<float> (result - 1));
+                        });
+}
+
+void ChoiceBox::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    g.setColour (colour::field);
+    g.fillRoundedRectangle (area, 6.0f);
+    g.setColour (highlighted ? colour::muted : colour::line);
+    g.drawRoundedRectangle (area.reduced (0.5f), 6.0f, 1.0f);
+    drawText (g, parameter.getCurrentValueAsText().toUpperCase(), textFont (14.0f, 0.05f), colour::ink,
+              area.withTrimmedLeft (14.0f).withTrimmedRight (28.0f), juce::Justification::centredLeft);
+    juce::Path arrow;
+    arrow.startNewSubPath (area.getRight() - 22.0f, area.getCentreY() - 2.0f);
+    arrow.lineTo (area.getRight() - 17.5f, area.getCentreY() + 2.5f);
+    arrow.lineTo (area.getRight() - 13.0f, area.getCentreY() - 2.0f);
+    g.setColour (colour::ink);
+    g.strokePath (arrow, juce::PathStrokeType { 1.4f });
+    drawFocus (g, *this, area, 6.0f);
+}
+
+PushButton::PushButton (const juce::String& name, juce::RangedAudioParameter* p) : Button (name), parameter (p)
+{
+    setTitle (name);
+    setMouseClickGrabsKeyboardFocus (false);
+    setComponentID (p != nullptr ? p->getParameterID() : name.toLowerCase());
+    if (p != nullptr)
+    {
+        setClickingTogglesState (true);
+        attachment = std::make_unique<juce::ButtonParameterAttachment> (*p, *this);
+    }
+}
+
+void PushButton::mouseDown (const juce::MouseEvent& e)
+{
+    if (parameter != nullptr && e.mods.isPopupMenu())
+        showHostMenu (*this, *parameter);
+    else
+        Button::mouseDown (e);
+}
+
+void PushButton::buttonStateChanged()
+{
+    if (onHover != nullptr)
+        onHover (isOver());
+}
+
+int NavButton::bestWidth() const
+{
+    return juce::roundToInt (juce::GlyphArrangement::getStringWidth (textFont (16.0f, 0.09f), getName())) + 40;
+}
+
+void NavButton::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    const bool on = getToggleState();
+    drawText (g, getName(), textFont (16.0f, 0.09f), on ? juce::Colour { 0xfff4effc } : brighterWhen (highlighted, colour::muted), area);
+    if (on)
+    {
+        g.setColour (colour::accent);
+        g.fillRect (area.reduced (4.0f, 0.0f).withTop (area.getBottom() - 4.0f).withHeight (3.0f));
+    }
+    drawFocus (g, *this, area, 4.0f);
+}
+
+FreezeButton::FreezeButton (juce::RangedAudioParameter& p) : PushButton ("FREEZE", &p) {}
+
+void FreezeButton::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    const auto box = area.withWidth (area.getHeight());
+    const bool on = getToggleState();
+    if (on)
+    {
+        g.setColour (colour::accentFill);
+        g.fillRoundedRectangle (box, 9.0f);
+    }
+    g.setColour (on ? colour::accent : brighterWhen (highlighted, colour::strongLine));
+    g.drawRoundedRectangle (box.reduced (0.5f), 9.0f, 1.0f);
+    g.setColour (colour::ink);
+    strokeIcon (g, "M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 3.5l3 3 3-3M9 20.5l3-3 3 3M2.9 10.6L7 9.5 5.9 5.4M21.1 13.4L17 14.5l1.1 4.1M5.9 18.6L7 14.5l-4.1-1.1M18.1 5.4L17 9.5l4.1 1.1",
+                box.withSizeKeepingCentre (27.0f, 27.0f), 1.5f, juce::PathStrokeType::rounded);
+    drawText (g, getName(), textFont (14.0f, 0.09f), colour::ink, area.withTrimmedLeft (box.getWidth() + 14.0f), juce::Justification::centredLeft);
+    drawFocus (g, *this, box, 9.0f);
+}
+
+SettingsButton::SettingsButton() : PushButton ("Settings") {}
+
+void SettingsButton::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    const auto icon = area.withSizeKeepingCentre (25.0f, 25.0f);
+    g.setColour (brighterWhen (highlighted, colour::ink));
+    const float unit = icon.getWidth() / 24.0f;
+    g.drawEllipse (juce::Rectangle<float> { 13.6f * unit, 13.6f * unit }.withCentre (icon.getCentre()), 1.7f * unit);
+    juce::Path teeth;
+    for (int i = 0; i < 8; ++i)
+    {
+        const float angle = static_cast<float> (i) * juce::MathConstants<float>::pi / 4.0f;
+        teeth.startNewSubPath (icon.getCentre().getPointOnCircumference (7.4f * unit, angle));
+        teeth.lineTo (icon.getCentre().getPointOnCircumference (10.6f * unit, angle));
+    }
+    g.strokePath (teeth, juce::PathStrokeType { 2.6f * unit });
+    drawFocus (g, *this, area, 6.0f);
+}
+
+} // namespace nebula::ui

@@ -36,7 +36,7 @@ public:
         song = {};
         origin = 0.0;
         lookahead = 0.0;
-        moveTo (0.0);
+        jumpTo (0.0);
         findNextLine (0.0);
     }
 
@@ -71,7 +71,7 @@ public:
         const double errorMs = std::abs (t.position - current) * 60000.0 / t.bpm;
         if (starting || errorMs > jumpMs)
         {
-            moveTo (t.position);
+            jumpTo (t.position);
             // The grain on the first line must not be lost to the lookahead when playback starts.
             findNextLine (starting ? 0.0 : lookahead);
         }
@@ -93,10 +93,16 @@ public:
             return;
         step = quarters;
         findNextLine (lookahead);
+        // The new grid may share the line that has just played.
+        while (origin + nextLine * step < lastPlayed + 1.0e-6)
+            nextLine += 1.0;
     }
 
     // Grains start this many samples early, to make up for later delay.
     void setLookahead (double samples) { lookahead = samples; }
+
+    // Quarter notes since the start of the song's first bar.
+    double songPosition (double samplesAhead) const { return position() + samplesAhead * quartersPerSample() - origin; }
 
     // Call when SYNC turns on, so lines that passed in FREE are not caught up.
     void restart() { findNextLine (lookahead); }
@@ -106,7 +112,9 @@ public:
     void grainStarted()
     {
         // Lines that were skipped by a correction count as played.
-        nextLine = std::max (nextLine, std::floor (lineAt (lookahead) + 1.0e-6)) + 1.0;
+        const double line = std::max (nextLine, std::floor (lineAt (lookahead) + 1.0e-6));
+        lastPlayed = origin + line * step;
+        nextLine = line + 1.0;
     }
 
     // Samples until the next grain or the end of the song's loop, from 1 to limit.
@@ -121,7 +129,7 @@ public:
         elapsed += samples;
         if (loops() && elapsed >= loopEndSample())
         {
-            moveTo (song.loopStart + (position() - song.loopEnd));
+            jumpTo (song.loopStart + (position() - song.loopEnd));
             findNextLine (lookahead);
         }
     }
@@ -130,6 +138,7 @@ private:
     static constexpr double toleranceMs = 1.0;
     static constexpr double jumpMs = 20.0;
     static constexpr double roundingSamples = 1.0e-3;
+    static constexpr double never = -1.0e18;
 
     double position() const { return anchor + elapsed * quartersPerSample(); }
 
@@ -137,6 +146,12 @@ private:
     {
         anchor = quarters;
         elapsed = 0.0;
+    }
+
+    void jumpTo (double quarters)
+    {
+        moveTo (quarters);
+        lastPlayed = never;
     }
 
     double lineAt (double samplesAhead) const
@@ -169,6 +184,7 @@ private:
     double anchor = 0.0;    // song position when elapsed was zero
     double elapsed = 0.0;   // whole samples
     double nextLine = 0.0;
+    double lastPlayed = never;   // song position of the last line that started a grain
 };
 
 } // namespace nebula

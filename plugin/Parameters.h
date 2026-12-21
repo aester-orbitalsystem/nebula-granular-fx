@@ -21,6 +21,9 @@ inline const juce::ParameterID sync { "sync", 1 };
 inline const juce::ParameterID sizeNote { "sizeNote", 1 };
 inline const juce::ParameterID densityNote { "densityNote", 1 };
 inline const juce::ParameterID positionNote { "positionNote", 1 };
+
+// lfo is 1 or 2. For example, lfo (2, "Depth") is "lfo2Depth".
+inline juce::ParameterID lfo (int number, const char* setting) { return { "lfo" + juce::String (number) + setting, 1 }; }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -33,6 +36,19 @@ public:
     EngineParams read() const;
 
 private:
+    struct LfoReader
+    {
+        LfoReader (juce::AudioProcessorValueTreeState& state, int number);
+        LfoParams read() const;
+
+        const std::atomic<float>& target;
+        const std::atomic<float>& shape;
+        const std::atomic<float>& rate;
+        const std::atomic<float>& rateNote;
+        const std::atomic<float>& depth;
+        const std::atomic<float>& phase;
+    };
+
     const std::atomic<float>& size;
     const std::atomic<float>& density;
     const std::atomic<float>& position;
@@ -44,6 +60,7 @@ private:
     const std::atomic<float>& sizeNote;
     const std::atomic<float>& densityNote;
     const std::atomic<float>& positionNote;
+    std::array<LfoReader, 2> lfos;
 };
 
 } // namespace nebula

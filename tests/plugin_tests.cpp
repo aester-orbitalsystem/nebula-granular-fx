@@ -94,10 +94,26 @@ TEST_CASE ("the plugin runs at 120 BPM when the host reports nothing")
     CHECK (starts (p, host, 0, 0).toStdString() == "0 48000 96000 144000");
 }
 
+TEST_CASE ("an LFO moves the grain rate in time with the host")
+{
+    NebulaProcessor p;
+    Host host;
+    makeSynced (p, "1/4");
+    set (p, "lfo2Target", "Density");
+    set (p, "lfo2Shape", "Square");
+    set (p, "lfo2RateNote", "1 BAR");
+    set (p, "lfo2Depth", "50");
+    // 3/4 at 180 BPM: 1/8 for the first half of each bar, then 1/2, counted from the start of the song.
+    CHECK (starts (p, host, 180, 0).toStdString() == "0 8000 16000 32000 48000 56000 64000 96000 104000 112000 128000 144000");
+}
+
 TEST_CASE ("SYNC settings are saved, and a project from before SYNC opens in FREE")
 {
     NebulaProcessor a, b;
     makeSynced (a, "1/8T");
+    set (a, "lfo1Target", "Mix");
+    set (a, "lfo1Shape", "Ramp down");
+    set (a, "lfo1Depth", "-35");
     juce::MemoryBlock data;
     a.getStateInformation (data);
     b.setStateInformation (data.getData(), static_cast<int> (data.getSize()));

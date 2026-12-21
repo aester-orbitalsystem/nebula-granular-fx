@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 3: the grain engine, SYNC, and a VST3 plugin with plain controls. The MAIN and ADV views come later.
+This is stage 4: the grain engine, SYNC, two LFOs, and a VST3 plugin with plain controls. The MAIN and ADV views come later.
 
 ## Build and test
 
@@ -70,6 +70,18 @@ SIZE, DENSITY and POSITION each have a second value in notes, from 1/64 to 4 BAR
 - With FREEZE, grains 60 ms or more apart repeat the same frozen moment exactly.
 - A SIZE or POSITION too long for the buffer is halved until it fits. If more than 64 grains would overlap, grains start on every second line, or every fourth, and so on.
 
+### Modulation
+
+Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE or MIX. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
+
+| Target | At 100% depth, in FREE | In SYNC |
+| --- | --- | --- |
+| SIZE, DENSITY | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25% depth nothing moves |
+| POSITION | From 0 to twice the value | The same, in steps of a quarter of the value |
+| TEXTURE, MIX | Up to 100 points up and down | The same |
+
+RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation. PITCH is not a target yet.
+
 ## Timing
 
 Grain settings are fixed when a grain starts. The output is identical at every host buffer size. With PITCH in use, rounding can differ by less than 0.000001.
@@ -78,6 +90,7 @@ Grain settings are fixed when a grain starts. The output is identical at every h
 
 - `dsp/core` recording buffer, FREEZE, grains, window
 - `dsp/scheduler` grain timing, the song grid and seeded random values
+- `dsp/modulation` LFOs
 - `dsp/output` global transpose, mix ramp and safety limiter
 - `plugin` VST3 plugin, built with JUCE
 - `tools/render` command-line renderer

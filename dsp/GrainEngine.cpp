@@ -49,6 +49,10 @@ void GrainEngine::reset()
     std::fill (grains.begin(), grains.end(), Grain {});
     scheduler.reset();
     clock.reset();
+    for (auto& phase : phases)
+        phase.reset();
+    modulation = {};
+    untilModulation = 0;
     updateTiming();
     clock.restart();
     random.seed (config.seed);
@@ -74,8 +78,18 @@ void GrainEngine::setParams (const EngineParams& p)
     const bool syncStarts = p.sync && ! params.sync;
     params.sync = p.sync;
 
+    for (std::size_t i = 0; i < params.lfos.size(); ++i)
+    {
+        const LfoParams fallback;
+        auto& lfo = params.lfos[i];
+        lfo = p.lfos[i];
+        lfo.rateHz = limit (lfo.rateHz, 0.001f, 100.0f, fallback.rateHz);
+        lfo.depth = limit (lfo.depth, -1.0f, 1.0f, fallback.depth);
+        lfo.phase = limit (lfo.phase, 0.0f, 1.0f, fallback.phase);
+        phases[i].setCyclesPerSample (lfo.rateHz / config.sampleRate);
+    }
+
     transpose.setSemitones (params.pitchSemitones);
-    mix.setTarget (params.mix);
     updateTiming();
     if (syncStarts)
         clock.restart();
@@ -87,27 +101,63 @@ void GrainEngine::setTransport (const Transport& transport)
     updateTiming();
 }
 
-// Halving keeps a length on the grid.
-double GrainEngine::halvedToFit (NoteLength note, double longestSamples) const
+Modulation GrainEngine::modulationAt (double samplesAhead) const
 {
-    double samples = note.inQuarters (clock.quartersPerBar()) / clock.quartersPerSample();
+    Modulation sum;
+    for (std::size_t i = 0; i < params.lfos.size(); ++i)
+    {
+        const auto& lfo = params.lfos[i];
+        double cycles = phases[i].cycles();
+        if (params.sync)
+        {
+            const double length = lfo.rateNote.inQuarters (clock.quartersPerBar());
+            cycles = length > 0.01 && length < 1.0e6 ? clock.songPosition (samplesAhead) / length : 0.0;
+        }
+        sum.add (lfo.target, lfo.depth * lfoValue (lfo.shape, cycles + lfo.phase));
+    }
+    return sum;
+}
+
+// Runs at fixed samples and at grain starts, so the result does not depend on the host's buffer size.
+void GrainEngine::updateModulation()
+{
+    // A grain starts on the first sample after its line. Looking one sample ahead puts a jump of the
+    // LFO on that same line. Grains also start early when the transposer delays them.
+    const double early = transpose.isEngaged() ? transpose.latency() : 0.0;
+    auto now = modulationAt (early + 1.0);
+    now.mix = modulationAt (1.0).mix;
+    if (now == modulation)
+        return;
+    modulation = now;
+    updateTiming();
+}
+
+// Halving keeps a length on the grid.
+double GrainEngine::halvedToFit (double quarters, double longestSamples) const
+{
+    double samples = quarters / clock.quartersPerSample();
     while (samples > longestSamples)
         samples *= 0.5;
     return samples;
 }
 
-// Works out the grain length, rate and delay in samples, from milliseconds or from notes.
+// Works out the grain length, rate and delay in samples, from milliseconds or from notes, and applies
+// modulation. In SYNC, modulated notes move in steps that stay on the grid.
 void GrainEngine::updateTiming()
 {
     const double longest = static_cast<double> (std::max<std::int64_t> (recorder.capacity(), 2) / 2);
     const double samplesPerMs = config.sampleRate / 1000.0;
-    double length = 0.0, overlap = params.density;
+    double length = 0.0, overlap = 0.0;
+    const double positionScale = std::max (0.0, 1.0 + static_cast<double> (modulation.position));
     if (params.sync)
     {
-        length = halvedToFit (params.sizeNote, longest);
-        wantedDelay = halvedToFit (params.positionNote, static_cast<double> (std::max<std::int64_t> (recorder.capacity() - maxSegment, 1)));
+        const double bar = clock.quartersPerBar();
+        length = halvedToFit (params.sizeNote.inQuarters (bar) * std::exp2 (std::round (modulation.size)), longest);
+        wantedDelay = halvedToFit (params.positionNote.inQuarters (bar) * std::round (4.0 * positionScale) / 4.0,
+                                   static_cast<double> (std::max<std::int64_t> (recorder.capacity() - maxSegment, 1)));
 
-        double step = params.densityNote.inQuarters (clock.quartersPerBar());
+        // Denser means a shorter step.
+        double step = params.densityNote.inQuarters (bar) * std::exp2 (-std::round (modulation.density));
         const double lengthInQuarters = length * clock.quartersPerSample();
         while (lengthInQuarters > step * mostSyncedOverlap * (1.0 + 1.0e-6))
             step *= 2.0;
@@ -117,17 +167,23 @@ void GrainEngine::updateTiming()
     }
     else
     {
-        length = std::min (params.sizeMs * samplesPerMs, longest);
-        wantedDelay = params.positionMs * samplesPerMs;
+        const double sizeMs = std::clamp (params.sizeMs * std::exp2 (static_cast<double> (modulation.size)), 5.0, 4000.0);
+        length = std::min (sizeMs * samplesPerMs, longest);
+        wantedDelay = params.positionMs * positionScale * samplesPerMs;
+        // Modulation alone does not push the density past what the voices can play.
+        const double densest = std::max (static_cast<double> (params.density), 64.0);
+        overlap = std::clamp (params.density * std::exp2 (static_cast<double> (modulation.density)), 0.1, densest);
     }
 
     grainLength = std::max (2, static_cast<int> (std::round (length)));
     if (! params.sync)
     {
-        grainInterval = grainLength / static_cast<double> (params.density);
-        scheduler.setGrainsPerSample (static_cast<double> (params.density) / grainLength);
+        grainInterval = grainLength / overlap;
+        scheduler.setGrainsPerSample (overlap / grainLength);
     }
-    grainGain = gainForOverlap (static_cast<float> (overlap), params.texture, params.freeze);
+    texture = std::clamp (params.texture + modulation.texture, 0.0f, 1.0f);
+    mix.setTarget (std::clamp (params.mix + modulation.mix, 0.0f, 1.0f));
+    grainGain = gainForOverlap (static_cast<float> (overlap), texture, params.freeze);
 }
 
 double GrainEngine::longestDelay() const
@@ -151,7 +207,7 @@ double GrainEngine::grainDelay() const
 
 double GrainEngine::spreadSeconds (bool frozen) const
 {
-    const double fromTexture = params.texture * textureSpreadSeconds;
+    const double fromTexture = texture * textureSpreadSeconds;
     if (! frozen)
         return fromTexture;
     // Slow synced grains cannot buzz, so they repeat the frozen sound exactly.
@@ -197,7 +253,7 @@ void GrainEngine::startGrain()
     if (params.sync)
         clock.grainStarted();
     else
-        scheduler.grainStarted (params.texture, timing);
+        scheduler.grainStarted (texture, timing);
 
     const auto slot = std::find_if (grains.begin(), grains.end(), [] (const Grain& g) { return ! g.active(); });
     if (slot == grains.end())
@@ -205,7 +261,7 @@ void GrainEngine::startGrain()
 
     const bool frozen = recorder.isFrozen();
     const double delay = std::min (grainDelay() + spreadSeconds (frozen) * config.sampleRate * place, longestDelay());
-    const float pan = params.texture * (2.0f * side - 1.0f);
+    const float pan = texture * (2.0f * side - 1.0f);
 
     *slot = Grain {};
     slot->startTime = (frozen ? recorder.heldTime() : recorder.now()) - static_cast<std::int64_t> (std::llround (delay));
@@ -222,9 +278,14 @@ void GrainEngine::process (const float* const* input, int numInputs,
     // Split at every grain start, so the result does not depend on the host's buffer size.
     for (int offset = 0; offset < numSamples;)
     {
-        updateFreeze();
         updateLookahead();
-        const int most = std::min (maxSegment, numSamples - offset);
+        const bool grainIsDue = params.sync ? clock.isDue() : scheduler.isDue();
+        if (untilModulation == 0 || grainIsDue)
+            updateModulation();
+        if (untilModulation == 0)
+            untilModulation = modulationInterval;
+        updateFreeze();
+        const int most = std::min ({ maxSegment, untilModulation, numSamples - offset });
         int n = most;
         if (params.sync)
         {
@@ -239,6 +300,9 @@ void GrainEngine::process (const float* const* input, int numInputs,
             n = scheduler.advance (most);
         }
         clock.advance (n);
+        for (auto& phase : phases)
+            phase.advance (n);
+        untilModulation -= n;
         processSegment (input, numInputs, output, numOutputs, offset, n);
         offset += n;
     }

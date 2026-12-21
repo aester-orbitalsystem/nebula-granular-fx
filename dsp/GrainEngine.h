@@ -2,6 +2,7 @@
 
 #include "core/FreezeRecorder.h"
 #include "core/Grain.h"
+#include "modulation/Lfo.h"
 #include "output/GlobalTranspose.h"
 #include "output/Limiter.h"
 #include "output/LinearRamp.h"
@@ -9,6 +10,7 @@
 #include "scheduler/GridClock.h"
 #include "scheduler/NoteDivision.h"
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -30,6 +32,8 @@ struct EngineParams
     NoteLength sizeNote { .quarters = 0.5 };
     NoteLength densityNote { .quarters = 0.5 };   // time from one grain to the next
     NoteLength positionNote { .quarters = 1.0 };
+
+    std::array<LfoParams, 2> lfos {};
 };
 
 struct EngineConfig
@@ -71,9 +75,12 @@ public:
 
 private:
     static constexpr int maxSegment = 64;
+    static constexpr int modulationInterval = 64;   // samples
 
+    Modulation modulationAt (double samplesAhead) const;
+    void updateModulation();
     void updateTiming();
-    double halvedToFit (NoteLength note, double longestSamples) const;
+    double halvedToFit (double quarters, double longestSamples) const;
     void updateFreeze();
     void updateLookahead();
     void startGrain();
@@ -88,6 +95,10 @@ private:
     int grainLength = 1;
     double grainInterval = 1.0;   // samples, on average
     double wantedDelay = 0.0;     // samples
+    float texture = 0.0f;         // after modulation
+    std::array<FreePhase, 2> phases;
+    Modulation modulation;
+    int untilModulation = 0;
     float grainGain = 1.0f;
     FreezeRecorder recorder;
     GrainScheduler scheduler;

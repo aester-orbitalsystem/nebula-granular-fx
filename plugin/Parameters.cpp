@@ -70,9 +70,27 @@ NoteLength noteAt (float index, bool withZero = false)
 }
 }
 
+namespace
+{
+// In the order of ModTarget and LfoShape. Add new ones at the end, because projects store the index.
+const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix" };
+const juce::StringArray shapeNames { "Sine", "Triangle", "Ramp up", "Ramp down", "Square" };
+
+void addLfo (juce::AudioProcessorValueTreeState::ParameterLayout& layout, int index)
+{
+    const auto name = "LFO " + juce::String (index) + " ";
+    layout.add (std::make_unique<juce::AudioParameterChoice> (id::lfo (index, "Target"), name + "Target", targetNames, 0),
+                std::make_unique<juce::AudioParameterChoice> (id::lfo (index, "Shape"), name + "Shape", shapeNames, 0),
+                number (id::lfo (index, "Rate"), name + "Rate", range (0.01f, 20.0f, 1.0f, 0.001f), 0.5f, "Hz", 2),
+                notes (id::lfo (index, "RateNote"), name + "Rate (Sync)", "1 BAR"),
+                number (id::lfo (index, "Depth"), name + "Depth", { -100.0f, 100.0f, 0.1f }, 50.0f, "%"),
+                number (id::lfo (index, "Phase"), name + "Phase", { 0.0f, 360.0f, 1.0f }, 0.0f, "deg"));
+}
+}
+
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
-    return {
+    juce::AudioProcessorValueTreeState::ParameterLayout layout {
         number (id::size, "Size", range (5.0f, 2000.0f, 150.0f, 0.1f), 120.0f, "ms"),
         number (id::density, "Density", range (0.5f, 64.0f, 8.0f, 0.01f), 8.0f, "grains", 1),
         number (id::position, "Position", range (0.0f, 4000.0f, 500.0f, 0.1f), 200.0f, "ms"),
@@ -88,6 +106,29 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         notes (id::densityNote, "Density (Sync)", "1/8"),
         notes (id::positionNote, "Position (Sync)", "1/4", true),
     };
+    addLfo (layout, 1);
+    addLfo (layout, 2);
+    return layout;
+}
+
+ParameterReader::LfoReader::LfoReader (juce::AudioProcessorValueTreeState& state, int number)
+    : target (*state.getRawParameterValue (id::lfo (number, "Target").getParamID())),
+      shape (*state.getRawParameterValue (id::lfo (number, "Shape").getParamID())),
+      rate (*state.getRawParameterValue (id::lfo (number, "Rate").getParamID())),
+      rateNote (*state.getRawParameterValue (id::lfo (number, "RateNote").getParamID())),
+      depth (*state.getRawParameterValue (id::lfo (number, "Depth").getParamID())),
+      phase (*state.getRawParameterValue (id::lfo (number, "Phase").getParamID()))
+{
+}
+
+LfoParams ParameterReader::LfoReader::read() const
+{
+    return { .target = static_cast<ModTarget> (juce::jlimit (0, targetNames.size() - 1, juce::roundToInt (target.load()))),
+             .shape = static_cast<LfoShape> (juce::jlimit (0, shapeNames.size() - 1, juce::roundToInt (shape.load()))),
+             .rateHz = rate,
+             .rateNote = noteAt (rateNote),
+             .depth = depth / 100.0f,
+             .phase = phase / 360.0f };
 }
 
 ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
@@ -101,7 +142,8 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
       sync (*state.getRawParameterValue (id::sync.getParamID())),
       sizeNote (*state.getRawParameterValue (id::sizeNote.getParamID())),
       densityNote (*state.getRawParameterValue (id::densityNote.getParamID())),
-      positionNote (*state.getRawParameterValue (id::positionNote.getParamID()))
+      positionNote (*state.getRawParameterValue (id::positionNote.getParamID())),
+      lfos { LfoReader { state, 1 }, LfoReader { state, 2 } }
 {
 }
 
@@ -117,7 +159,8 @@ EngineParams ParameterReader::read() const
              .sync = sync > 0.5f,
              .sizeNote = noteAt (sizeNote),
              .densityNote = noteAt (densityNote),
-             .positionNote = noteAt (positionNote, true) };
+             .positionNote = noteAt (positionNote, true),
+             .lfos = { lfos[0].read(), lfos[1].read() } };
 }
 
 } // namespace nebula

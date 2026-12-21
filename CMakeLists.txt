@@ -4,6 +4,8 @@ project(Nebula VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# Windows users then need no separate Visual C++ runtime.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
 endif()
@@ -42,6 +44,23 @@ if(NEBULA_BUILD_PLUGIN)
   FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 9.0.7 GIT_SHALLOW ON)
   FetchContent_MakeAvailable(JUCE)
 
+  # clang-cl needs AVX2 switched on for the two files that use it. JUCE runs that code only on
+  # processors that support it.
+  if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    set_source_files_properties(
+      "${juce_SOURCE_DIR}/modules/juce_graphics/juce_graphics_libwebp_dsp_dec_avx2.c"
+      "${juce_SOURCE_DIR}/modules/juce_graphics/juce_graphics_libwebp_dsp_enc_avx2.c"
+      PROPERTIES COMPILE_OPTIONS "-mavx2")
+    set_source_files_properties("${juce_SOURCE_DIR}/modules/juce_graphics/juce_graphics_Harfbuzz.cpp"
+      PROPERTIES COMPILE_OPTIONS "/FI${CMAKE_CURRENT_SOURCE_DIR}/cmake/clang-nan.h")
+  endif()
+
+  # Writing the VST3 manifest runs the built plugin, which is impossible when cross-compiling.
+  set(NEBULA_AUTO_MANIFEST TRUE)
+  if(CMAKE_CROSSCOMPILING)
+    set(NEBULA_AUTO_MANIFEST FALSE)
+  endif()
+
   juce_add_plugin(Nebula
     COMPANY_NAME "ORBITAL SYSTEM"
     BUNDLE_ID com.orbitalsystem.nebula
@@ -50,6 +69,7 @@ if(NEBULA_BUILD_PLUGIN)
     FORMATS VST3
     PRODUCT_NAME "Nebula"
     VST3_CATEGORIES Fx
+    VST3_AUTO_MANIFEST ${NEBULA_AUTO_MANIFEST}
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE)
   target_sources(Nebula PRIVATE plugin/NebulaProcessor.cpp plugin/Parameters.cpp)

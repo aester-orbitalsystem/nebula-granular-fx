@@ -18,6 +18,20 @@ ctest --test-dir build -C Release --output-on-failure
 
 The plugin is written to `build/Nebula_artefacts/Release/VST3/Nebula.vst3`.
 
+### Windows
+
+With Visual Studio installed, the commands above should work on Windows. This has not been tried yet.
+
+The Windows plugin is currently built on Linux with clang. JUCE does not support MinGW, so this uses Microsoft's own libraries, which [xwin](https://github.com/Jake-Shadle/xwin) downloads once you accept Microsoft's licence terms. `cmake/windows-from-linux.cmake` explains the setup.
+
+```
+cmake -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/windows-from-linux.cmake -DNEBULA_WINSDK=/path/to/winsdk
+cmake --build build-win
+```
+
+The tests and `nebula-render` run under Wine. The plugin's window cannot be tested under Wine 9: closing it hangs, because JUCE waits for `IDXGIOutput::WaitForVBlank`, which Wine does not implement. Use `pluginval --skip-gui-tests` there, and check the window on Windows.
+
 ## Listen to it
 
 `nebula-render` processes a WAV file the way a DAW would. Run it without arguments to list the options.

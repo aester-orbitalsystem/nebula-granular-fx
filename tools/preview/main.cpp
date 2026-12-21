@@ -70,7 +70,8 @@ int main (int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::puts ("nebula-preview sound.wav [seconds] [adv] [parameter=value ...]\n"
+        std::puts ("nebula-preview sound.wav [seconds] [adv] [software] [parameter=value ...]\n"
+                   "software draws the controls without Direct2D, which Wine needs.\n"
                    "Values are as shown in a DAW, for example size=500 freeze=On lfo1Target=Mix.");
         return 1;
     }
@@ -83,12 +84,14 @@ int main (int argc, char** argv)
         return 1;
     }
     int seconds = 0;
-    bool adv = false;
+    bool adv = false, software = false;
     for (int i = 2; i < argc; ++i)
     {
         const juce::String argument { argv[i] };
         if (argument == "adv")
             adv = true;
+        else if (argument == "software")
+            software = true;
         else if (argument.containsChar ('='))
         {
             const juce::String wanted = argument.upToFirstOccurrenceOf ("=", false, false);
@@ -101,6 +104,8 @@ int main (int argc, char** argv)
     }
     Preview window (processor);
     dynamic_cast<nebula::ui::NebulaEditor*> (window.getContentComponent())->showAdv (adv);
+    if (auto* peer = window.getPeer(); software && peer != nullptr)
+        peer->setCurrentRenderingEngine (0);
     player.startThread();
     if (seconds > 0)
         juce::Timer::callAfterDelay (1000 * seconds, [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });

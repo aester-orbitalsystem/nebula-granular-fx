@@ -2,13 +2,13 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 4: the grain engine, SYNC, two LFOs, and a VST3 plugin with plain controls. The MAIN and ADV views come later.
+This is stage 5: the grain engine, SYNC, two LFOs, and a VST3 plugin with the MAIN view, the live nebula, and an ADV view that holds the LFOs. The ORBITAL algorithms come later.
 
 ## Build and test
 
 Needs CMake 3.22 and a C++20 compiler. CMake downloads JUCE 9.0.7 for the plugin. Add `-DNEBULA_BUILD_PLUGIN=OFF` to build only the engine and its tests, which do not use JUCE.
 
-On Linux, JUCE also needs these packages: `libasound2-dev libfreetype-dev libfontconfig1-dev libgl-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev`.
+On Linux, JUCE also needs these packages: `libasound2-dev libegl-dev libfreetype-dev libfontconfig1-dev libgl-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev`.
 
 ```
 cmake -B build
@@ -30,7 +30,7 @@ cmake -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build-win
 ```
 
-The tests and `nebula-render` run under Wine. The plugin's window cannot be tested under Wine 9: closing it hangs, because JUCE waits for `IDXGIOutput::WaitForVBlank`, which Wine does not implement. Use `pluginval --skip-gui-tests` there, and check the window on Windows.
+The tests and `nebula-render` run under Wine. The plugin's window hangs under Wine 9, because JUCE waits for `IDXGIOutput::WaitForVBlank`, which Wine does not implement. Use `pluginval --skip-gui-tests` there. To see the window in Wine, build against a copy of JUCE where `juce_VBlank_windows.cpp` sleeps for 16 ms instead of that call, and run `nebula-preview sound.wav software`.
 
 ## Listen to it
 
@@ -39,6 +39,18 @@ The tests and `nebula-render` run under Wine. The plugin's window cannot be test
 ```
 build/nebula-render guitar.wav out.wav --size 180 --density 10 --position 150 --texture 0.7 --mix 0.8
 ```
+
+## Look at it
+
+`nebula-preview` opens the plugin's window and plays a WAV file through it silently, in real time. It takes parameter values too.
+
+```
+build/nebula-preview guitar.wav size=500 freeze=On
+```
+
+In the window, dragging up or down turns a ring, Shift makes it finer, and double-click resets. Right-click opens the host's own menu for that parameter, if it has one. The gear sets the window size and the nebula's quality, both saved with the project. The nebula draws in its own OpenGL 3.2 area. If the computer cannot offer that, the area stays plain and everything else works.
+
+The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed.h`: the finished sound, every grain that starts, and the current values after modulation. It never waits, and it sends nothing while the nebula is hidden.
 
 ## Controls
 
@@ -92,14 +104,19 @@ Grain settings are fixed when a grain starts. The output is identical at every h
 - `dsp/scheduler` grain timing, the song grid and seeded random values
 - `dsp/modulation` LFOs
 - `dsp/output` global transpose, mix ramp and safety limiter
-- `plugin` VST3 plugin, built with JUCE
+- `dsp/telemetry` what the engine reports to the nebula
+- `plugin` VST3 plugin, built with JUCE. `plugin/ui` holds the views and controls, with every colour and font in `Theme`
+- `visual` the nebula, in C++ and OpenGL without JUCE. See its own README
+- `assets/fonts` Inter and Gilda Display, built into the plugin
 - `tools/render` command-line renderer
+- `tools/preview` the plugin's window without a DAW
 - `tests` engine and plugin tests, plus a renderer test on a real recording
 
 ## Third-party code
 
 - [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) and Linear (MIT) do the transposing. Their licences are in `third_party/licenses`.
 - [JUCE](https://github.com/juce-framework/JUCE) (AGPLv3 or commercial) is used by the plugin.
+- [Inter](https://github.com/rsms/inter) and Gilda Display (SIL Open Font License 1.1). Their licences are in `assets/fonts`.
 - `doctest` (MIT) is used by the tests and `dr_wav` (public domain or MIT-0) by the renderer.
 
 The licence for Nebula's own code has not been chosen yet.

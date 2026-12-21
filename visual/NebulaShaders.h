@@ -221,6 +221,7 @@ uniform vec2 Y,eye;
 uniform vec3 seed;
 uniform float hue;
 out vec4 o;
+const mat3 R1=mat3(0.7642,0.2964,-0.5729,0.0867,0.8329,0.5466,0.6391,-0.4674,0.6108),R2=mat3(-0.5319,0.7155,-0.4529,-0.5868,0.0742,0.8063,0.6106,0.6946,0.3804),R3=mat3(0.1740,0.6521,-0.7379,0.6143,0.5138,0.5989,0.7696,-0.5575,-0.3112),R4=mat3(-0.3741,-0.2719,-0.8866,0.1079,-0.9623,0.2496,-0.9211,-0.0023,0.3894);
 float h(vec2 p)
 {
     return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);
@@ -229,6 +230,10 @@ float body(vec4 m)
 {
     return m.r+.8*m.g+.6*m.b;
 }
+vec4 at(mat3 R,vec2 p,float f,float z,float c)
+{
+    return texture(N,R*vec3(p*f,z)+seed*c+c);
+}
 void main()
 {
     vec2 w=world(uv);
@@ -236,39 +241,52 @@ void main()
     float tr=1.;
     const int L=16;
     float j=h(gl_FragCoord.xy);
-    float grain=mix(2.1,.55,smoothstep(0.,.8,X.y));
-    vec2 sq=vec2(1.-.45*W.x-.35*Y.y,1.+.55*W.x+.35*Y.y);
-    vec4 far=texture(M,tex(w+normalize(eye+vec2(0,.12)-w+1e-4)*.07));
-    float shade=exp(-body(far)*.55);
+    float dens=X.x,size=X.y,tx=X.w;
+    vec4 k=vec4(0,1,2,3)-mix(2.9,-.25,size)-.45*(tx-.25);
+    k=exp(-k*k*.62)+vec4(0.,.05,.11,.13);
+    k/=k.x+k.y+k.z+k.w;
+    float thread=clamp(.16+.55*tx+.30*(W.x+Y.x)+.25*X.z-.22*W.y,0.,1.),reach=mix(.16,.62,size);
+    vec2 sq=vec2(1.-.38*W.x-.30*Y.y-.34*size,1.+.15*size+.25*W.x+.2*Y.y);
+    vec4 far=texture(M,tex(w+normalize(eye+vec2(0,.12)-w+1e-4)*.09));
+    float shade=exp(-body(far)*.35);
+    vec2 og=texture(O,uv).xy;
+    float thr=mix(.25,-.03,dens),K=7.+4.5*dens+1.8*tx,gain=mix(2.3,.56,dens);
     for(int i=0;i<L;i++)
     {
         float z=(float(i)+j)/float(L)*2.-1.;
-        vec2 p=w*(1.+z*.05);
-        vec2 r=(p-texture(O,tex(p)).xy)*sq;
-        vec4 a=texture(N,vec3(r*.55*grain+seed.xy,z*.17+seed.z+T*.004));
-        vec2 b=a.ra-.5;
-        vec4 m=texture(M,tex(p+b*vec2(.15,.13)*(.5+1.7*X.w+.5*W.y+.5*W.w)));
+        vec2 p=w*(1.+z*.07);
+        vec4 a=at(R4,(p-og)*sq,.23,z*.13+T*.0035,.31);
+        vec2 q=p+(a.ra-.5)*reach*(.8+.35*tx);
+        vec4 m=texture(M,tex(p+(a.ra-.5)*(.16+.22*size)*(1.-.5*W.w)+(a.gb-.5)*.07));
         float bd=body(m);
-        if(bd<.004)continue;
-        vec4 f=texture(N,vec3(r*1.45*grain+b*.42+seed.yx,z*.34+T*.007+.37));
-        vec4 g=texture(N,vec3(r*3.7*grain+(f.ra-.5)*.34+seed.xy*2.,z*.6+T*.011+.71));
-        float prof=1.-z*z*.85,er=(1.-a.r)*(.95-.25*W.y+.35*W.w)+(1.-f.r)*.62+(1.-g.r)*.30;
-        float cloud=max(0.,min(1.5,m.r*1.15+m.g*.55+m.b*.2)*prof-er*+.24+(X.x-.57)*.85);
-        float net=pow(f.g,mix(10.,5.5,min(1.,X.z*.5+.5*(W.x+Y.x))))*(m.g*1.7+m.r*.4)*prof;
-        float fine=pow(g.g,6.)*(m.b*2.4+m.g*.7)*prof*smoothstep(.30,.75,a.r+.2*f.g);
-        float veil=bd*prof*.045*a.r;
-        float lane=smoothstep(.52,.80,f.b*.6+g.b*.4)*min(1.,bd);
-        float d=cloud*.75+net*1.1+fine*.9+veil+lane*.9;
-        float t=clamp(.34+(m.g-m.r*.5)*.30/(bd+.15)+(a.a-.5)*1.1+cloud*.16-hue,0.,1.);
-        vec3 c=mix(vec3(.07,.10,.62),vec3(.31,.13,.88),smoothstep(.12,.55,t));
-        c=mix(c,vec3(.70,.17,.78),smoothstep(.72,1.05,t));
-        c=mix(c,vec3(.20,.36,.98),clamp(m.b*.9/(bd+.25),0.,.55));
-        c=mix(c,vec3(.95,.40,.86),clamp(m.a*.5,0.,.55));
-        float lit=(.16+1.35*shade*smoothstep(.0,.9,cloud+.35*bd))*mix(.38,1.5,smoothstep(.34,.68,a.g*.45+a.r*.55));
-        vec3 em=c*(cloud*.56*lit+veil*1.2)+mix(c,vec3(.72,.70,1.),.30)*(net*1.35+fine*1.7)*(.35+.9*lit);
-        em+=vec3(.86,.78,1.)*pow(1.4*(1.-exp(-(cloud*lit*.9+net*.7)/1.4)),3.)*.07;
-        sum+=tr*em*(1.-.80*lane)*(1.+m.a*.9)*(5./float(L));
-        tr*=exp(-d*1.25*(4./float(L)));
+        if(bd<.003)continue;
+        vec4 n1=at(R1,(q-og*.85)*sq,.36,z*.12+T*.005,.17);
+        q+=(n1.ra-.5)*reach*(.5+.25*tx);
+        vec4 n2=at(R2,(q-og*.6)*sq,.83,z*.17+T*.007,.53);
+        q+=(n2.ra-.5)*.17*(.5+tx);
+        vec4 n3=at(R3,(q-og*.3)*sq,1.9,z*.13+T*.010,.71);
+        q+=(n3.ra-.5)*.06*(.5+tx);
+        vec4 n4=at(R4,q-og*.2,4.1,z*.11+T*.014,.97);
+        float n=dot(k,vec4(n1.r,n2.r,n3.r,n4.r))*.82+(n3.r*.10+n4.r*.08)-.5;
+        vec4 g=pow(clamp(vec4(n1.g,n2.g,n3.g,n4.g)*1.07,0.,1.),vec4(24.,17.,11.,8.));
+        vec4 gate=vec4(1.,smoothstep(.25,.85,n1.g),smoothstep(.25,.85,n2.g),smoothstep(.2,.8,n3.g));
+        float fil=dot(k*vec4(1.,1.5,1.8,2.),g*(.25+.75*gate))+.25*g.z*gate.z+.2*g.w*gate.w;
+        float env=pow(1.-exp(-bd*1.25),mix(2.,.75,dens)+.5*W.w),prof=exp(-z*z*1.6);
+        float gas=exp(K*(n-thr));
+        gas/=1.+gas*.16;
+        float d=env*prof*(gas*(1.-.55*thread)+fil*thread*(.5+dens)*(7.+4.*m.g+5.*m.b)*(.22+gas*.8));
+        d/=1.+d*.11;
+        float dust=smoothstep(.46,.84,n2.b*.55+n3.b*.30+a.b*.15)*env*smoothstep(.5,-.8,z);
+        float t=clamp(.10+.30*log(1.+d*1.6)+(a.a-.5)*1.1+(n1.a-.5)*.5-hue,0.,1.);
+        vec3 c=mix(vec3(.035,.07,.40),vec3(.16,.12,.78),smoothstep(.0,.38,t));
+        c=mix(c,vec3(.46,.17,.86),smoothstep(.34,.72,t));
+        c=mix(c,vec3(.86,.42,.86),smoothstep(.78,1.1,t));
+        c=mix(c,vec3(.24,.42,.98),clamp(m.b*.8/(bd+.3),0.,.5));
+        c=mix(c,vec3(.95,.42,.84),clamp(m.a*.42,0.,.5));
+        vec2 e=(w-eye)*vec2(.55,1.);
+        float lit=(.45+.85*shade)*(.62+.6*exp(-dot(e,e)*5.));
+        sum+=tr*c*d*lit*gain*(1.+m.a*.7)*(2.3/float(L));
+        tr*=exp(-(d*.22+dust*2.2)*(4./float(L)));
     }
     float ed=smoothstep(A*.5,A*.36,abs(w.x))*smoothstep(.5,.37,abs(w.y));
     o=vec4(sum*ed,1.);
@@ -288,8 +306,8 @@ void main()
 {
     vec3 c=texture(F,uv).rgb*gain;
     float l=max(c.r,max(c.g,c.b));
-    c*=(1.-exp(-l*1.15))/max(l,1e-4);
-    c=mix(c,vec3(max(c.r,max(c.g,c.b))),smoothstep(.78,1.,l*.42)*.25);
+    float k=(1.-exp(-l*1.05))/max(l,1e-4);
+    c=mix(c*k,1.-exp(-c*1.05),.45);
     vec3 bg=vec3(16.,12.,26.)/255.;
     c=bg+c*(1.-bg);
     o=vec4(c+(h(gl_FragCoord.xy)-.5)/255.,1);

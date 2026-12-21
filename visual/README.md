@@ -14,6 +14,7 @@ What to know:
 - Set `expectedSeconds` to the picture interval you ask for (1/60, or 1/30 when throttled). Quality drops when pictures take about 1.5 times longer than that.
 - Give silence as samples of zero. Without new samples, the last sound is heard again.
 - After `render()`, bound program and vertex array are 0. Blending, depth, stencil, scissor and culling are off. The framebuffer stays bound.
+- SIZE sets the scale of the formations and never zooms. POSITION has no field in `Controls`: it is read from `GrainStart::delaySeconds`, so give the real delay of each grain.
 - `NebulaShaders.h` comes from the web prototype (`../prototype/matter.js`). Change the look there first, then here.
 
 ## Offscreen test (Linux)
@@ -24,6 +25,6 @@ What to know:
     ffmpeg -i sound.wav -ac 2 -ar 44100 -f f32le sound.f32
     xvfb-run ./render sound.f32 5 picture.ppm
 
-Optional values after the picture: size in ms, density, texture, second at which FREEZE starts, and any fifth value to release and recreate the renderer halfway. It fails on an OpenGL error or an empty picture.
+Optional values after the picture: size in ms, density, texture, second at which FREEZE starts, 1 to release and recreate the renderer halfway (else 0), and the grain delay in seconds. It fails on an OpenGL error or an empty picture.
 
 Checked with Mesa software rendering only. Speed on a real graphics card has not been measured.

@@ -1,5 +1,5 @@
 // Renders raw stereo 32-bit float audio at 44.1 kHz with evenly spaced grains through the nebula, offscreen, 30 pictures a second.
-// usage: render sound.f32 seconds out.ppm [sizeMs density texture freezeAtSecond reopen]
+// usage: render sound.f32 seconds out.ppm [sizeMs density texture freezeAtSecond reopen(0 or 1) delaySeconds]
 #include "../Nebula.h"
 #include "TestGl.h"
 #include <X11/Xlib.h>
@@ -57,6 +57,8 @@ int main (int argc, char** argv)
     if (argc > 6) controls.texture = (float) std::atof (argv[6]);
     const double freezeAt = argc > 7 ? std::atof (argv[7]) : 1.0e9;
 
+    const float delay = argc > 9 ? (float) std::atof (argv[9]) : 0.2f;
+
     std::vector<float> mono;
     std::vector<GrainStart> grains;
     const int pictures = (int) (std::atof (argv[2]) * 30), hop = 1470;
@@ -72,7 +74,7 @@ int main (int argc, char** argv)
         }
         grains.clear();
         for (due += controls.density / controls.sizeMs * 1000.0 / 30.0; due >= 1.0; due -= 1.0)
-            grains.push_back ({ 0.2f + controls.texture * 0.3f * (float) std::rand() / (float) RAND_MAX, controls.texture * (2.0f * (float) std::rand() / (float) RAND_MAX - 1.0f) });
+            grains.push_back ({ delay + controls.texture * 0.3f * (float) std::rand() / (float) RAND_MAX, controls.texture * (2.0f * (float) std::rand() / (float) RAND_MAX - 1.0f) });
         Input input;
         input.seconds = input.expectedSeconds = 1.0f / 30.0f;
         input.sampleRate = 44100.0;
@@ -83,7 +85,7 @@ int main (int argc, char** argv)
         input.controls = controls;
         nebula.render (input, target, width, height);
         if (k % 20 == 0) glFinish();
-        if (argc > 8 && k == pictures / 2)   // closing and reopening the window
+        if (argc > 8 && argv[8][0] == '1' && k == pictures / 2)   // closing and reopening the window
         {
             nebula.release();
             if (! nebula.create (find)) return 1;

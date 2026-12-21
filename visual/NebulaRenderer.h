@@ -70,7 +70,8 @@ private:
 
     void advance (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
     Place place (int formation, float along, float part, const std::array<float, 4>& timbre) const;
-    void drop (const Hearing& sound, int band, float amount, float scatter, float pan, float size, float past);
+    Place structure (int formation, float along, float part, const std::array<float, 4>& timbre) const;
+    void drop (const Hearing& sound, int band, float amount, float scatter, float pan, float grow);
     int pickBand (const Hearing& sound, float total);
     int pickFormation();
     float random();
@@ -89,6 +90,7 @@ private:
 
     float aspect = 4.0f, step = 0.016f, time = 20.0f, turn = 0.0f, motion = 1.0f;
     float eyeX = 0.0f, eyeY = 0.0f, heat = 0.0f, breath = 0.0f, learned = 0.0f;
+    float scale = 0.5f, past = 0.22f;   // SIZE and POSITION as the matter sees them, 0 to 1
     float slowness = 1.0f;
     int framesSeen = 0;
     std::array<float, 3> seed {};

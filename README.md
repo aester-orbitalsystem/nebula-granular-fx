@@ -7,10 +7,10 @@
 ## What it does
 
 - **MAIN**: SIZE, DENSITY, POSITION, TEXTURE, PITCH, FREEZE and MIX.
-- **ADV**: grain shape, reversed grains, memory, stretch, stereo image, levels and two LFOs.
+- **ADV**: grain shape, reversed grains, memory, stretch, stereo image, levels and two LFOs that you drag onto the controls they move.
 - **Five ORBITAL algorithms**: DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE.
 - **SYNC**: grains, movements and LFOs lock to the tempo and the bar.
-- **FREEZE**: holds an instant, or loops the last bar.
+- **FREEZE**: holds an instant, or loops from a beat to four bars, starting right away or on the beat.
 - **A nebula drawn live** from the sound and the grains themselves.
 - **30 presets**, and a folder for your own.
 

@@ -1,6 +1,6 @@
-# Nebula
+# Nebula Granular FX
 
-**Granular audio effect by ORBITAL SYSTEM.** Nebula takes the live sound of a track, breaks it into grains and rebuilds it as clouds, echoes, tides and halos. It is an effect: it does not play notes or samples of its own.
+**A free, open-source granular effect plugin (VST®3) for Windows, by ORBITAL SYSTEM.** Nebula takes the live sound of a track, breaks it into grains and rebuilds it as clouds, echoes, tides and halos. It is an effect: it does not play notes or samples of its own.
 
 ![Nebula's MAIN view](docs/images/main.png)
 
@@ -22,7 +22,7 @@ The [manual](docs/manual.md) explains every control.
 
 ## Install on Windows
 
-You need 64-bit Windows 10 or later, a graphics card with OpenGL 3.2 for the nebula, and a DAW that loads 64-bit VST®3 plugins. Nebula has been tested in FL Studio only, so reports from other DAWs are welcome.
+You need 64-bit Windows 10 or later, a graphics card with OpenGL 3.2 for the nebula, and a DAW that loads 64-bit VST3 plugins. Nebula has been tested in FL Studio only, so reports from other DAWs are welcome.
 
 1. Download `Nebula-…-Windows-Setup.exe` from the [releases](../../releases).
 2. Close your DAW and run it.

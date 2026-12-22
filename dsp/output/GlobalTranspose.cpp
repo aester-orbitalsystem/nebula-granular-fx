@@ -14,7 +14,9 @@ namespace
 constexpr float smallestShift = 0.001f;
 constexpr double idleSeconds = 2.0;       // stays on this long at zero, so turning the knob through it is smooth
 constexpr double blendSeconds = 0.02;
-constexpr float tonalLimitHz = 8000.0f;   // above this, keep more of the original timbre
+// Longer blocks hold chords steadier, and shorter ones keep attacks sharper.
+constexpr double blockSeconds = 0.1;
+constexpr double intervalSeconds = 0.025;
 }
 
 struct GlobalTranspose::Stretcher
@@ -33,7 +35,7 @@ void GlobalTranspose::prepare (double sampleRate, int maxSamples)
     rate = sampleRate;
     stretcher = std::make_unique<Stretcher>();
     // Spreads each spectral frame over time, so small host buffers do not get a burst of work.
-    stretcher->stretch.presetDefault (2, static_cast<float> (sampleRate), true);
+    stretcher->stretch.configure (2, static_cast<int> (blockSeconds * sampleRate), static_cast<int> (intervalSeconds * sampleRate), true);
     stretcher->left.assign (static_cast<std::size_t> (maxSamples), 0.0f);
     stretcher->right.assign (static_cast<std::size_t> (maxSamples), 0.0f);
     delay = stretcher->stretch.inputLatency() + stretcher->stretch.outputLatency();
@@ -76,7 +78,7 @@ void GlobalTranspose::setSemitones (float semitones)
             blend.setTarget (1.0f);
     }
     if (engaged)
-        stretcher->stretch.setTransposeSemitones (semitones, tonalLimitHz / static_cast<float> (rate));
+        stretcher->stretch.setTransposeSemitones (semitones);   // the highs too, or they would be out of tune
 }
 
 void GlobalTranspose::process (float* left, float* right, int numSamples)

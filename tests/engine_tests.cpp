@@ -96,6 +96,23 @@ TEST_CASE ("PITCH transposes the whole sound by the requested interval")
         }
 }
 
+TEST_CASE ("PITCH moves the highs by the same interval, so a bright note stays in tune")
+{
+    // The two are 2:1, and must still be after the change.
+    const auto low = sine (5000, 4, 48000, 0.3f), high = sine (10000, 4, 48000, 0.3f);
+    Mono in (low.size());
+    for (std::size_t i = 0; i < in.size(); ++i) in[i] = low[i] + high[i];
+    for (float semitones : { -12.0f, -5.0f, 3.0f, 7.0f })
+    {
+        CAPTURE (semitones);
+        const double ratio = std::pow (2.0, semitones / 12.0);
+        auto e = makeEngine ({ .positionMs = 400, .pitchSemitones = semitones });
+        const auto out = render (e, in, in, 512);
+        CHECK (shareNear (out.left, 5000 * ratio) > 0.35);
+        CHECK (shareNear (out.left, 10000 * ratio) > 0.35);
+    }
+}
+
 TEST_CASE ("PITCH does not move the sound in time")
 {
     // A burst starting at 1 s must start one POSITION later, whether transposed or not.
@@ -117,7 +134,7 @@ TEST_CASE ("PITCH reports the shortest delay it can work with")
 {
     auto e = makeEngine ({ .positionMs = 0, .pitchSemitones = 3 });
     CHECK (e.effectivePositionMs() > 50.0f);
-    CHECK (e.effectivePositionMs() < 200.0f);
+    CHECK (e.effectivePositionMs() < 130.0f);
     e.setParams ({ .positionMs = 0 });
     e.reset();
     CHECK (e.effectivePositionMs() == 0.0f);

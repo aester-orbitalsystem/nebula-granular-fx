@@ -97,7 +97,7 @@ It prints how much louder each preset is than the dry sound. The Factory presets
 
 Two controls set a minimum delay, and `effectivePositionMs()` reports the value in use:
 
-- PITCH needs about 150 ms, unless it is at 0. The transposer switches off two seconds after returning to 0.
+- PITCH needs about 125 ms, unless it is at 0. The transposer switches off two seconds after returning to 0.
 - FREEZE needs one grain length, because a frozen grain must end before the freeze point.
 
 Frozen grains all read the same short moment. Each one is moved by up to 20 ms so that it continues the wave of the one before it. Otherwise they cancel each other, and a held chord turns rough. With SYNC, grains 60 ms or more apart move only where they would clearly cancel, so their rhythm stays exact.
@@ -114,7 +114,7 @@ SIZE, DENSITY, POSITION and RANGE each have a second value in notes, from 1/64 t
 - TEXTURE goes back by up to four whole steps of DENSITY and changes level and stereo place, but not when grains start or how long they are.
 - RANGE goes back by whole steps too. JITTER itself makes lengths uneven, but not starts.
 - ROAM moves by whole steps and repeats every 8 bars.
-- With PITCH in use, grains start early to make up for the transposer's delay. The first grain after pressing play can be late by up to 150 ms.
+- With PITCH in use, grains start early to make up for the transposer's delay. The first grain after pressing play can be late by up to 125 ms.
 - With FREEZE on HOLD, grains 60 ms or more apart repeat the same frozen moment.
 - A SIZE or POSITION too long for the buffer is halved until it fits. If more than 64 grains would overlap, grains start on every second line, or every fourth, and so on.
 

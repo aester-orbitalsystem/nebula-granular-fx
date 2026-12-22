@@ -29,6 +29,8 @@ public:
 private:
     struct Stretcher;
 
+    void run (const float* left, const float* right, float* outLeft, float* outRight, int numSamples);
+
     std::unique_ptr<Stretcher> stretcher;
     LinearRamp blend;
     double rate = 48000.0;
@@ -36,6 +38,7 @@ private:
     int delay = 0;
     int warmUp = 0;       // samples until the transposer has real output
     int idleCountdown = 0;
+    int silentFor = 0, longestSilence = 0;   // samples
     bool engaged = false;
 };
 

@@ -47,19 +47,27 @@ TEST_CASE ("output is the same at every buffer size")
             CAPTURE (block);
             auto b = makeEngine (p, { .maxGrains = voices });
             const auto out = render (b, l, r, block);
-            if (p.pitchSemitones == 0.0f)
-            {
-                CHECK (out.left == reference.left);
-                CHECK (out.right == reference.right);
-            }
-            else
-            {
-                // The transposer spreads its work by buffer, which changes the last rounding digit. On some
-                // sounds that digit later turns the phase of a partial, so only the level can be compared.
-                CHECK (levelDifference (out.left, reference.left) < 1.0);
-                CHECK (levelDifference (out.right, reference.right) < 1.0);
-            }
+            CHECK (out.left == reference.left);
+            CHECK (out.right == reference.right);
         }
+    }
+}
+
+TEST_CASE ("with PITCH, silences between notes do not make the output depend on the buffer size")
+{
+    auto in = tone (110, 3);
+    for (std::size_t i = 0; i < in.size(); ++i)
+        if (i % 40000 > 17000)
+            in[i] = 0.0f;
+    const EngineParams p { .sizeMs = 60, .density = 8, .pitchSemitones = 5, .mix = 1 };
+    auto a = makeEngine (p);
+    const auto reference = render (a, in, in, 480);
+    REQUIRE (rms (reference.left) > 0.01);
+    for (int block : { 1, 37, 64, 4096 })
+    {
+        CAPTURE (block);
+        auto b = makeEngine (p);
+        CHECK (render (b, in, in, block).left == reference.left);
     }
 }
 

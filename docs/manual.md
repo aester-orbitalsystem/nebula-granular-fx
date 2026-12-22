@@ -221,7 +221,7 @@ RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the L
 
 ## Timing
 
-Grain settings are fixed when a grain starts. The output is identical at every host buffer size. With PITCH in use, the transposer's rounding depends on the buffer size. On some sounds this later turns the phase of some partials, with levels within 1 dB in the tests.
+Grain settings are fixed when a grain starts. The output is identical at every host buffer size.
 
 ## Layout
 

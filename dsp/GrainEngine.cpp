@@ -11,8 +11,11 @@ namespace
 {
 // Frozen grains that all start at the same place sound like a buzz at the grain rate.
 constexpr double freezeSpreadSeconds = 0.08;
-// Between two passes of a repeated bar.
+// Between two passes of a repeated part.
 constexpr double loopFadeSeconds = 0.02;
+// FREEZE does not wait for the next line when it comes this soon after one: hosts can send automation one block late.
+constexpr double lateFreezeSeconds = 0.03;
+constexpr double shortestFreezeStep = 0.01;   // quarter notes
 // SYNC starts fewer grains than asked, still on the grid, before it goes over this overlap.
 constexpr double mostSyncedOverlap = 64.0;
 constexpr double mixRampSeconds = 0.02;
@@ -111,7 +114,9 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     afterimageMixer.prepare (config.sampleRate);
     for (auto* ramp : { &mix, &inGain, &outGain })
         ramp->prepare (std::max (1, static_cast<int> (mixRampSeconds * config.sampleRate)));
-    setParams (params);
+    auto again = params;
+    again.freeze = wantsFreeze;   // it may still wait for its line
+    setParams (again);
     reset();
     if (feed != nullptr)   // a window can open before the first sound
         feed->setValues ({ config.sampleRate, effectiveSizeMs(), static_cast<float> (overlap), params.texture, params.mix,
@@ -177,8 +182,12 @@ void GrainEngine::setParams (const EngineParams& p)
     inGain.setTarget (params.inGain);
     outGain.setTarget (params.outGain);
     params.mix = limit (p.mix, 0.0f, 1.0f, defaults.mix);
-    params.freeze = p.freeze;
     params.freezeLoops = p.freezeLoops;
+    params.freezeStart = p.freezeStart;
+    params.freezeLength = p.freezeLength;
+    wantsFreeze = p.freeze;
+    if (freezeStep() < shortestFreezeStep)
+        params.freeze = wantsFreeze;
     params.shape = limit (p.shape, -1.0f, 1.0f, defaults.shape);
     params.reverse = limit (p.reverse, 0.0f, 1.0f, defaults.reverse);
     params.memory = limit (p.memory, 0.0f, 1.0f, defaults.memory);
@@ -604,8 +613,24 @@ void GrainEngine::updateLookahead()
     clock.setLookahead (wetDelay());
 }
 
+// The change is heard on the line, also when something after the grains adds a delay. A loop has to begin on the
+// line itself.
+double GrainEngine::freezeLookahead() const
+{
+    return wantsFreeze && params.freezeLoops ? 0.0 : wetDelay();
+}
+
+void GrainEngine::startFreezeOnLine()
+{
+    if (! freezeWaits() || clock.sinceLine (freezeStep(), freezeLookahead()) > lateFreezeSeconds * config.sampleRate)
+        return;
+    params.freeze = wantsFreeze;
+    updateTiming();
+}
+
 void GrainEngine::updateFreeze()
 {
+    startFreezeOnLine();
     const auto readsHeld = [] (const Grain& g) { return g.active() && g.readsHeld; };
 
     if (recorder.isFrozen() && ! params.freeze)
@@ -623,7 +648,7 @@ void GrainEngine::updateFreeze()
     }
 
     const auto needed = std::max ({ static_cast<std::int64_t> (grainDelay()), static_cast<std::int64_t> (longestLength()),
-                                    params.freezeLoops ? barLength() + recorder.fadeLength() : std::int64_t { 0 } });
+                                    params.freezeLoops ? loopLength() + recorder.fadeLength() : std::int64_t { 0 } });
     if (params.freeze && recorder.canFreeze (needed))
     {
         frozenStretch = stretchDelay();
@@ -634,11 +659,21 @@ void GrainEngine::updateFreeze()
             lane.readsHeld = true;
     }
 
-    if (! recorder.isFrozen() || recorder.isLooping() == params.freezeLoops)
+    if (! recorder.isFrozen())
+        return;
+    if (recorder.isLooping() && params.freezeLoops)
+    {
+        // A shorter part is the end of the one that plays. For a longer one, the sound is already gone.
+        const double bar = clock.quartersPerBar();
+        if (params.freezeLength.inQuarters (bar) < loopedLength.inQuarters (bar) && recorder.canChangeLoop())
+            startLoop();
+        return;
+    }
+    if (recorder.isLooping() == params.freezeLoops)
         return;
     if (params.freezeLoops && recorder.canStartLoop())
-        recorder.startLoop (barLength());
-    else if (! params.freezeLoops && recorder.canStopLoop())
+        startLoop();
+    else if (! params.freezeLoops && recorder.canChangeLoop())
     {
         frozenStretch = stretchDelay();
         frozenRoam = roamDelay();
@@ -651,10 +686,22 @@ void GrainEngine::updateFreeze()
     updateTiming();
 }
 
-// One bar of the song, or half of it and so on when that is too long to keep.
-std::int64_t GrainEngine::barLength() const
+void GrainEngine::startLoop()
 {
-    return std::llround (halvedToFit (clock.quartersPerBar(), static_cast<double> (recorder.capacity() / 2)));
+    recorder.startLoop (loopLength());
+    loopedLength = params.freezeLength;
+}
+
+// The chosen length, or half of it and so on when that is too long to keep. More than a bar is also halved while
+// less than that has been recorded, so FREEZE never waits for more than a bar.
+std::int64_t GrainEngine::loopLength() const
+{
+    const double bar = clock.quartersPerBar() / clock.quartersPerSample();
+    const auto recorded = static_cast<double> (recorder.now() - recorder.fadeLength());
+    double length = halvedToFit (params.freezeLength.inQuarters (clock.quartersPerBar()), static_cast<double> (recorder.capacity() / 2));
+    while (length > recorded && length > bar * (1.0 + 1.0e-6))
+        length *= 0.5;
+    return std::llround (length);
 }
 
 // How much the grains differ in length, in octaves. In SYNC only JITTER itself does that, because TEXTURE keeps
@@ -1025,7 +1072,9 @@ void GrainEngine::process (const float* const* input, int numInputs,
             tideMixer.advance (tideCycles());
         }
         updateFreeze();
-        const int most = std::min ({ maxSegment, untilModulation, numSamples - offset });
+        int most = std::min ({ maxSegment, untilModulation, numSamples - offset });
+        if (freezeWaits())
+            most = std::min (most, clock.untilLine (freezeStep(), freezeLookahead()));
         int n = most;
         if (params.sync)
         {
@@ -1169,7 +1218,9 @@ double GrainEngine::tailSeconds() const
     // Enough passes through MEMORY to fall by 60 dB. Every pass takes one delay and one grain.
     const double once = furthest + longestLength() / config.sampleRate;
     const double passes = std::max (1.0, std::log (0.001) / std::log (static_cast<double> (std::clamp (MemoryLoop::mostReturned * returned, 1.0e-6f, 0.99f))));
-    return std::min (once * passes, std::max (once, longestTailSeconds)) + 0.5 + (haloMixer.isWorking() ? haloMixer.tailSeconds() : 0.0) + tideMixer.tailSeconds() + std::min (afterimageMixer.tailSeconds(), longestTailSeconds);
+    // A released sound goes on until its line.
+    const double waits = params.freeze && freezeWaits() ? freezeStep() / clock.quartersPerSample() / config.sampleRate : 0.0;
+    return std::min (once * passes, std::max (once, longestTailSeconds)) + waits + 0.5 + (haloMixer.isWorking() ? haloMixer.tailSeconds() : 0.0) + tideMixer.tailSeconds() + std::min (afterimageMixer.tailSeconds(), longestTailSeconds);
 }
 
 float GrainEngine::effectiveReachMs() const { return static_cast<float> (reach * 1000.0 / config.sampleRate); }

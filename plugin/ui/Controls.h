@@ -88,6 +88,7 @@ public:
 
     std::function<void()> onChange;
     float value() const { return parameter.convertFrom0to1 (parameter.getValue()); }
+    bool fits (const juce::String& choice) const;
 
     using juce::Button::clicked;
     void clicked (const juce::ModifierKeys&) override;
@@ -95,6 +96,8 @@ public:
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
 private:
+    juce::Rectangle<float> textArea() const;
+
     juce::RangedAudioParameter& parameter;
     MenuLook& look;
     juce::ParameterAttachment attachment;

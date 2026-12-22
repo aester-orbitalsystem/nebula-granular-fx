@@ -80,15 +80,17 @@ public:
         tail = tailLength = fade;
     }
 
-    // While frozen: repeats the last frames before heldTime(), or fewer if the held buffer has fewer.
+    // While frozen: repeats the last frames before heldTime(), or fewer if the held buffer has fewer. A part that
+    // already repeats can become shorter.
     void startLoop (std::int64_t frames)
     {
         while (frames + fade > heldHistory())
             frames /= 2;
         if (frames < 2 * fade)
             return;
-        // Right after freeze(), the input is still what follows the part.
-        followsInput = tail == fade && ! tailRepeats;
+        // What follows the part: its next pass, the tail kept after it or, right after freeze(), the input.
+        followsBy = looping ? loopLength : 0;
+        followsInput = ! looping && tail == fade && ! tailRepeats;
         looping = true;
         tail = 0;
         tailLength = fade;
@@ -119,7 +121,7 @@ public:
 
     // False for a moment after a change, while the next crossfade is being prepared.
     bool canStartLoop() const { return tail == 0 || (tail == fade && ! tailRepeats); }
-    bool canStopLoop() const { return heldAt - loopedAt >= fade; }
+    bool canChangeLoop() const { return heldAt - loopedAt >= fade; }
     bool isLooping() const { return looping; }
     int fadeLength() const { return fade; }
 
@@ -165,8 +167,8 @@ private:
             const double angle = 0.5 * std::numbers::pi * (static_cast<double> (pass) + 0.5) / fade;
             const auto in = static_cast<float> (std::sin (angle)), out = static_cast<float> (std::cos (angle));
             const float scale = 1.0f / std::sqrt (1.0f + 2.0f * alike * in * out);
-            left = scale * (in * left + out * (followsInput ? l : held.readLeft (heldAt)));
-            right = scale * (in * right + out * (followsInput ? r : held.readRight (heldAt)));
+            left = scale * (in * left + out * (followsInput ? l : held.readLeft (heldAt - followsBy)));
+            right = scale * (in * right + out * (followsInput ? r : held.readRight (heldAt - followsBy)));
         }
         held.write (heldAt, left, right);
         ++heldAt;
@@ -195,6 +197,7 @@ private:
     std::int64_t loopedAt = 0;   // heldAt when the loop started
     float alike = 0.0f;
     bool followsInput = false;
+    std::int64_t followsBy = 0;
     int fade = 1;
     int tailLength = 0;          // frames kept after heldAt while a moment is held
     int tail = 0;                // those still to write

@@ -186,6 +186,8 @@ void Tabs::Tab::paintButton (juce::Graphics& g, bool highlighted, bool)
     drawFocus (g, *this, area, 6.0f);
 }
 
+static juce::Font choiceFont() { return textFont (16.0f, 0.05f); }
+
 ChoiceBox::ChoiceBox (const juce::String& title, juce::RangedAudioParameter& p, MenuLook& menuLook)
     : Button (title), parameter (p), look (menuLook), attachment (p, [this] (float)
       {
@@ -233,6 +235,13 @@ void ChoiceBox::clicked (const juce::ModifierKeys&)
                         });
 }
 
+juce::Rectangle<float> ChoiceBox::textArea() const { return getLocalBounds().toFloat().withTrimmedLeft (13.0f).withTrimmedRight (24.0f); }
+
+bool ChoiceBox::fits (const juce::String& choice) const
+{
+    return juce::GlyphArrangement::getStringWidth (choiceFont(), choice.toUpperCase()) <= textArea().getWidth();
+}
+
 void ChoiceBox::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
     const auto area = getLocalBounds().toFloat();
@@ -240,8 +249,7 @@ void ChoiceBox::paintButton (juce::Graphics& g, bool highlighted, bool)
     g.fillRoundedRectangle (area, 6.0f);
     g.setColour (highlighted ? colour::muted : colour::line);
     g.drawRoundedRectangle (area.reduced (0.5f), 6.0f, 1.0f);
-    drawText (g, parameter.getCurrentValueAsText().toUpperCase(), textFont (16.0f, 0.05f), colour::ink,
-              area.withTrimmedLeft (14.0f).withTrimmedRight (28.0f), juce::Justification::centredLeft);
+    drawText (g, parameter.getCurrentValueAsText().toUpperCase(), choiceFont(), colour::ink, textArea(), juce::Justification::centredLeft);
     juce::Path arrow;
     arrow.startNewSubPath (area.getRight() - 22.0f, area.getCentreY() - 2.0f);
     arrow.lineTo (area.getRight() - 17.5f, area.getCentreY() + 2.5f);

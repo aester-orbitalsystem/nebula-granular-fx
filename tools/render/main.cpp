@@ -68,7 +68,9 @@ const char* usage =
     "  --after-linger ms  (10000), or with --bpm: --after-linger-note n (4 BARS)\n"
     "  --after-blur 0..1  (0.6)\n"
     "  --freeze-at s      when FREEZE turns on, in seconds\n"
-    "  --freeze-loops     1 = repeat the last bar instead of holding one moment\n"
+    "  --freeze-loops     1 = repeat what was played last instead of holding one moment\n"
+    "  --freeze-start     FREEZE waits for the next line of this many quarter notes, 0 = at once\n"
+    "  --freeze-length    how much it repeats, in quarter notes\n"
     "  --release-at s     when it turns off again\n"
     "  --seed n           random sequence (1)\n"
     "  --block samples    buffer size to simulate (512)\n"
@@ -92,7 +94,7 @@ int main (int argc, char** argv)
         { "--halo-glow", -1 }, { "--halo-diffuse", 0.15 }, { "--halo-bloom", 2000 }, { "--halo-tint", 0 },
         { "--tide-flow", -1 }, { "--tide-rate", 0.15 }, { "--tide-swell", 0.4 }, { "--tide-waves", 1 },
         { "--spread", 0 }, { "--jitter", 0 }, { "--range", 0 }, { "--roam", 0 }, { "--width", 1 }, { "--pan", 0 }, { "--mono-low", 0 }, { "--in", 1 }, { "--out", 1 }, { "--after-expose", -1 }, { "--after-rate", 1.1 }, { "--after-linger", 10000 }, { "--after-blur", 0.6 },
-        { "--lfo-target", 0 }, { "--lfo-shape", 0 }, { "--lfo-rate", 0.5 }, { "--lfo-depth", 0.5 }, { "--freeze-at", never }, { "--release-at", never }, { "--freeze-loops", 0 }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
+        { "--lfo-target", 0 }, { "--lfo-shape", 0 }, { "--lfo-rate", 0.5 }, { "--lfo-depth", 0.5 }, { "--freeze-at", never }, { "--release-at", never }, { "--freeze-loops", 0 }, { "--freeze-start", 0 }, { "--freeze-length", 4 }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
     };
     nebula::EngineParams params;
     const std::map<std::string, nebula::NoteLength*> notes {
@@ -214,6 +216,8 @@ int main (int argc, char** argv)
     {
         const double time = static_cast<double> (pos) / sampleRate;
         params.freezeLoops = options["--freeze-loops"] > 0.5;
+        params.freezeStart = { .quarters = options["--freeze-start"] };
+        params.freezeLength = { .quarters = options["--freeze-length"] };
         params.freeze = time >= options["--freeze-at"] && time < options["--release-at"];
         engine.setParams (params);
         engine.setTransport ({ .bpm = options["--bpm"], .playing = params.sync, .position = time * options["--bpm"] / 60.0 });

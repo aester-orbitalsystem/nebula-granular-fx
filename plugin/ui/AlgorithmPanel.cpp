@@ -117,7 +117,6 @@ void AlgorithmPanel::showImages (const afterimage::Pictures& pictures)
 void AlgorithmPanel::resized()
 {
     placeSideBox (*this, type, 0);
-    type.setBounds (type.getBounds().withLeft (type.getX() - 26));   // AFTERIMAGE needs more room
     placeSideBox (*this, resonance, 1);
     placeSideBox (*this, play, 2);
     placeSideBox (*this, reverse, 1);

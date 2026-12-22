@@ -62,7 +62,7 @@ struct EngineParams
     TideParams tide {};
     AfterimageParams afterimage {};
 
-    bool freezeLoops = false;   // FREEZE repeats the last bar instead of holding one moment
+    bool freezeLoops = false;   // FREEZE repeats what was played last instead of holding one moment
 
     // Parts of TEXTURE on their own, 0 to 1. TEXTURE adds to both.
     float spread = 0.0f;    // grains apart in stereo
@@ -79,6 +79,9 @@ struct EngineParams
 
     float inGain = 1.0f;     // before the recording and the dry signal
     float outGain = 1.0f;    // after MIX
+
+    NoteLength freezeStart {};                 // FREEZE waits for the next line of this grid, or not at all at 0
+    NoteLength freezeLength { .bars = 1.0 };   // how much it repeats
 };
 
 struct EngineConfig
@@ -142,11 +145,16 @@ private:
     // How late the grains are heard. They start early by the same amount.
     double wetDelay() const;
     double halvedToFit (double quarters, double longestSamples) const;
+    bool freezeWaits() const { return wantsFreeze != params.freeze; }
+    double freezeStep() const { return params.freezeStart.inQuarters (clock.quartersPerBar()); }
+    double freezeLookahead() const;
+    void startFreezeOnLine();
     void updateFreeze();
-    // FREEZE is on and keeps to one moment. While it repeats the last bar, grains start as they do live.
+    // FREEZE is on and keeps to one moment. While it repeats a part, grains start as they do live.
     bool holds() const { return params.freeze && (recorder.isFrozen() ? ! recorder.isLooping() : ! params.freezeLoops); }
-    std::int64_t barLength() const;
-    // The present for the grains: a repeated bar has its own.
+    std::int64_t loopLength() const;
+    void startLoop();
+    // The present for the grains: a repeated part has its own.
     std::int64_t grainTime() const { return recorder.isFrozen() ? recorder.heldTime() : recorder.now(); }
     void updateLookahead();
     // What the algorithm in use does to one grain.
@@ -245,6 +253,8 @@ private:
     std::vector<Grain> grains;
     std::uint64_t started = 0;
     MemoryLoop memory;
+    bool wantsFreeze = false;       // what was asked. params.freeze follows on the next line
+    NoteLength loopedLength {};     // chosen when the loop in use began
     double frozenStretch = 0.0;     // samples STRETCH had fallen behind when FREEZE began
     double frozenRoam = 0.0;        // the same for ROAM
     double range = 0.0;             // samples

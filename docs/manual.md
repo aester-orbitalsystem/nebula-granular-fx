@@ -82,7 +82,7 @@ It prints how much louder each preset is than the dry sound. The Factory presets
 | DENSITY | Average number of overlapping grains, 0.1 to 256, with at most 128 sounding |
 | POSITION | How far back in time grains start |
 | PITCH | Transposes the whole processed sound. Grains have no pitch of their own, and the dry signal is never transposed |
-| FREEZE | Holds the moment heard when it is pressed, or repeats the last bar. A menu in ADV chooses. Recording continues, so release returns to the live input |
+| FREEZE | Holds the moment heard when it is pressed, or repeats what has just played. Three menus in ADV choose which, when it starts and how much it repeats. Recording continues, so release returns to the live input |
 | TEXTURE | Irregular timing, up to 1.5 s of extra delay, varied grain lengths and levels, and stereo spread |
 | SPREAD, JITTER, RANGE | Parts of TEXTURE on their own: stereo place; uneven lengths, levels and starts; and how much further back than POSITION grains read. TEXTURE adds to all three |
 | ROAM | The place where grains read moves slowly by itself, by up to 2 s in FREE and 1 bar in SYNC. It is not random. FREEZE on HOLD stops it |
@@ -102,7 +102,9 @@ Two controls set a minimum delay, and `effectivePositionMs()` reports the value 
 
 Frozen grains all read the same short moment. Each one is moved by up to 20 ms so that it continues the wave of the one before it. Otherwise they cancel each other, and a held chord turns rough. With SYNC, grains 60 ms or more apart move only where they would clearly cancel, so their rhythm stays exact.
 
-With LOOP BAR, FREEZE repeats the last bar before the press, with a 20 ms crossfade. A second recording writes that bar again and again, and grains read it as they read the live input. So the sound is the same as if the bar were played again, with every setting and algorithm. The length comes from the song's tempo and time signature when FREEZE is pressed, or 120 BPM in 4/4 without a host tempo. MEMORY's return pauses. The menu can change while frozen: from HOLD it repeats the bar before the held moment, and from LOOP BAR it holds the moment reached.
+START sets when FREEZE takes effect: at once with FREE, or on the next line of the song, from 1/16 to 1 BAR. The release waits in the same way. It works with SYNC on or off, and also while the song is stopped. A press up to 30 ms after a line counts as on the line. A press and a release between two lines do nothing.
+
+With LOOP BAR, FREEZE repeats what came just before it, with a 20 ms crossfade. LENGTH sets how much, from 1/4 to 4 BARS, and does nothing on HOLD. A second recording writes that part again and again, and grains read it as they read the live input. So the sound is the same as if the part were played again, with every setting and algorithm. The length comes from the song's tempo and time signature when FREEZE is pressed, or 120 BPM in 4/4 without a host tempo. MEMORY's return pauses. The menu can change while frozen: from HOLD it repeats what came before the held moment, and from LOOP BAR it holds the moment reached. A shorter LENGTH is taken at once, and a longer one at the next press. A length of more than half the 32 s recording is halved, for example 4 BARS below 60 BPM. So is one of more than a bar while less than that has been recorded.
 
 ### SYNC
 

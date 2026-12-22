@@ -104,6 +104,21 @@ public:
     // Quarter notes since the start of the song's first bar.
     double songPosition (double samplesAhead) const { return position() + samplesAhead * quartersPerSample() - origin; }
 
+    // Samples since the last line of another grid, seen from this many samples ahead. The step is in quarter notes.
+    double sinceLine (double quarters, double samplesAhead) const
+    {
+        const double slack = roundingSamples * quartersPerSample();
+        const double at = songPosition (samplesAhead) + slack;
+        return std::max (0.0, at - std::floor (at / quarters) * quarters - slack) / quartersPerSample();
+    }
+
+    // Samples until its next line, at least 1.
+    int untilLine (double quarters, double samplesAhead) const
+    {
+        const double left = quarters / quartersPerSample() - sinceLine (quarters, samplesAhead);
+        return static_cast<int> (std::clamp (std::ceil (left - roundingSamples), 1.0, 1.0e9));
+    }
+
     // Call when SYNC turns on, so lines that passed in FREE are not caught up.
     void restart() { findNextLine (lookahead); }
 

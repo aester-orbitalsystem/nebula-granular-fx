@@ -453,3 +453,209 @@ TEST_CASE ("a repeated bar is bit-identical at every buffer size")
     for (int block : { 32, 96, 4800 })
         CHECK (renderFrozen (p, in, pattern, {}, block).left == reference.left);
 }
+
+namespace
+{
+constexpr NoteLength quarter { .quarters = 1.0 };   // half a second at 120 BPM
+constexpr NoteLength wholeBar { .bars = 1.0 };
+
+// The largest difference between the end of a render and the same sound one period earlier.
+float changeAfter (const Mono& out, double from, double to, double period)
+{
+    float worst = 0.0f;
+    for (auto i = static_cast<std::size_t> (from * second); i < static_cast<std::size_t> (to * second); ++i)
+        worst = std::max (worst, std::abs (out[i] - out[i - static_cast<std::size_t> (period * second)]));
+    return worst;
+}
+
+// Even grains at a steady overlap give back what they read.
+EngineParams plainLoop (NoteLength length)
+{
+    return { .sizeMs = 4096 * 1000.0f / 48000.0f, .density = 4, .positionMs = 0, .freezeLoops = true, .freezeLength = length };
+}
+}
+
+TEST_CASE ("FREEZE can wait for the next line of the song, when pressed and when released")
+{
+    const auto in = melody (10);
+    for (bool loops : { false, true })
+        for (bool sync : { false, true })
+        {
+            CAPTURE (loops);
+            CAPTURE (sync);
+            EngineParams p { .texture = 0.4f, .sync = sync, .freezeLoops = loops };
+            const auto onTheLines = renderFrozen (p, in, { { 4.5, 7.0 } }).left;
+            p.freezeStart = quarter;
+            CHECK (renderFrozen (p, in, { { 4.1, 6.6 } }).left == onTheLines);
+            p.freezeStart = wholeBar;
+            CHECK (renderFrozen (p, in, { { 4.1, 6.6 } }).left == renderFrozen ({ .texture = 0.4f, .sync = sync, .freezeLoops = loops }, in, { { 6, 8 } }).left);
+        }
+}
+
+TEST_CASE ("FREEZE pressed just after a line does not wait for the next one")
+{
+    const auto in = melody (6);
+    EngineParams p;
+    const auto free = renderFrozen (p, in, { { 4.02, 5.01 } }).left;
+    p.freezeStart = quarter;
+    CHECK (renderFrozen (p, in, { { 4.02, 5.01 } }).left == free);
+}
+
+TEST_CASE ("FREEZE pressed and released between two lines does nothing")
+{
+    const auto in = melody (6);
+    EngineParams p { .texture = 0.4f };
+    const auto live = renderFrozen (p, in, {}).left;
+    p.freezeStart = wholeBar;
+    CHECK (renderFrozen (p, in, { { 2.5, 3.5 } }).left == live);
+}
+
+TEST_CASE ("the host is told that a released sound goes on until its line")
+{
+    EngineParams p { .freeze = true, .freezeStart = wholeBar };
+    auto e = makeEngine (p);
+    render (e, melody (4.1), melody (4.1), 480);
+    const double before = e.tailSeconds();
+    p.freeze = false;
+    e.setParams (p);
+    CHECK (e.isFrozen());
+    CHECK (e.tailSeconds() == doctest::Approx (before + 2.0));
+}
+
+TEST_CASE ("with PITCH, FREEZE starts early enough to be heard on the line")
+{
+    const auto in = melody (6);
+    EngineParams p { .pitchSemitones = 5, .freezeStart = quarter };
+    auto e = makeEngine (p);
+    double frozenFrom = 0.0;
+    render (e, in, in, 48, [&] (GrainEngine& g, std::size_t pos)
+    {
+        if (frozenFrom == 0.0 && g.isFrozen())
+            frozenFrom = static_cast<double> (pos) / second;
+        p.freeze = pos >= static_cast<std::size_t> (4.1 * second);
+        g.setParams (p);
+    });
+    CHECK (frozenFrom > 4.37);
+    CHECK (frozenFrom < 4.38);
+}
+
+TEST_CASE ("FREEZE follows the lines of the song when it starts, jumps or loops")
+{
+    const auto in = melody (12);
+    EngineParams p { .freezeStart = wholeBar };
+    const auto frozenAt = [&] (double pressed, auto transportAt)
+    {
+        auto e = makeEngine (p);
+        double from = 0.0;
+        render (e, in, in, 480, [&] (GrainEngine& g, std::size_t pos)
+        {
+            const double t = static_cast<double> (pos) / second;
+            if (from == 0.0 && g.isFrozen())
+                from = t;
+            g.setTransport (transportAt (t));
+            p.freeze = t >= pressed;
+            g.setParams (p);
+        });
+        return from;
+    };
+    // Playback starts at 5.3 s, one beat before a bar.
+    CHECK (frozenAt (5.0, [] (double t) {
+        return Transport { .playing = t >= 5.3 - 1.0e-9, .position = 7.0 + 2.0 * (t - 5.3), .barStart = 4.0 };
+    }) == doctest::Approx (5.81).epsilon (0.002));
+    // The song's loop ends in the middle of a bar and goes back to a bar.
+    CHECK (frozenAt (4.1, [] (double t) {
+        return Transport { .playing = true, .position = std::fmod (2.0 * t, 10.0), .barStart = 4.0 * std::floor (std::fmod (2.0 * t, 10.0) / 4.0),
+                           .looping = true, .loopStart = 0.0, .loopEnd = 10.0 };
+    }) == doctest::Approx (5.01).epsilon (0.003));
+}
+
+TEST_CASE ("FREEZE repeats the chosen length, from a quarter note to four bars")
+{
+    const auto in = melody (30);
+    for (auto [length, seconds] : { std::pair { quarter, 0.5 }, { NoteLength { .quarters = 2.0 }, 1.0 }, { wholeBar, 2.0 },
+                                    { NoteLength { .bars = 2.0 }, 4.0 }, { NoteLength { .bars = 4.0 }, 8.0 } })
+    {
+        CAPTURE (seconds);
+        const auto out = renderFrozen (plainLoop (length), in, { { 10, 30 } }).left;
+        CHECK (changeAfter (out, 10.3 + seconds, 30, seconds) < 0.001f);
+        CHECK (changeAfter (out, 10.3 + seconds, 30, 0.5 * seconds) > 0.1f);
+        // It is the end of what was played.
+        CHECK (changeAfter (out, 10.1, 10 + seconds, seconds) < 0.001f);
+    }
+}
+
+TEST_CASE ("a long loop is shorter while little has been recorded, and too long a one is halved")
+{
+    const auto in = melody (20);
+    const auto early = renderFrozen (plainLoop ({ .bars = 4.0 }), in, { { 5, 20 } }).left;   // two and a half bars
+    CHECK (changeAfter (early, 9.3, 20, 4.0) < 0.001f);
+    CHECK (changeAfter (early, 9.3, 20, 2.0) > 0.1f);
+
+    const auto small = renderFrozen (plainLoop ({ .bars = 4.0 }), in, { { 12, 20 } }, { .bufferSeconds = 10 }).left;
+    CHECK (changeAfter (small, 16.3, 20, 4.0) < 0.001f);
+}
+
+TEST_CASE ("a shorter length is taken at once while a loop plays, a longer one at the next press")
+{
+    const auto in = melody (16);
+    auto p = plainLoop (wholeBar);
+    auto e = makeEngine (p);
+    const auto out = render (e, in, in, 480, [&] (GrainEngine& g, std::size_t pos)
+    {
+        p.freeze = pos >= 4 * second;
+        p.freezeLength = pos < 7 * second ? wholeBar : pos < 11 * second ? quarter : wholeBar;
+        g.setParams (p);
+    }).left;
+    CHECK (changeAfter (out, 6.3, 7, 2.0) < 0.001f);
+    CHECK (changeAfter (out, 7.1, 7.5, 0.5) < 0.001f);   // the last quarter note heard comes again
+    CHECK (changeAfter (out, 7.8, 16, 0.5) < 0.001f);
+
+    // A new tempo leaves the loop as it is.
+    p = plainLoop (wholeBar);
+    auto steady = makeEngine (p);
+    const auto kept = render (steady, in, in, 480, [&] (GrainEngine& g, std::size_t pos)
+    {
+        p.freeze = pos >= 4 * second;
+        g.setTransport ({ .bpm = pos < 7 * second ? 120.0 : 200.0 });
+        g.setParams (p);
+    }).left;
+    CHECK (changeAfter (kept, 6.3, 16, 2.0) < 0.001f);
+}
+
+TEST_CASE ("no clicks from FREEZE in time, however its settings change")
+{
+    const auto in = sine (100, 20);
+    const NoteLength starts[] { {}, { .quarters = 0.25 }, quarter }, lengths[] { quarter, { .quarters = 2.0 }, wholeBar, { .bars = 4.0 } };
+    for (float size : { 60.0f, 600.0f })
+    {
+        CAPTURE (size);
+        EngineParams p { .sizeMs = size, .density = 3 };
+        auto e = makeEngine (p);
+        Random random;
+        random.seed (4);
+        const auto out = render (e, in, in, 480, [&] (GrainEngine& g, std::size_t pos)
+        {
+            if (pos >= 2 * second && random.next() < 0.05f)
+                (random.next() < 0.7f ? p.freeze : p.freezeLoops) ^= true;
+            if (random.next() < 0.05f)
+                p.freezeStart = starts[static_cast<std::size_t> (random.next() * 2.99f)];
+            if (random.next() < 0.1f)
+                p.freezeLength = lengths[static_cast<std::size_t> (random.next() * 3.99f)];
+            g.setParams (p);
+        }).left;
+        CHECK (rms (out) > 0.1);
+        CHECK (largestStep (out) < 0.04f);
+    }
+}
+
+TEST_CASE ("FREEZE in time is bit-identical at every buffer size")
+{
+    const auto in = melody (8);
+    for (bool loops : { false, true })
+    {
+        const EngineParams p { .sizeMs = 90, .density = 9, .texture = 0.6f, .freezeLoops = loops, .freezeStart = { .quarters = 0.7 }, .freezeLength = quarter };
+        const auto reference = renderFrozen (p, in, { { 3.1, 6.5 } }, {}, 480);
+        for (int block : { 32, 96, 4800 })
+            CHECK (renderFrozen (p, in, { { 3.1, 6.5 } }, {}, block).left == reference.left);
+    }
+}

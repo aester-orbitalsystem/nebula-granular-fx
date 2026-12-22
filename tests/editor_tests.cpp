@@ -1,5 +1,6 @@
 #include "NebulaEditor.h"
 #include "NebulaShaders.h"
+#include "ui/Controls.h"
 #include "ui/Hints.h"
 
 #include <doctest.h>
@@ -377,6 +378,32 @@ TEST_CASE ("a menu in ADV chooses what FREEZE does")
     CHECK (w.shown (nebula::id::freezeMode) == "Loop bar");
 }
 
+TEST_CASE ("every choice fits in its box")
+{
+    Window w;
+    w.editor->showAdv (true);
+    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Target", "lfo1Shape" })
+    {
+        auto& box = dynamic_cast<nebula::ui::ChoiceBox&> (w.control (id));
+        for (const auto& name : w.processor.parameter ({ id, 1 }).getAllValueStrings())
+            CHECK_MESSAGE (box.fits (name), (juce::String (id) + " " + name).toStdString());
+    }
+}
+
+TEST_CASE ("ADV sets when FREEZE starts and how much it repeats")
+{
+    Window w;
+    w.editor->showAdv (true);
+    CHECK (w.shown (nebula::id::freezeStart) == "Free");
+    CHECK (w.shown (nebula::id::freezeLength) == "1 BAR");
+    // A held moment has no length.
+    CHECK_FALSE (w.control ("freezeLength").isEnabled());
+    auto& mode = w.processor.parameter (nebula::id::freezeMode);
+    mode.setValueNotifyingHost (mode.getValueForText ("Loop bar"));
+    CHECK (w.control ("freezeLength").isEnabled());
+    CHECK (w.control ("freezeStart").isEnabled());
+}
+
 namespace
 {
 void set (Window& w, const juce::ParameterID& id, const char* text)
@@ -688,7 +715,7 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
         }
     };
     check (adv);
-    CHECK (count == 52);   // 6 for the grain, 7 for POSITION, 22 for the algorithms, 12 for the LFOs, 3 for SPATIAL, IN and OUT
+    CHECK (count == 54);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 12 for the LFOs, 3 for SPATIAL, IN and OUT
     // The name below a ring counts as the ring, and a hidden control does not count.
     auto& size = *w.control ("shape").getParentComponent()->getChildComponent (1);
     const auto name = size.getBounds().getCentre().withY (size.getBottom() - 8);
@@ -701,7 +728,7 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
     w.editor->showHintOf (nullptr);
     CHECK (header.shownHint().isEmpty());
 
-    for (const char* id : { "algorithm", "freezeMode", "orbitResonance", "orbitPlay", "lfo1Target", "lfo2Target", "lfo1Shape", "lfo2Shape" })
+    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Target", "lfo2Target", "lfo1Shape", "lfo2Shape" })
     {
         juce::StringArray seen;
         const auto names = w.processor.parameter ({ id, 1 }).getAllValueStrings();

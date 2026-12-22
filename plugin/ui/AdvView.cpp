@@ -154,7 +154,9 @@ PositionPanel::PositionPanel (NebulaProcessor& p, MenuLook& menuLook)
       stretch ("STRETCH", p.parameter (id::stretch), inPercent, panelKnob),
       stretchTime ("RETURN", p.parameter (id::stretchTime), inMs, panelKnob),
       memory ("MEMORY", p.parameter (id::memory), inPercent, panelKnob),
-      freeze ("FREEZE", p.parameter (id::freezeMode), menuLook)
+      freeze ("FREEZE", p.parameter (id::freezeMode), menuLook),
+      freezeStart ("START", p.parameter (id::freezeStart), menuLook),
+      freezeLength ("LENGTH", p.parameter (id::freezeLength), menuLook)
 {
     setTitle ("POSITION");
     position.setSyncedParameter (p.parameter (id::positionNote));
@@ -166,7 +168,17 @@ PositionPanel::PositionPanel (NebulaProcessor& p, MenuLook& menuLook)
     memory.setModTarget (ModTarget::memory);
     for (auto* knob : { &position, &range, &roam, &stretch, &stretchTime, &memory })
         addAndMakeVisible (knob);
-    addAndMakeVisible (freeze);
+    for (auto* box : { &freeze, &freezeStart, &freezeLength })
+        addAndMakeVisible (box);
+    // A held moment has no length.
+    freeze.onChange = [this]
+    {
+        const bool loops = freeze.value() > 0.5f;
+        freezeLength.setEnabled (loops);
+        freezeLength.setAlpha (loops ? 1.0f : 0.35f);
+        repaint();
+    };
+    freeze.onChange();
 }
 
 void PositionPanel::setSynced (bool shouldBeSynced)
@@ -185,10 +197,12 @@ void PositionPanel::showModulation (const Modulation& modulation, const MovedTar
 void PositionPanel::resized()
 {
     placeKnobs (*this, { &position, &range, &roam, &stretch, &stretchTime, &memory });
-    freeze.setBounds (28, 78, 150, 34);
+    freeze.setBounds (28, 78, 134, 34);
+    freezeStart.setBounds (172, 78, 98, 34);
+    freezeLength.setBounds (280, 78, 110, 34);
 }
 
-juce::Rectangle<float> PositionPanel::picture() const { return { 206.0f, 24.0f, static_cast<float> (getWidth()) - 234.0f, 76.0f }; }
+juce::Rectangle<float> PositionPanel::picture() const { return { 414.0f, 30.0f, static_cast<float> (getWidth()) - 442.0f, 82.0f }; }
 
 // The past is on the left and now on the right, as in the nebula.
 float PositionPanel::placeOf (float seconds) const
@@ -213,7 +227,8 @@ void PositionPanel::advance (const Reading& now, bool rangeIsMoved)
 void PositionPanel::paint (juce::Graphics& g)
 {
     drawPanel (g, *this);
-    drawBoxName (g, freeze);
+    for (const auto* box : { &freeze, &freezeStart, &freezeLength })
+        drawBoxName (g, *box);
     const auto area = picture();
     const float middle = area.getCentreY();
     const float right = placeOf (zone.start), left = placeOf (zone.start + zone.length);
@@ -488,8 +503,8 @@ void AdvView::resized()
 {
     in.setBounds (56 - LevelBar::width / 2, 88, LevelBar::width, LevelBar::height);
     out.setBounds (1384 - LevelBar::width / 2, 88, LevelBar::width, LevelBar::height);
-    grain.setBounds (92, 92, 642, 256);
-    position.setBounds (748, 92, 600, 256);
+    grain.setBounds (92, 92, 590, 256);
+    position.setBounds (696, 92, 652, 256);
     algorithm.setBounds (92, 362, 409, 328);
     modulation.setBounds (515, 362, 409, 328);
     spatial.setBounds (938, 362, 410, 328);

@@ -88,6 +88,26 @@ NoteLength noteAt (float index, int from = 0)
     return i < 0 ? NoteLength {} : noteDivisions[std::min (static_cast<std::size_t> (i), noteDivisions.size() - 1)].length;
 }
 
+// Menus of FREEZE. Projects store the index, so add new ones at the end.
+constexpr std::array<NoteDivision, 6> freezeStarts { { { "Free", {} }, { "1/16", { 0.25 } }, { "1/8", { 0.5 } }, { "1/4", { 1.0 } }, { "1/2", { 2.0 } }, { "1 BAR", { 0.0, 1.0 } } } };
+constexpr std::array<NoteDivision, 5> freezeLengths { { { "1/4", { 1.0 } }, { "1/2", { 2.0 } }, { "1 BAR", { 0.0, 1.0 } }, { "2 BARS", { 0.0, 2.0 } }, { "4 BARS", { 0.0, 4.0 } } } };
+
+template <std::size_t size>
+std::unique_ptr<juce::AudioParameterChoice> choice (const juce::ParameterID& parameter, const juce::String& name,
+                                                    const std::array<NoteDivision, size>& options, const juce::String& initial)
+{
+    juce::StringArray names;
+    for (const auto& option : options)
+        names.add (option.name);
+    return std::make_unique<juce::AudioParameterChoice> (parameter, name, names, names.indexOf (initial));
+}
+
+template <std::size_t size>
+NoteLength chosen (const std::array<NoteDivision, size>& options, float index)
+{
+    return options[static_cast<std::size_t> (juce::jlimit (0, static_cast<int> (size) - 1, juce::roundToInt (index)))].length;
+}
+
 // LINGER goes one step further than the note divisions, from 1/4 to 8 BARS.
 std::unique_ptr<juce::AudioParameterChoice> lingerNotes (const juce::ParameterID& parameter, const juce::String& name, const juce::String& initial)
 {
@@ -189,6 +209,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         number (id::tideSwell, "Tide Swell", { 0.0f, 100.0f, 0.1f }, 40.0f, "%"),
         number (id::tideWaves, "Tide Waves", range (tide::fewestWaves, tide::mostWaves, 1.5f, 0.01f), 1.0f, "", 2),
         std::make_unique<juce::AudioParameterChoice> (id::freezeMode, "Freeze Mode", juce::StringArray { "Hold", "Loop bar" }, 0),
+        choice (id::freezeStart, "Freeze Start", freezeStarts, "Free"),
+        choice (id::freezeLength, "Freeze Length", freezeLengths, "1 BAR"),
         number (id::spread, "Spread", { 0.0f, 100.0f, 0.1f }, 0.0f, "%"),
         number (id::jitter, "Jitter", { 0.0f, 100.0f, 0.1f }, 0.0f, "%"),
         number (id::range, "Range", range (0.0f, 2000.0f, 300.0f, 0.1f), 0.0f, "ms"),
@@ -331,6 +353,8 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
       tideSwell (*state.getRawParameterValue (id::tideSwell.getParamID())),
       tideWaves (*state.getRawParameterValue (id::tideWaves.getParamID())),
       freezeMode (*state.getRawParameterValue (id::freezeMode.getParamID())),
+      freezeStart (*state.getRawParameterValue (id::freezeStart.getParamID())),
+      freezeLength (*state.getRawParameterValue (id::freezeLength.getParamID())),
       spread (*state.getRawParameterValue (id::spread.getParamID())),
       jitter (*state.getRawParameterValue (id::jitter.getParamID())),
       range (*state.getRawParameterValue (id::range.getParamID())),
@@ -412,7 +436,9 @@ EngineParams ParameterReader::read() const
              .pan = pan / 100.0f,
              .monoLowHz = monoLow <= StereoField::lowestHz ? 0.0f : monoLow.load(),
              .inGain = gainOf (inLevel),
-             .outGain = gainOf (outLevel) };
+             .outGain = gainOf (outLevel),
+             .freezeStart = chosen (freezeStarts, freezeStart),
+             .freezeLength = chosen (freezeLengths, freezeLength) };
 }
 
 } // namespace nebula

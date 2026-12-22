@@ -23,12 +23,12 @@ void placeKnobs (const juce::Component& panel, std::initializer_list<Knob*> knob
 void placeSideBox (const juce::Component& panel, juce::Component& box, int row)
 {
     constexpr int tops[] { 17, 82, 143 };
-    box.setBounds (panel.getWidth() - 162, tops[row], 134, 34);
+    box.setBounds (panel.getWidth() - 188, tops[row], 160, 34);
 }
 
 juce::Rectangle<float> pictureArea (const juce::Component& panel, bool besideBoxes)
 {
-    return { 28.0f, 66.0f, besideBoxes ? 186.0f : static_cast<float> (panel.getWidth()) - 56.0f, 100.0f };
+    return { 28.0f, 66.0f, besideBoxes ? 180.0f : static_cast<float> (panel.getWidth()) - 56.0f, 100.0f };
 }
 
 void drawPanel (juce::Graphics& g, const juce::Component& panel)

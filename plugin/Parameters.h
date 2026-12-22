@@ -76,6 +76,8 @@ inline const juce::ParameterID afterLingerNote { "afterLingerNote", 1 };
 inline const juce::ParameterID afterBlur { "afterBlur", 1 };
 
 inline const juce::ParameterID freezeMode { "freezeMode", 1 };
+inline const juce::ParameterID freezeStart { "freezeStart", 1 };
+inline const juce::ParameterID freezeLength { "freezeLength", 1 };
 
 // lfo is 1 or 2. For example, lfo (2, "Depth") is "lfo2Depth".
 inline juce::ParameterID lfo (int number, const char* setting) { return { "lfo" + juce::String (number) + setting, 1 }; }
@@ -154,6 +156,8 @@ private:
     const std::atomic<float>& tideSwell;
     const std::atomic<float>& tideWaves;
     const std::atomic<float>& freezeMode;
+    const std::atomic<float>& freezeStart;
+    const std::atomic<float>& freezeLength;
     const std::atomic<float>& spread;
     const std::atomic<float>& jitter;
     const std::atomic<float>& range;

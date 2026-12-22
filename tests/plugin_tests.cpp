@@ -170,6 +170,50 @@ TEST_CASE ("the FREEZE menu makes the plugin repeat the last bar")
     CHECK (firstOutput ("Loop bar") > 0.5);
 }
 
+TEST_CASE ("START and LENGTH decide when FREEZE begins and what it repeats")
+{
+    // The level over eight seconds of a loop. The only sound is a burst of 40 ms, and a bar lasts 2 seconds.
+    const auto loopedLevel = [] (const char* start, const char* length, int pressed, int burst)
+    {
+        NebulaProcessor p;
+        for (auto [id, value] : { std::pair { "mix", "100" }, { "texture", "0" }, { "position", "0" }, { "freezeMode", "Loop bar" },
+                                  { "freezeStart", start }, { "freezeLength", length } })
+            set (p, id, value);
+        p.setPlayConfigDetails (2, 2, 48000, 480);
+        p.prepareToPlay (48000, 480);
+        juce::MidiBuffer midi;
+        double sum = 0.0;
+        for (int block = 0; block < 1850; ++block)
+        {
+            if (block == pressed)
+                set (p, "freeze", "On");
+            juce::AudioBuffer<float> audio (2, 480);
+            audio.clear();
+            if (block >= burst && block < burst + 4)
+                for (int c = 0; c < 2; ++c)
+                    juce::FloatVectorOperations::fill (audio.getWritePointer (c), 0.5f, 480);
+            p.processBlock (audio, midi);
+            if (block >= 1050)
+                sum += static_cast<double> (audio.getMagnitude (0, 480));
+        }
+        return sum;
+    };
+    // Pressed at 8.04 seconds. What comes just before the line is in the loop, what comes just after is not.
+    for (auto [start, line] : { std::pair { "Free", 804 }, { "1/16", 813 }, { "1/8", 825 }, { "1/4", 850 }, { "1/2", 900 }, { "1 BAR", 1000 } })
+    {
+        CAPTURE (start);
+        CHECK (loopedLevel (start, "1/4", 804, line - 7) > 1.0);
+        CHECK (loopedLevel (start, "1/4", 804, line + 3) < 1.0e-3);
+    }
+    const double once = loopedLevel ("1 BAR", "4 BARS", 804, 980);
+    CHECK (once > 0.5);
+    for (auto [length, times] : { std::pair { "1/4", 16 }, { "1/2", 8 }, { "1 BAR", 4 }, { "2 BARS", 2 } })
+    {
+        CAPTURE (length);
+        CHECK (loopedLevel ("1 BAR", length, 804, 980) == doctest::Approx (times * once).epsilon (0.1));
+    }
+}
+
 TEST_CASE ("the opening belongs to one loading of the plugin, not to its windows or projects")
 {
     NebulaProcessor first, second;

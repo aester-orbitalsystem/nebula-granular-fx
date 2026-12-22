@@ -76,7 +76,7 @@ private:
 
     juce::RangedAudioParameter& scale;
     Knob position, range, roam, stretch, stretchTime, memory;
-    ChoiceBox freeze;
+    ChoiceBox freeze, freezeStart, freezeLength;
     Sparks sparks { 12.0f, 0.9f };
     VisualFeed::Peaks peaks {};
     ReadZone zone;

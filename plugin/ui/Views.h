@@ -71,22 +71,28 @@ private:
     Knob shape, reverse, memory, stretch, stretchTime;
 };
 
-// The ORBITAL algorithm in use and its settings. DRIFT is the only one so far.
+// The ORBITAL algorithm in use and its settings.
 class AlgorithmPanel final : public juce::Component
 {
 public:
     AlgorithmPanel (NebulaProcessor&, juce::LookAndFeel& menuLook);
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);
+    void showSatellites (const orbit::Places&);
     void resized() override;
     void paint (juce::Graphics&) override;
 
 private:
     void drawCurrents (juce::Graphics&, juce::Rectangle<float>) const;
+    void drawOrbits (juce::Graphics&, juce::Rectangle<float>) const;
+    Algorithm chosen() const { return static_cast<Algorithm> (juce::roundToInt (type.value())); }
 
     ChoiceBox type;
     ToggleBox reverse;
-    Knob reach, rate, wander;
+    Knob reach, rate, wander;                 // DRIFT
+    ChoiceBox resonance, play;                // ORBIT
+    Knob radius, orbitRate, gap;
+    orbit::Places satellites {};
     bool synced = false;
 };
 
@@ -97,6 +103,7 @@ public:
     AdvView (NebulaProcessor&, juce::LookAndFeel& menuLook);
     void setSynced (bool);
     void showModulation (const Modulation& m, const MovedTargets& moved) { grain.showModulation (m, moved); algorithm.showModulation (m, moved); }
+    void showSatellites (const orbit::Places& places) { algorithm.showSatellites (places); }
     void resized() override;
 
 private:

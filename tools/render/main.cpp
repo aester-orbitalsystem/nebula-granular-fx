@@ -36,8 +36,8 @@ const char* usage =
     "  --size-note n      1/64 to 1/2, with D for dotted or T for triplet, 1 BAR, 2 BARS, 4 BARS (1/8)\n"
     "  --density-note n   one grain every n (1/8)\n"
     "  --position-note n  (1/4), or 0\n"
-    "  --lfo-target 0..11  off, size, density, position, texture, mix, reach, wander,\n"
-    "                     shape, reverse, memory, stretch (0)\n"
+    "  --lfo-target 0..13  off, size, density, position, texture, mix, reach, wander,\n"
+    "                     shape, reverse, memory, stretch, radius, gap (0)\n"
     "  --lfo-shape 0..4   sine, triangle, ramp up, ramp down, square (0)\n"
     "  --lfo-rate Hz      (0.5), or with --bpm: --lfo-note n (1 BAR)\n"
     "  --lfo-depth -1..1  (0.5)\n"
@@ -46,6 +46,11 @@ const char* usage =
     "  --drift-rate Hz    (0.1), or with --bpm: --drift-rate-note n (2 BARS)\n"
     "  --drift-wander 0..1  (0.5)\n"
     "  --drift-reverse 0..1 (0)\n"
+    "  --orbit-radius 0..1  turns ORBIT on, instead of DRIFT (off)\n"
+    "  --orbit-rate Hz    (0.1), or with --bpm: --orbit-rate-note n (2 BARS)\n"
+    "  --orbit-gap ms     (250), or with --bpm: --orbit-gap-note n (1/8), or 0\n"
+    "  --orbit-resonance 0..2  1:1:1, 1:2:4, 2:3:4 (1)\n"
+    "  --orbit-together 0..1   with --bpm, all three play on every line (0)\n"
     "  --freeze-at s      when FREEZE turns on, in seconds\n"
     "  --release-at s     when it turns off again\n"
     "  --seed n           random sequence (1)\n"
@@ -66,12 +71,14 @@ int main (int argc, char** argv)
         { "--mix", 1 }, { "--bpm", 0 },
         { "--shape", 0 }, { "--reverse", 0 }, { "--memory", 0 }, { "--stretch", 0 }, { "--stretch-ms", 2000 },
         { "--drift-reach", 0 }, { "--drift-rate", 0.1 }, { "--drift-wander", 0.5 }, { "--drift-reverse", 0 },
+        { "--orbit-radius", -1 }, { "--orbit-rate", 0.1 }, { "--orbit-gap", 250 }, { "--orbit-resonance", 1 }, { "--orbit-together", 0 },
         { "--lfo-target", 0 }, { "--lfo-shape", 0 }, { "--lfo-rate", 0.5 }, { "--lfo-depth", 0.5 }, { "--freeze-at", never }, { "--release-at", never }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
     };
     nebula::EngineParams params;
     const std::map<std::string, nebula::NoteLength*> notes {
         { "--size-note", &params.sizeNote }, { "--density-note", &params.densityNote }, { "--position-note", &params.positionNote },
-        { "--lfo-note", &params.lfos[0].rateNote }, { "--stretch-note", &params.stretchNote }, { "--drift-reach-note", &params.drift.reachNote }, { "--drift-rate-note", &params.drift.rateNote }
+        { "--lfo-note", &params.lfos[0].rateNote }, { "--stretch-note", &params.stretchNote }, { "--drift-reach-note", &params.drift.reachNote }, { "--drift-rate-note", &params.drift.rateNote },
+        { "--orbit-rate-note", &params.orbit.rateNote }, { "--orbit-gap-note", &params.orbit.gapNote }
     };
     if (argc < 3)
         return fail ("An input and an output file are needed.");
@@ -84,7 +91,7 @@ int main (int argc, char** argv)
                                                 [&] (const auto& d) { return wanted == d.name; });
             if (division != nebula::noteDivisions.end())
                 *note->second = division->length;
-            else if (wanted == "0" && note->first == "--position-note")
+            else if (wanted == "0" && (note->first == "--position-note" || note->first == "--orbit-gap-note"))
                 *note->second = {};
             else
                 return fail ("Not a note length: " + wanted);
@@ -135,6 +142,13 @@ int main (int argc, char** argv)
     params.drift.rateHz = static_cast<float> (options["--drift-rate"]);
     params.drift.wander = static_cast<float> (options["--drift-wander"]);
     params.drift.reverse = options["--drift-reverse"] >= 0.5;
+    if (options["--orbit-radius"] >= 0)
+        params.algorithm = nebula::Algorithm::orbit;
+    params.orbit.radius = static_cast<float> (options["--orbit-radius"]);
+    params.orbit.rateHz = static_cast<float> (options["--orbit-rate"]);
+    params.orbit.gapMs = static_cast<float> (options["--orbit-gap"]);
+    params.orbit.resonance = static_cast<nebula::Resonance> (std::clamp (static_cast<int> (options["--orbit-resonance"]), 0, 2));
+    params.orbit.together = options["--orbit-together"] >= 0.5;
     params.lfos[0].target = static_cast<nebula::ModTarget> (std::clamp (static_cast<int> (options["--lfo-target"]), 0, static_cast<int> (nebula::numModTargets) - 1));
     params.lfos[0].shape = static_cast<nebula::LfoShape> (std::clamp (static_cast<int> (options["--lfo-shape"]), 0, 4));
     params.lfos[0].rateHz = static_cast<float> (options["--lfo-rate"]);

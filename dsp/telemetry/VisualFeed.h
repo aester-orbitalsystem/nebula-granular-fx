@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../algorithms/Orbit.h"
 #include "../modulation/Lfo.h"
 
 #include <algorithm>
@@ -99,7 +100,24 @@ public:
         return std::bit_cast<Modulation> (values);
     }
 
+    // Where ORBIT's satellites are now.
+    orbit::Places satellites() const
+    {
+        orbit::Places places;
+        for (std::size_t i = 0; i < places.size(); ++i)
+            places[i] = { pans[i].load (relaxed), distances[i].load (relaxed) };
+        return places;
+    }
+
     // Audio thread.
+    void setSatellites (const orbit::Places& places)
+    {
+        for (std::size_t i = 0; i < places.size(); ++i)
+        {
+            pans[i].store (places[i].pan, relaxed);
+            distances[i].store (places[i].distance, relaxed);
+        }
+    }
     void setModulation (const Modulation& m)
     {
         const auto values = std::bit_cast<std::array<float, numShifts>> (m);
@@ -131,6 +149,7 @@ private:
     std::atomic<float> sizeMs { 0.0f }, overlap { 0.0f }, texture { 0.0f }, mix { 0.0f }, pitchSemitones { 0.0f };
     std::atomic<bool> freeze { false };
     std::array<std::atomic<float>, numShifts> shifts {};
+    std::array<std::atomic<float>, orbit::numSatellites> pans {}, distances {};
 };
 
 } // namespace nebula

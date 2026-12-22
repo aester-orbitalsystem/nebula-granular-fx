@@ -74,15 +74,15 @@ public:
         right = pending[i + 1];
     }
 
-    // Takes the grains and sets their level.
-    void process (float* left, float* right, int numSamples)
+    // Takes the grains, and sets the level of what is heard of them. Both may be the same memory.
+    void process (const float* grainsLeft, const float* grainsRight, float* left, float* right, int numSamples)
     {
         for (int i = 0; i < numSamples; ++i)
         {
             const float returned = amount.next();
             if (draining > 0)
             {
-                push (feeding ? left[i] : 0.0f, feeding ? right[i] : 0.0f, returned);
+                push (feeding ? grainsLeft[i] : 0.0f, feeding ? grainsRight[i] : 0.0f, returned);
                 if (! feeding)
                     --draining;
             }

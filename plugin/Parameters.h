@@ -37,6 +37,14 @@ inline const juce::ParameterID stretch { "stretch", 1 };
 inline const juce::ParameterID stretchTime { "stretchTime", 1 };
 inline const juce::ParameterID stretchTimeNote { "stretchTimeNote", 1 };
 
+inline const juce::ParameterID orbitRadius { "orbitRadius", 1 };
+inline const juce::ParameterID orbitRate { "orbitRate", 1 };
+inline const juce::ParameterID orbitRateNote { "orbitRateNote", 1 };
+inline const juce::ParameterID orbitGap { "orbitGap", 1 };
+inline const juce::ParameterID orbitGapNote { "orbitGapNote", 1 };
+inline const juce::ParameterID orbitResonance { "orbitResonance", 1 };
+inline const juce::ParameterID orbitPlay { "orbitPlay", 1 };
+
 // lfo is 1 or 2. For example, lfo (2, "Depth") is "lfo2Depth".
 inline juce::ParameterID lfo (int number, const char* setting) { return { "lfo" + juce::String (number) + setting, 1 }; }
 }
@@ -92,6 +100,13 @@ private:
     const std::atomic<float>& stretch;
     const std::atomic<float>& stretchTime;
     const std::atomic<float>& stretchTimeNote;
+    const std::atomic<float>& orbitRadius;
+    const std::atomic<float>& orbitRate;
+    const std::atomic<float>& orbitRateNote;
+    const std::atomic<float>& orbitGap;
+    const std::atomic<float>& orbitGapNote;
+    const std::atomic<float>& orbitResonance;
+    const std::atomic<float>& orbitPlay;
     std::array<LfoReader, 2> lfos;
 };
 

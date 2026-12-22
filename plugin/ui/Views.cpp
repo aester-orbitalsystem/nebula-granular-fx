@@ -29,7 +29,7 @@ Knob::Style centred (Knob::Style s)
 }
 
 // The panels in ADV share one layout: a title, a picture, a row of boxes and a row of knobs.
-void layOutPanel (juce::Rectangle<int> panel, juce::Component& leftBox, juce::Component& rightBox, std::initializer_list<Knob*> knobs)
+void layOutPanel (juce::Rectangle<int> panel, std::initializer_list<juce::Component*> boxes, std::initializer_list<Knob*> knobs)
 {
     auto area = panel.reduced (28, 24);
     auto row = area.removeFromBottom ((*knobs.begin())->height());
@@ -37,9 +37,15 @@ void layOutPanel (juce::Rectangle<int> panel, juce::Component& leftBox, juce::Co
     for (auto* knob : knobs)
         knob->setBounds (row.removeFromLeft (width));
     area.removeFromBottom (26);
-    auto boxes = area.removeFromBottom (36);
-    leftBox.setBounds (boxes.removeFromLeft ((boxes.getWidth() - 20) / 2));
-    rightBox.setBounds (boxes.withTrimmedLeft (20));
+    auto boxRow = area.removeFromBottom (36);
+    const int count = static_cast<int> (boxes.size());
+    const int gap = count > 2 ? 12 : 20;
+    const int boxWidth = (boxRow.getWidth() - (count - 1) * gap) / count;
+    for (auto* box : boxes)
+    {
+        box->setBounds (boxRow.removeFromLeft (boxWidth));
+        boxRow.removeFromLeft (gap);
+    }
 }
 
 void drawPanel (juce::Graphics& g, const juce::Component& panel)
@@ -189,7 +195,7 @@ LfoPanel::LfoPanel (NebulaProcessor& p, int number, juce::LookAndFeel& menuLook)
 
 void LfoPanel::setSynced (bool synced) { rate.setSynced (synced); }
 
-void LfoPanel::resized() { layOutPanel (getLocalBounds(), target, shape, { &rate, &depth, &phase }); }
+void LfoPanel::resized() { layOutPanel (getLocalBounds(), { &target, &shape }, { &rate, &depth, &phase }); }
 
 void LfoPanel::paint (juce::Graphics& g)
 {
@@ -277,51 +283,114 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
       reverse ("REVERSE", p.parameter (id::driftReverse)),
       reach ("REACH", p.parameter (id::driftReach), inMs, panelKnob),
       rate ("RATE", p.parameter (id::driftRate), inHz, panelKnob),
-      wander ("WANDER", p.parameter (id::driftWander), inPercent, panelKnob)
+      wander ("WANDER", p.parameter (id::driftWander), inPercent, panelKnob),
+      resonance ("RESONANCE", p.parameter (id::orbitResonance), menuLook),
+      play ("PLAY", p.parameter (id::orbitPlay), menuLook),
+      radius ("RADIUS", p.parameter (id::orbitRadius), inPercent, panelKnob),
+      orbitRate ("RATE", p.parameter (id::orbitRate), inHz, panelKnob),
+      gap ("GAP", p.parameter (id::orbitGap), inMs, panelKnob)
 {
     setTitle ("ALGORITHM");
     reach.setSyncedParameter (p.parameter (id::driftReachNote));
     rate.setSyncedParameter (p.parameter (id::driftRateNote));
+    orbitRate.setSyncedParameter (p.parameter (id::orbitRateNote));
+    gap.setSyncedParameter (p.parameter (id::orbitGapNote));
     reach.setModTarget (ModTarget::reach);
     wander.setModTarget (ModTarget::wander);
+    radius.setModTarget (ModTarget::radius);
+    gap.setModTarget (ModTarget::gap);
     addAndMakeVisible (type);
-    for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander })
+    for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander, &resonance, &play, &radius, &orbitRate, &gap })
         addChildComponent (c);
-    wander.onChange = reach.onChange = [this] { repaint(); };
+    wander.onChange = reach.onChange = radius.onChange = [this] { repaint(); };
     type.onChange = [this]
     {
-        const bool on = juce::roundToInt (type.value()) == static_cast<int> (Algorithm::drift);
         for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander })
-            c->setVisible (on);
+            c->setVisible (chosen() == Algorithm::drift);
+        for (auto* c : std::initializer_list<juce::Component*> { &resonance, &play, &radius, &orbitRate, &gap })
+            c->setVisible (chosen() == Algorithm::orbit);
+        resized();
         repaint();
     };
     type.onChange();
+    setSynced (false);
 }
 
 void AlgorithmPanel::setSynced (bool shouldBeSynced)
 {
     synced = shouldBeSynced;
-    reach.setSynced (synced);
-    rate.setSynced (synced);
+    for (auto* knob : { &reach, &rate, &orbitRate, &gap })
+        knob->setSynced (synced);
+    // PLAY is about the lines of the grid, so it does nothing in FREE.
+    play.setEnabled (synced);
+    play.setAlpha (synced ? 1.0f : 0.35f);
     repaint();
 }
 
 void AlgorithmPanel::showModulation (const Modulation& modulation, const MovedTargets& moved)
 {
-    reach.showModulation (modulation, moved);
-    wander.showModulation (modulation, moved);
+    for (auto* knob : { &reach, &wander, &radius, &gap })
+        knob->showModulation (modulation, moved);
 }
 
-void AlgorithmPanel::resized() { layOutPanel (getLocalBounds(), type, reverse, { &reach, &rate, &wander }); }
+void AlgorithmPanel::showSatellites (const orbit::Places& places)
+{
+    const auto same = [] (const orbit::Place& a, const orbit::Place& b) {
+        return std::abs (a.pan - b.pan) < 0.002f && std::abs (a.distance - b.distance) < 0.002f;
+    };
+    if (std::equal (places.begin(), places.end(), satellites.begin(), same))
+        return;
+    satellites = places;
+    if (chosen() == Algorithm::orbit)
+        repaint (pictureArea (*this, type).expanded (8.0f).getSmallestIntegerContainer());
+}
+
+void AlgorithmPanel::resized()
+{
+    if (chosen() == Algorithm::orbit)
+        layOutPanel (getLocalBounds(), { &type, &resonance, &play }, { &radius, &orbitRate, &gap });
+    else
+        layOutPanel (getLocalBounds(), { &type, &reverse }, { &reach, &rate, &wander });
+}
 
 void AlgorithmPanel::paint (juce::Graphics& g)
 {
     drawPanel (g, *this);
     drawBoxName (g, type);
-    if (reach.isVisible())
-        drawCurrents (g, pictureArea (*this, type));
-    else
-        drawText (g, "The granulator plays alone", textFont (15.0f), colour::muted, pictureArea (*this, type));
+    const auto area = pictureArea (*this, type);
+    switch (chosen())
+    {
+        case Algorithm::drift: return drawCurrents (g, area);
+        case Algorithm::orbit:
+            drawBoxName (g, resonance);
+            drawBoxName (g, play);
+            return drawOrbits (g, area);
+        case Algorithm::off: break;
+    }
+    drawText (g, "The granulator plays alone", textFont (15.0f), colour::muted, area);
+}
+
+// The three orbits from above, with the listener below the middle, and where the satellites are now.
+void AlgorithmPanel::drawOrbits (juce::Graphics& g, juce::Rectangle<float> area) const
+{
+    const auto at = [&] (const orbit::Place& place) {
+        return juce::Point { area.getCentreX() + 0.5f * area.getWidth() * place.pan, area.getBottom() - area.getHeight() * place.distance };
+    };
+    g.setColour (colour::strongLine);
+    for (int i = 0; i < orbit::numSatellites; ++i)
+    {
+        const float size = radius.proportion() * orbit::sizeOf (i);
+        g.drawEllipse (juce::Rectangle { at ({ -size, size }), at ({ size, 0.0f }) }, 1.2f);
+    }
+    // Before any sound has been processed, they wait where they start.
+    const bool waiting = std::all_of (satellites.begin(), satellites.end(), [] (const auto& s) { return juce::exactlyEqual (s.pan, 0.0f) && juce::exactlyEqual (s.distance, 0.0f); });
+    for (int i = 0; i < orbit::numSatellites; ++i)
+    {
+        const auto place = waiting ? orbit::placeAt (i, 0.0, Resonance::oneTwoFour, radius.proportion()) : satellites[static_cast<std::size_t> (i)];
+        const float diameter = 13.0f - 6.0f * place.distance;
+        g.setColour (colour::accent.withAlpha (1.0f - 0.5f * place.distance));
+        g.fillEllipse (juce::Rectangle<float> { diameter, diameter }.withCentre (at (place)));
+    }
 }
 
 // Where the four currents read, over two cycles. The line at the top is POSITION, and lower is further back.

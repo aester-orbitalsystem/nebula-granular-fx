@@ -91,8 +91,9 @@ float indexOfNote (double quarters, int from = 0)
 namespace
 {
 // In the order of ModTarget and LfoShape. Add new ones at the end, because projects store the index.
-const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch" };
-const juce::StringArray algorithmNames { "Off", "Drift" };   // in the order of Algorithm
+const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap" };
+const juce::StringArray algorithmNames { "Off", "Drift", "Orbit" };   // in the order of Algorithm
+const juce::StringArray resonanceNames { "1:1:1", "1:2:4", "2:3:4" };   // in the order of Resonance
 const juce::StringArray shapeNames { "Sine", "Triangle", "Ramp up", "Ramp down", "Square" };
 
 void addLfo (juce::AudioProcessorValueTreeState::ParameterLayout& layout, int index)
@@ -137,6 +138,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         number (id::stretch, "Stretch", { 0.0f, 90.0f, 0.1f }, 0.0f, "%"),
         number (id::stretchTime, "Stretch Return", range (50.0f, 8000.0f, 1000.0f, 0.1f), 2000.0f, "ms"),
         notes (id::stretchTimeNote, "Stretch Return (Sync)", "1 BAR"),
+        number (id::orbitRadius, "Orbit Radius", { 0.0f, 100.0f, 0.1f }, 60.0f, "%"),
+        number (id::orbitRate, "Orbit Rate", range (0.02f, 2.0f, 0.2f, 0.001f), 0.1f, "Hz", 2),
+        notes (id::orbitRateNote, "Orbit Rate (Sync)", "2 BARS", quarterNote),
+        number (id::orbitGap, "Orbit Gap", range (0.0f, 2000.0f, 300.0f, 0.1f), 250.0f, "ms"),
+        notes (id::orbitGapNote, "Orbit Gap (Sync)", "1/8", withZero),
+        std::make_unique<juce::AudioParameterChoice> (id::orbitResonance, "Orbit Resonance", resonanceNames, 1),
+        std::make_unique<juce::AudioParameterChoice> (id::orbitPlay, "Orbit Play (Sync)", juce::StringArray { "3-3-2", "All 3" }, 0),
     };
     addLfo (layout, 1);
     addLfo (layout, 2);
@@ -166,6 +174,8 @@ float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool s
         case ModTarget::reverse:  return place (value + 100.0f * m.reverse);
         case ModTarget::memory:   return place (value + 100.0f * m.memory);
         case ModTarget::stretch:  return place (value + 100.0f * m.stretch);
+        case ModTarget::radius:   return place (value + 100.0f * m.radius);
+        case ModTarget::gap:      return synced ? placeOfNote (quarters (withZero) * std::round (4.0f * scale (m.gap)) / 4.0, withZero) : place (value * scale (m.gap));
         case ModTarget::off:      break;
     }
     return p.getValue();
@@ -216,6 +226,13 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
       stretch (*state.getRawParameterValue (id::stretch.getParamID())),
       stretchTime (*state.getRawParameterValue (id::stretchTime.getParamID())),
       stretchTimeNote (*state.getRawParameterValue (id::stretchTimeNote.getParamID())),
+      orbitRadius (*state.getRawParameterValue (id::orbitRadius.getParamID())),
+      orbitRate (*state.getRawParameterValue (id::orbitRate.getParamID())),
+      orbitRateNote (*state.getRawParameterValue (id::orbitRateNote.getParamID())),
+      orbitGap (*state.getRawParameterValue (id::orbitGap.getParamID())),
+      orbitGapNote (*state.getRawParameterValue (id::orbitGapNote.getParamID())),
+      orbitResonance (*state.getRawParameterValue (id::orbitResonance.getParamID())),
+      orbitPlay (*state.getRawParameterValue (id::orbitPlay.getParamID())),
       lfos { LfoReader { state, 1 }, LfoReader { state, 2 } }
 {
 }
@@ -246,7 +263,14 @@ EngineParams ParameterReader::read() const
              .memory = memory / 100.0f,
              .stretch = stretch / 100.0f,
              .stretchMs = stretchTime,
-             .stretchNote = noteAt (stretchTimeNote) };
+             .stretchNote = noteAt (stretchTimeNote),
+             .orbit = { .radius = orbitRadius / 100.0f,
+                        .rateHz = orbitRate,
+                        .gapMs = orbitGap,
+                        .rateNote = noteAt (orbitRateNote, quarterNote),
+                        .gapNote = noteAt (orbitGapNote, withZero),
+                        .resonance = static_cast<Resonance> (juce::jlimit (0, resonanceNames.size() - 1, juce::roundToInt (orbitResonance.load()))),
+                        .together = orbitPlay > 0.5f } };
 }
 
 } // namespace nebula

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "algorithms/Drift.h"
+#include "algorithms/Orbit.h"
 #include "core/FreezeRecorder.h"
 #include "core/Grain.h"
 #include "modulation/Lfo.h"
@@ -21,7 +22,7 @@ namespace nebula
 {
 
 // The ORBITAL algorithms. Projects store the index, so add new ones at the end.
-enum class Algorithm { off, drift };
+enum class Algorithm { off, drift, orbit };
 
 struct EngineParams
 {
@@ -51,6 +52,8 @@ struct EngineParams
     float stretch = 0.0f;     // how much slower the reading point moves: 0.5 = half speed
     float stretchMs = 2000.0f;                // it returns to the present after this in FREE,
     NoteLength stretchNote { .bars = 1.0 };   // and after this in SYNC
+
+    OrbitParams orbit {};
 };
 
 struct EngineConfig
@@ -105,6 +108,7 @@ private:
     void updateModulation();
     void updateTiming();
     void updateDrift();
+    void updateOrbit();
     double halvedToFit (double quarters, double longestSamples) const;
     void updateFreeze();
     void updateLookahead();
@@ -114,16 +118,38 @@ private:
         double delay = 0.0;           // samples, added to POSITION
         double spreadSeconds = 0.0;   // roughly how far apart the grains sounding together read
         bool backwards = false;
+        int satellite = -1;
+    };
+
+    // The random values of one grain, from 0 to 1.
+    struct Draw { float timing, place, side, direction, duration, loudness; };
+
+    // What the last grain read, for the whole engine or for one satellite.
+    struct Lane
+    {
+        double stretch = 0.0;
+        std::int64_t start = 0;       // what the last forward grain reads
+        std::int64_t began = -1;      // when it began, or -1
+        int offset = 0;               // samples a satellite is moved by, to stay in phase with the inner one
+        float alike = 0.0f;           // how well it then matches the inner one, 0 to 1
+        std::int64_t searched = -1;   // when that was last worked out, or -1
     };
 
     void startGrain();
+    void playGrain (const Draw&, const Shift&);
     Shift nextShift();
+    bool isOrbiting() const { return params.algorithm == Algorithm::orbit && (radius > 0.0f || gap >= 1.0); }
+    bool playsTogether() const { return isOrbiting() && params.sync && params.orbit.together; }
+    double orbitCycles (double samplesAhead) const;
+    void moveSatellites();
+    float gainFor (const Shift&) const;
     double grainDelay() const;
     double longestDelay() const;
     double spreadSeconds (bool frozen) const;
     int longestLength() const;
     double stretchDelay() const;
-    std::int64_t alignedStart (std::int64_t wanted, int length) const;
+    std::int64_t alignedStart (const Lane&, std::int64_t wanted, int length) const;
+    void alignSatellite (Lane&, std::int64_t inner, std::int64_t wanted) const;
     void reportGrain (double delay, float pan);
     void reportValues();
     void processSegment (const float* const* input, int numInputs,
@@ -144,7 +170,13 @@ private:
     double driftCycles = 0.0;       // cycles per sample
     float wander = 0.0f;
     FreePhase driftPhase;
-    std::int64_t turn = 0;          // counts grains in FREE, to share them between DRIFT's currents
+    std::int64_t turn = 0;          // counts grains in FREE, to share them between currents or satellites
+    float radius = 0.0f;            // ORBIT's, after modulation
+    double gap = 0.0;               // samples
+    FreePhase orbitPhase;
+    OrbitMixer orbitMixer;
+    orbit::Places satellites {};
+    int orbitTail = 0;              // samples until the satellites have died away
     Modulation modulation;
     int untilModulation = 0;
     float grainGain = 1.0f;
@@ -159,9 +191,7 @@ private:
     std::uint64_t started = 0;
     MemoryLoop memory;
     double stretchTime = 0.0;       // samples since the reading point last returned, in FREE
-    double lastStretch = 0.0;
-    std::int64_t lastStart = 0;     // what the last forward grain reads
-    std::int64_t lastBegan = -1;    // when it began, or -1
+    std::array<Lane, orbit::numSatellites> lanes {};
     VisualFeed* feed = nullptr;
 };
 

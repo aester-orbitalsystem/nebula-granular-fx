@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 7: the grain engine with SHAPE, REVERSE, MEMORY and STRETCH, SYNC, two LFOs, DRIFT, the first of nine ORBITAL algorithms, and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
+This is stage 8: the grain engine with SHAPE, REVERSE, MEMORY and STRETCH, SYNC, two LFOs, DRIFT and ORBIT, the first two of nine ORBITAL algorithms, and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
 
 ## Build and test
 
@@ -101,17 +101,34 @@ No algorithm is active in a new project. Choose DRIFT in ADV. Grains then take t
 - In SYNC the delays move by steps of DENSITY and depend only on the place in the song. If REACH is shorter than DENSITY, the step is halved until it fits.
 - REVERSE is an experiment. Grains of a current that is moving into the past read backwards, and the limit rises to twice real time. A grain reads backwards only if its delay is at least its own length.
 
-A new algorithm changes what `GrainEngine::nextShift()` returns when a grain starts.
+### ORBIT
+
+Choose ORBIT in ADV. Grains are shared between three satellites that circle in front of the listener, from left to right and from close to far. A far satellite is up to 9 dB quieter, and darker. Each reads its own moment: the inner one at POSITION, the middle one GAP further back, the outer one two GAPs back. A grain moves with its satellite while it plays.
+
+| Control | FREE | SYNC |
+| --- | --- | --- |
+| RADIUS, the size of the orbits | 0 to 100 % | The same |
+| RATE, one turn of the outer satellite | 0.02 to 2 Hz | 1/4 to 4 BARS |
+| GAP, the time between two satellites | 0 to 2 s | 0, then 1/64 to 4 BARS |
+| RESONANCE, how fast they turn for each other | 1:1:1, 1:2:4 or 2:3:4 | The same |
+| PLAY, which satellites get a grain | Always in turn | In turn from the start of each bar (3-3-2 for eighth notes in 4/4), or all three on every line |
+
+- At RADIUS 0 and GAP 0 the sound is exactly the engine's own.
+- Two satellites playing the same held note could cancel each other. Where the sound repeats clearly, the engine moves what a satellite reads by up to 12 ms to bring them into phase, and lowers their level as for one sound.
+- MEMORY records the grains before they are placed, so what returns does not lean to one side.
+- In mono the turning from left to right is lost, and close and far remain.
+
+A new algorithm changes what `GrainEngine::nextShift()` returns when a grain starts. `OrbitMixer` is an example of one that also changes the sound afterwards.
 
 ### Modulation
 
-Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY or STRETCH. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
+Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS or GAP. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
 
 | Target | At 100% depth, in FREE | In SYNC |
 | --- | --- | --- |
 | SIZE, DENSITY | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25% depth nothing moves |
-| POSITION, REACH | From 0 to twice the value | The same. POSITION moves in steps of a quarter of its value |
-| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH | Up to 100 points up and down | The same |
+| POSITION, REACH, GAP | From 0 to twice the value | The same. POSITION and GAP move in steps of a quarter of their value |
+| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS | Up to 100 points up and down | The same |
 
 RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation. PITCH is not a target yet.
 

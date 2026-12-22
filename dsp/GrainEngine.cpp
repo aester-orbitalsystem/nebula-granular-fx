@@ -27,6 +27,10 @@ constexpr double alignSpanSeconds = 0.02;
 constexpr double alignIntervalSeconds = 0.005;   // grains closer than this are not aligned, to save CPU
 constexpr float mostStretch = 0.9f;
 constexpr double longestTailSeconds = 60.0;
+constexpr double alignPauseSeconds = 0.02;        // a satellite looks for its phase this often at most
+constexpr float clearlyAlike = 0.7f;              // it moves only for a sound that repeats this well,
+constexpr float worthMoving = 0.2f;               // and only when that helps this much
+constexpr double orbitTailSeconds = 0.1;
 constexpr float alignedTexture = 0.1f;   // above this, grains are meant to be unrelated
 
 double textureSpread (float texture)
@@ -61,6 +65,19 @@ float gainForOverlap (float overlap, double spreadSeconds, float reverse, bool f
     return 1.0f / std::max (1.0f, sumOfUnrelated + related * (sumOfRelated - sumOfUnrelated));
 }
 
+// Three satellites, each reading at its own moment. Those that read far apart add up in power, unless the
+// sound is alike there, as in a held note. The grains of one satellite may be related in any case.
+float gainForSatellites (float overlap, double gapSeconds, float alike, double spreadSeconds, float reverse, bool frozen)
+{
+    const float related = frozen ? 0.0f : (1.0f - reverse) * static_cast<float> (std::exp (-spreadSeconds / relatedSeconds));
+    const float sameMoment = std::max (alike, static_cast<float> (std::exp (-gapSeconds / relatedSeconds)));
+    const float sumOfRelated = 0.5f * overlap;
+    const float sumOfUnrelated = std::sqrt (0.375f * overlap);
+    const float sumOfSatellites = std::max (sumOfUnrelated, sumOfRelated / std::numbers::sqrt3_v<float>);
+    const float sum = sumOfSatellites + sameMoment * (sumOfRelated - sumOfSatellites);
+    return 1.0f / std::max (1.0f, sumOfUnrelated + related * (sum - sumOfUnrelated));
+}
+
 // Random level for one grain. The average energy stays the same.
 float variedLevel (float texture, float random)
 {
@@ -78,6 +95,7 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     transpose.prepare (config.sampleRate, maxSegment);
     limiter.prepare (config.sampleRate);
     memory.prepare (config.sampleRate);
+    orbitMixer.prepare (config.sampleRate);
     mix.prepare (std::max (1, static_cast<int> (mixRampSeconds * config.sampleRate)));
     setParams (params);
     reset();
@@ -92,6 +110,9 @@ void GrainEngine::reset()
     for (auto& phase : phases)
         phase.reset();
     driftPhase.reset();
+    orbitPhase.reset();
+    orbitMixer.reset();
+    orbitTail = 0;
     turn = 0;
     modulation = {};
     untilModulation = 0;
@@ -103,8 +124,8 @@ void GrainEngine::reset()
     mix.jumpToTarget();
     started = 0;
     memory.reset();
-    stretchTime = lastStretch = 0.0;
-    lastBegan = -1;
+    stretchTime = 0.0;
+    lanes.fill ({});
 }
 
 void GrainEngine::setParams (const EngineParams& p)
@@ -132,6 +153,12 @@ void GrainEngine::setParams (const EngineParams& p)
     params.drift.rateHz = limit (p.drift.rateHz, 0.001f, 20.0f, defaults.drift.rateHz);
     params.drift.wander = limit (p.drift.wander, 0.0f, 1.0f, defaults.drift.wander);
     driftPhase.setCyclesPerSample (params.drift.rateHz / config.sampleRate);
+    params.orbit = p.orbit;
+    params.orbit.radius = limit (p.orbit.radius, 0.0f, 1.0f, defaults.orbit.radius);
+    params.orbit.rateHz = limit (p.orbit.rateHz, 0.001f, 20.0f, defaults.orbit.rateHz);
+    params.orbit.gapMs = limit (p.orbit.gapMs, 0.0f, 120000.0f, defaults.orbit.gapMs);
+    params.orbit.resonance = std::clamp (p.orbit.resonance, Resonance::oneOneOne, Resonance::twoThreeFour);
+    orbitPhase.setCyclesPerSample (params.orbit.rateHz / orbit::turnsPerCycle / config.sampleRate);
     const bool syncStarts = p.sync && ! params.sync;
     params.sync = p.sync;
 
@@ -206,6 +233,7 @@ void GrainEngine::updateTiming()
     const double samplesPerMs = config.sampleRate / 1000.0;
     double length = 0.0;
     const double positionScale = std::max (0.0, 1.0 + static_cast<double> (modulation.position));
+    updateOrbit();
     if (params.sync)
     {
         const double bar = clock.quartersPerBar();
@@ -216,7 +244,8 @@ void GrainEngine::updateTiming()
         // Denser means a shorter step.
         double step = params.densityNote.inQuarters (bar) * std::exp2 (-std::round (modulation.density));
         const double lengthInQuarters = length * clock.quartersPerSample();
-        while (lengthInQuarters > step * mostSyncedOverlap * (1.0 + 1.0e-6))
+        const double mostOverlap = playsTogether() ? mostSyncedOverlap / orbit::numSatellites : mostSyncedOverlap;
+        while (lengthInQuarters > step * mostOverlap * (1.0 + 1.0e-6))
             step *= 2.0;
         clock.setStep (step);
         grainInterval = step / clock.quartersPerSample();
@@ -279,8 +308,58 @@ void GrainEngine::updateDrift()
         reachStep *= 0.5;
 }
 
+void GrainEngine::updateOrbit()
+{
+    radius = 0.0f;
+    gap = 0.0;
+    if (params.algorithm != Algorithm::orbit)
+        return;
+    radius = std::clamp (params.orbit.radius + modulation.radius, 0.0f, 1.0f);
+    const double scale = std::max (0.0, 1.0 + static_cast<double> (modulation.gap));
+    // The outer satellite reads two gaps back.
+    const double longest = static_cast<double> (std::max<std::int64_t> (recorder.capacity(), 4)) / 4.0;
+    gap = params.sync ? halvedToFit (params.orbit.gapNote.inQuarters (clock.quartersPerBar()) * std::round (4.0 * scale) / 4.0, longest)
+                      : std::min (params.orbit.gapMs * scale * config.sampleRate / 1000.0, longest);
+}
+
+double GrainEngine::orbitCycles (double samplesAhead) const
+{
+    if (! params.sync)
+        return orbitPhase.cycles() + samplesAhead * params.orbit.rateHz / orbit::turnsPerCycle / config.sampleRate;
+    const double turn = std::max (0.01, params.orbit.rateNote.inQuarters (clock.quartersPerBar()));
+    return clock.songPosition (samplesAhead + (transpose.isEngaged() ? transpose.latency() : 0.0)) / (orbit::turnsPerCycle * turn);
+}
+
+// Runs at fixed samples, so the result does not depend on the host's buffer size.
+void GrainEngine::moveSatellites()
+{
+    if (! isOrbiting() && orbitTail == 0)
+        return orbitMixer.reset();
+    const double cycles = orbitCycles (OrbitMixer::interval);
+    for (int i = 0; i < orbit::numSatellites; ++i)
+        satellites[static_cast<std::size_t> (i)] = orbit::placeAt (i, cycles, params.orbit.resonance, radius);
+    orbitMixer.moveTo (satellites, radius);
+}
+
+// Which satellite carries the next grain. In SYNC the turns start again with every bar, which makes a
+// 3-3-2 pattern of eighth notes in 4/4.
 GrainEngine::Shift GrainEngine::nextShift()
 {
+    if (isOrbiting())
+    {
+        auto number = turn++;
+        if (params.sync)
+        {
+            const double step = grainInterval * clock.quartersPerSample();
+            const double bar = clock.quartersPerBar();
+            const double at = clock.playedPosition();
+            const bool restarts = bar / step > orbit::numSatellites - 1.0e-6;
+            number = restarts ? std::llround ((at - std::floor (at / bar + 1.0e-9) * bar) / step) : clock.playedLine();
+        }
+        const int satellite = static_cast<int> (((number % orbit::numSatellites) + orbit::numSatellites) % orbit::numSatellites);
+        return { .delay = satellite * gap, .satellite = satellite };
+    }
+
     const auto number = params.sync ? clock.playedLine() : turn++;
     if (reach < 1.0)
         return {};
@@ -391,13 +470,13 @@ double GrainEngine::stretchDelay() const
 
 // Moves a start by up to 12 ms, so the grain continues the wave of the one before it. Without this,
 // overlapping grains cancel each other and STRETCH sounds hollow.
-std::int64_t GrainEngine::alignedStart (std::int64_t wanted, int length) const
+std::int64_t GrainEngine::alignedStart (const Lane& lane, std::int64_t wanted, int length) const
 {
     const int reach = static_cast<int> (alignReachSeconds * config.sampleRate);
     const int span = static_cast<int> (alignSpanSeconds * config.sampleRate);
     const auto now = recorder.now();
-    const auto reference = lastStart + (now - lastBegan);
-    if (lastBegan < 0 || now - lastBegan > length || grainInterval < alignIntervalSeconds * config.sampleRate
+    const auto reference = lane.start + (now - lane.began);
+    if (lane.began < 0 || now - lane.began > length || grainInterval < alignIntervalSeconds * config.sampleRate
         || reference + span > now || wanted + reach + span > now
         || wanted - reach < now - static_cast<std::int64_t> (longestDelay()))
         return wanted;
@@ -436,27 +515,93 @@ std::int64_t GrainEngine::alignedStart (std::int64_t wanted, int length) const
     return wanted + best;
 }
 
+// Two satellites that play the same held note can cancel each other for seconds, because GAP sets their
+// phase. Where the sound repeats clearly, this moves one by up to 12 ms, into phase with the inner one.
+void GrainEngine::alignSatellite (Lane& lane, std::int64_t inner, std::int64_t wanted) const
+{
+    const auto now = recorder.now();
+    if (lane.searched >= 0 && now - lane.searched < static_cast<std::int64_t> (alignPauseSeconds * config.sampleRate))
+        return;
+    lane.searched = now;
+    const int reach = static_cast<int> (alignReachSeconds * config.sampleRate);
+    const int span = static_cast<int> (2.0 * alignSpanSeconds * config.sampleRate);
+    const int latest = static_cast<int> (std::min<std::int64_t> (reach, now - wanted));
+    if (wanted - reach - span < now - static_cast<std::int64_t> (longestDelay()))
+        return;
+
+    // Both are compared over the time just before, which is always recorded.
+    const int coarse = std::max (1, static_cast<int> (config.sampleRate / 6000.0));
+    const auto& source = recorder.source (false);
+    const auto likeness = [&] (int offset)
+    {
+        float product = 0.0f, energy = 1.0e-9f, other = 1.0e-9f;
+        for (int i = -span; i < 0; i += coarse)
+        {
+            const float first = source.readLeft (inner + i) + source.readRight (inner + i);
+            const float second = source.readLeft (wanted + offset + i) + source.readRight (wanted + offset + i);
+            product += first * second;
+            energy += first * first;
+            other += second * second;
+        }
+        return product / std::sqrt (energy * other);
+    };
+    int best = std::min (lane.offset, latest);
+    const float current = likeness (best);
+    float most = current;
+    for (int offset = -reach; offset <= latest; offset += coarse)
+        if (const float value = likeness (offset); value > most)
+        {
+            most = value;
+            best = offset;
+        }
+    const bool moves = most > clearlyAlike && most - current > worthMoving;
+    if (moves)
+        lane.offset = best;
+    lane.alike = std::clamp (moves ? most : current, 0.0f, 1.0f);
+}
+
+float GrainEngine::gainFor (const Shift& shift) const
+{
+    const auto density = static_cast<float> (overlap);
+    if (shift.satellite >= 0)
+    {
+        const bool together = playsTogether();
+        const float gain = gainForSatellites (together ? orbit::numSatellites * density : density, gap / config.sampleRate,
+                                              0.5f * (lanes[1].alike + lanes[2].alike), levelSpread (texture, params.sync), reverse, params.freeze);
+        // Three grains at once are no louder than one at a time.
+        return together ? std::min (gain, 1.0f / std::numbers::sqrt3_v<float>) : gain;
+    }
+    return shift.spreadSeconds > 0.0 ? gainForOverlap (density, levelSpread (texture, params.sync) + shift.spreadSeconds, reverse, params.freeze) : grainGain;
+}
+
 void GrainEngine::startGrain()
 {
     // Always draw the same number of values, so one control never reshuffles the others.
-    const float timing = random.next();
-    const float place = random.next();
-    const float side = random.next();
-    const float direction = random.next();
-    const float duration = random.next();
-    const float loudness = random.next();
+    Draw draw {};
+    for (float* value : { &draw.timing, &draw.place, &draw.side, &draw.direction, &draw.duration, &draw.loudness })
+        *value = random.next();
     if (params.sync)
         clock.grainStarted();
     else
-        scheduler.grainStarted (texture, timing);
-    const auto shift = nextShift();
+        scheduler.grainStarted (texture, draw.timing);
 
+    if (playsTogether())
+        for (int i = 0; i < orbit::numSatellites; ++i)
+            playGrain (draw, { .delay = i * gap, .satellite = i });
+    else
+        playGrain (draw, nextShift());
+}
+
+void GrainEngine::playGrain (const Draw& draw, const Shift& shift)
+{
     const auto slot = std::find_if (grains.begin(), grains.end(), [] (const Grain& g) { return ! g.active(); });
     if (slot == grains.end())
         return;
 
+    const float place = draw.place;
+    auto& lane = lanes[static_cast<std::size_t> (std::max (0, shift.satellite))];
     const bool frozen = recorder.isFrozen();
-    const bool reversed = direction < reverse;
+    const bool reversed = draw.direction < reverse;
     int length = grainLength;
     double spread = spreadSeconds (frozen) * config.sampleRate * static_cast<double> (place);
     if (params.sync)
@@ -467,7 +612,7 @@ void GrainEngine::startGrain()
     }
     else
     {
-        length = std::clamp (static_cast<int> (grainLength * std::exp2 (static_cast<double> (texture * (2.0f * duration - 1.0f)))),
+        length = std::clamp (static_cast<int> (grainLength * std::exp2 (static_cast<double> (texture * (2.0f * draw.duration - 1.0f)))),
                              2, std::max (2, longestLength()));
     }
 
@@ -481,29 +626,36 @@ void GrainEngine::startGrain()
     const double shortest = reversed || frozen ? length : 0.0;
     const double furthest = longestDelay() - (reversed && ! frozen ? length : 0.0);
     const double delay = std::max (shortest, std::min (std::max (shortest, grainDelay() + stretched + shift.delay) + spread, furthest));
-    const float pan = texture * (2.0f * side - 1.0f);
+    const float pan = texture * (2.0f * draw.side - 1.0f);
 
     *slot = Grain {};
     slot->startTime = (frozen ? recorder.heldTime() : recorder.now()) - static_cast<std::int64_t> (std::llround (delay));
     slot->length = length;
     slot->peak = windowPeak (shape, length * 1000.0 / config.sampleRate);
     slot->readsHeld = frozen;
+    slot->satellite = shift.satellite;
     // The end of its excerpt has to be recorded before a grain can start there, and its start must not be
     // overwritten before the grain gets to it.
     slot->backwards = (reversed || shift.backwards) && delay >= length && (frozen || delay + length <= longestDelay());
-    // The four readings of DRIFT are separate, so there is no one wave to continue.
-    if (stretched > lastStretch && texture < alignedTexture && ! slot->backwards && reach < 1.0)
-        slot->startTime = alignedStart (slot->startTime, length);
-    lastStretch = stretched;
-    lastStart = slot->startTime;
-    lastBegan = frozen || slot->backwards ? -1 : recorder.now();
-    const float gain = variedLevel (texture, loudness)
-                     * (shift.spreadSeconds > 0.0 ? gainForOverlap (static_cast<float> (overlap), levelSpread (texture, params.sync) + shift.spreadSeconds, reverse, params.freeze)
-                                                  : grainGain);
+    if (texture < alignedTexture && ! slot->backwards)
+    {
+        // The four readings of DRIFT are separate, so there is no one wave to continue.
+        if (stretched > lane.stretch && reach < 1.0)
+            slot->startTime = alignedStart (lane, slot->startTime, length);
+        else if (shift.satellite > 0 && ! frozen && stretched == 0.0)
+        {
+            alignSatellite (lane, recorder.now() - std::llround (std::min (grainDelay(), furthest)), slot->startTime);
+            slot->startTime = std::min (slot->startTime + lane.offset, recorder.now());
+        }
+    }
+    lane.stretch = stretched;
+    lane.start = slot->startTime;
+    lane.began = frozen || slot->backwards ? -1 : recorder.now();
+    const float gain = variedLevel (texture, draw.loudness) * gainFor (shift);
     slot->gainLeft = gain * std::sqrt (1.0f - pan);
     slot->gainRight = gain * std::sqrt (1.0f + pan);
     ++started;
-    reportGrain (delay, pan);
+    reportGrain (delay, std::clamp (pan + (shift.satellite >= 0 ? satellites[static_cast<std::size_t> (shift.satellite)].pan : 0.0f), -1.0f, 1.0f));
 }
 
 void GrainEngine::reportGrain (double delay, float pan)
@@ -532,7 +684,10 @@ void GrainEngine::process (const float* const* input, int numInputs,
         if (untilModulation == 0 || grainIsDue)
             updateModulation();
         if (untilModulation == 0)
+        {
             untilModulation = modulationInterval;
+            moveSatellites();
+        }
         updateFreeze();
         const int most = std::min ({ maxSegment, untilModulation, numSamples - offset });
         int n = most;
@@ -552,6 +707,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
         for (auto& phase : phases)
             phase.advance (n);
         driftPhase.advance (n);
+        orbitPhase.advance (n);
         untilModulation -= n;
         stretchTime = std::fmod (stretchTime + n, static_cast<double> (params.stretchMs) * config.sampleRate / 1000.0);
         processSegment (input, numInputs, output, numOutputs, offset, n);
@@ -559,7 +715,10 @@ void GrainEngine::process (const float* const* input, int numInputs,
     }
     reportValues();
     if (feed != nullptr)
+    {
         feed->setModulation (modulation);
+        feed->setSatellites (satellites);
+    }
 }
 
 void GrainEngine::processSegment (const float* const* input, int numInputs,
@@ -578,10 +737,37 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
     recorder.catchUp (numSamples);
 
     float wetLeft[maxSegment] {}, wetRight[maxSegment] {}, mono[maxSegment];
-    for (auto& grain : grains)
-        if (grain.active())
-            grain.render (recorder.source (grain.readsHeld), wetLeft, wetRight, numSamples);
-    memory.process (wetLeft, wetRight, numSamples);
+    if (isOrbiting() || orbitTail > 0)
+    {
+        float left[orbit::numSatellites][maxSegment] {}, right[orbit::numSatellites][maxSegment] {};
+        orbitTail = std::max (0, orbitTail - numSamples);
+        for (auto& grain : grains)
+        {
+            if (! grain.active())
+                continue;
+            const int i = grain.satellite;
+            if (i >= 0)
+                orbitTail = static_cast<int> (orbitTailSeconds * config.sampleRate);
+            grain.render (recorder.source (grain.readsHeld), i < 0 ? wetLeft : left[i], i < 0 ? wetRight : right[i], numSamples);
+        }
+        // MEMORY records the grains before they are placed, so what returns does not lean to one side.
+        float grainsLeft[maxSegment], grainsRight[maxSegment];
+        for (int i = 0; i < numSamples; ++i)
+        {
+            grainsLeft[i] = wetLeft[i] + left[0][i] + left[1][i] + left[2][i];
+            grainsRight[i] = wetRight[i] + right[0][i] + right[1][i] + right[2][i];
+        }
+        for (int i = 0; i < orbit::numSatellites; ++i)
+            orbitMixer.add (i, left[i], right[i], wetLeft, wetRight, numSamples);
+        memory.process (grainsLeft, grainsRight, wetLeft, wetRight, numSamples);
+    }
+    else
+    {
+        for (auto& grain : grains)
+            if (grain.active())
+                grain.render (recorder.source (grain.readsHeld), wetLeft, wetRight, numSamples);
+        memory.process (wetLeft, wetRight, wetLeft, wetRight, numSamples);
+    }
     transpose.process (wetLeft, wetRight, numSamples);
 
     for (int i = 0; i < numSamples; ++i)
@@ -623,7 +809,7 @@ double GrainEngine::tailSeconds() const
     const double window = params.sync ? params.stretchNote.inQuarters (clock.quartersPerBar()) / clock.quartersPerSample() / config.sampleRate
                                       : params.stretchMs / 1000.0;
     const double spread = params.sync ? textureSteps * texture * grainInterval / config.sampleRate : textureSpread (texture);
-    const double furthest = std::min ((effectivePositionMs() + effectiveReachMs()) / 1000.0 + stretch * window + spread, longestDelay() / config.sampleRate);
+    const double furthest = std::min ((effectivePositionMs() + effectiveReachMs()) / 1000.0 + (orbit::numSatellites - 1) * gap / config.sampleRate + stretch * window + spread, longestDelay() / config.sampleRate);
     // Enough passes through MEMORY to fall by 60 dB. Every pass takes one delay and one grain.
     const double once = furthest + longestLength() / config.sampleRate;
     const double passes = std::max (1.0, std::log (0.001) / std::log (static_cast<double> (std::clamp (MemoryLoop::mostReturned * returned, 1.0e-6f, 0.99f))));

@@ -214,12 +214,45 @@ TEST_CASE ("no algorithm is active at first, and choosing DRIFT shows its settin
     Window w;
     CHECK (w.shown (nebula::id::algorithm) == "Off");
     CHECK_FALSE (w.control ("driftReach").isVisible());
-    w.processor.parameter (nebula::id::algorithm).setValueNotifyingHost (1.0f);
+    w.processor.parameter (nebula::id::algorithm).setValueNotifyingHost (0.5f);
     CHECK (w.control ("driftReach").isVisible());
     CHECK (w.value ("driftReach").text() == "500 ms");
     dynamic_cast<juce::Button&> (w.control ("sync")).setToggleState (true, juce::sendNotificationSync);
     CHECK (w.value ("driftReach").text() == "1/4");
     CHECK (w.value ("driftRate").text() == "2 BARS");
+}
+
+TEST_CASE ("choosing ORBIT shows its settings instead of DRIFT's, and PLAY works only in SYNC")
+{
+    Window w;
+    auto& algorithm = w.processor.parameter (nebula::id::algorithm);
+    algorithm.setValueNotifyingHost (algorithm.getValueForText ("Orbit"));
+    CHECK_FALSE (w.control ("driftReach").isVisible());
+    for (const char* id : { "orbitRadius", "orbitRate", "orbitGap", "orbitResonance", "orbitPlay" })
+        CHECK (w.control (id).isVisible());
+    CHECK (w.value ("orbitGap").text() == "250 ms");
+    CHECK (w.shown (nebula::id::orbitResonance) == "1:2:4");
+    CHECK_FALSE (w.control ("orbitPlay").isEnabled());
+    dynamic_cast<juce::Button&> (w.control ("sync")).setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.control ("orbitPlay").isEnabled());
+    CHECK (w.shown (nebula::id::orbitPlay) == "3-3-2");
+    CHECK (w.value ("orbitGap").text() == "1/8");
+    CHECK (w.value ("orbitRate").text() == "2 BARS");
+}
+
+TEST_CASE ("a project saved with DRIFT still opens with DRIFT")
+{
+    // Adding algorithms changes the scale of the parameter, but projects store its index.
+    NebulaProcessor old;
+    auto& p = old.parameter (nebula::id::algorithm);
+    p.setValueNotifyingHost (p.getValueForText ("Drift"));
+    juce::MemoryBlock data;
+    old.getStateInformation (data);
+    const auto xml = juce::AudioProcessor::getXmlFromBinary (data.getData(), static_cast<int> (data.getSize()));
+    REQUIRE (xml != nullptr);
+    const auto* saved = xml->getChildByAttribute ("id", "algorithm");
+    REQUIRE (saved != nullptr);
+    CHECK (saved->getDoubleAttribute ("value") == 1.0);
 }
 
 TEST_CASE ("a new window opens at 100 %, which is 1080 x 540")
@@ -284,8 +317,12 @@ TEST_CASE ("the views draw")
     w.processor.parameter (nebula::id::lfo (2, "Shape")).setValueNotifyingHost (0.5f);
     w.editor->showAdv (true);
     save ("adv");
-    w.processor.parameter (nebula::id::algorithm).setValueNotifyingHost (1.0f);
+    w.processor.parameter (nebula::id::algorithm).setValueNotifyingHost (0.5f);
     save ("adv-drift");
+    w.processor.parameter (nebula::id::algorithm).setValueNotifyingHost (1.0f);
+    save ("adv-orbit");
+    w.processor.parameter (nebula::id::sync).setValueNotifyingHost (1.0f);
+    w.processor.parameter (nebula::id::orbitPlay).setValueNotifyingHost (1.0f);
     w.editor->setWindowPercent (75);
     save ("adv-75");
     w.editor->showAdv (false);

@@ -70,6 +70,7 @@ void NebulaEditor::showModulation()
     const auto modulation = processor.visualFeed().modulation();
     main.showModulation (modulation, moved);
     adv.showModulation (modulation, moved);
+    adv.showSatellites (processor.visualFeed().satellites());
 }
 
 void NebulaEditor::resized()

@@ -2,6 +2,7 @@
 
 #include "Glass.h"
 #include "Nebula.h"
+#include "NebulaOpening.h"
 #include "Theme.h"
 #include "telemetry/VisualFeed.h"
 
@@ -19,7 +20,7 @@ enum class NebulaMode { full, light, off };   // projects store the index
 class NebulaView final : public juce::Component, private juce::OpenGLRenderer, private juce::AsyncUpdater
 {
 public:
-    explicit NebulaView (VisualFeed&);
+    NebulaView (VisualFeed&, NebulaOpening&);
     ~NebulaView() override;
 
     void setMode (NebulaMode);
@@ -43,6 +44,7 @@ private:
     Glass::Layout layout;                     // in this component's own units
 
     VisualFeed& feed;
+    NebulaOpening& opening;
     juce::OpenGLContext context;
     NebulaMode mode = NebulaMode::off;
     juce::String problem;

@@ -103,6 +103,29 @@ TEST_CASE ("the picture receives values after modulation, in ms and overlap even
     CHECK (feed.values().stretch == doctest::Approx (0.65f));
 }
 
+TEST_CASE ("the picture has sensible values before the first sound, and current ones when it opens")
+{
+    VisualFeed feed;
+    CHECK (feed.values().sizeMs > 0.0f);
+    CHECK (feed.values().overlap > 0.0f);
+
+    GrainEngine engine;
+    engine.setVisualFeed (&feed);
+    EngineParams params { .sizeMs = 400, .density = 20, .texture = 0.5f, .mix = 0.7f };
+    engine.setParams (params);
+    engine.prepare ({ .sampleRate = 44100.0 });
+    CHECK (feed.values().sampleRate == 44100.0);
+    CHECK (feed.values().sizeMs == doctest::Approx (400.0f));
+    CHECK (feed.values().overlap == doctest::Approx (20.0f));
+    CHECK (feed.values().mix == doctest::Approx (0.7f));
+    CHECK (feed.timesProcessed() == 0);
+
+    params.sizeMs = 50;
+    engine.setParams (params);
+    run (engine, 48000);   // nobody watches
+    CHECK (feed.values().sizeMs == doctest::Approx (50.0f));
+}
+
 TEST_CASE ("a transposed grain reports the whole delay, and a frozen one counts from the freeze point")
 {
     VisualFeed feed;

@@ -29,6 +29,11 @@ void Header::showHint (const juce::String& text)
     repaint();
 }
 
+juce::Rectangle<float> Header::hintArea() const
+{
+    return getLocalBounds().toFloat().withRight (static_cast<float> (sync.getX()) - 16.0f).withLeft (440.0f);
+}
+
 void Header::showPresets (bool shouldShow)
 {
     for (auto* button : std::initializer_list<PushButton*> { &previous, &preset, &next, &save })
@@ -84,8 +89,7 @@ void Header::paint (juce::Graphics& g)
         g.fillRect (static_cast<float> (x), middle - 16.0f, 1.0f, 32.0f);
 
     if (! preset.isVisible())
-        drawText (g, hint, textFont (15.0f), colour::muted, getLocalBounds().toFloat().withRight (static_cast<float> (sync.getX()) - 16.0f).withLeft (440.0f),
-                  juce::Justification::centredRight);
+        drawText (g, hint, hintFont(), colour::muted, hintArea(), juce::Justification::centredRight);
 }
 
 MainView::MainView (NebulaProcessor& p) : freeze (p.parameter (id::freeze)), mix (p.parameter (id::mix))

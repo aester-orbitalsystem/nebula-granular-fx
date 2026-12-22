@@ -26,8 +26,8 @@ void* findGlFunction (const char* name)
 double secondsNow() { return juce::Time::getMillisecondCounterHiRes() / 1000.0; }
 }
 
-NebulaView::NebulaView (VisualFeed& f)
-    : feed (f), audio (VisualFeed::audioCapacity), events (VisualFeed::grainCapacity), grains (VisualFeed::grainCapacity)
+NebulaView::NebulaView (VisualFeed& f, NebulaOpening& o)
+    : feed (f), opening (o), audio (VisualFeed::audioCapacity), events (VisualFeed::grainCapacity), grains (VisualFeed::grainCapacity)
 {
     setInterceptsMouseClicks (false, true);
     setTitle ("Nebula");
@@ -107,6 +107,7 @@ void NebulaView::newOpenGLContextCreated()
     if (ready)
     {
         nebula.setQuality (usedQuality = quality);
+        nebula.open (opening.form, ! opening.seen);
         feed.open();
     }
     else
@@ -188,6 +189,8 @@ void NebulaView::renderOpenGL()
                      .numGrains = started,
                      .controls = { values.sizeMs, values.overlap, values.texture, values.mix, values.pitchSemitones, values.freeze, values.stretch } },
                    framebuffer, stripWidth, stripHeight);
+    if (nebula.orbitSeen())
+        opening.seen = true;
 
     placed.open = glassAmount;
     placed.strip *= scale;

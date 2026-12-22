@@ -9,7 +9,7 @@ namespace nebula::ui
 class AlgorithmPanel final : public juce::Component
 {
 public:
-    AlgorithmPanel (NebulaProcessor&, juce::LookAndFeel& menuLook);
+    AlgorithmPanel (NebulaProcessor&, MenuLook& menuLook);
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);
     void showSatellites (const orbit::Places&);

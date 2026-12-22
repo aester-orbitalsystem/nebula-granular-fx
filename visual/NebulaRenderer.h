@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -43,6 +44,11 @@ public:
     void destroy();
     const char* error() const { return problem.c_str(); }
 
+    // How the next picture begins. The same form number gives the same nebula again.
+    // With orbit, a point of light runs along the ellipse of the ORBITAL SYSTEM mark and leaves the gas in its wake; without, the nebula is already there.
+    void open (std::uint32_t form, bool orbit);
+    bool orbitSeen() const { return ! opening && (! orbit.has_value() || rest.age > 1.0f); }
+
     // Advances the matter by the given time and draws it into the framebuffer, filling width x height pixels.
     // expectedSeconds is the time between pictures that the window asks for; quality drops if they come much slower.
     void draw (const Hearing& sound, std::span<const GrainStart> grains, const Controls& knobs,
@@ -59,6 +65,14 @@ private:
     struct Shock { float x, y, radius, strength, age, length; };
     struct Place { float x, y, alongX, alongY; };
     struct Shape { float x, y, slope; };
+    // Without sound: amount 1 = asleep, 0 = awake. gas = how much of the resting gas is there. rich = how much light the noise lets through.
+    struct Rest
+    {
+        float amount = 1.0f, halfway = 1.0f, gas = 0.0f, gasBefore = 0.0f, age = 0.0f, quiet = 9.0f, rich = 4.5f;
+        std::array<float, 4> timbre {};
+        std::array<float, 6> formations {};
+    };
+    struct Orbit { float x, y, width, height, tilt, on, head, light; };
     struct Input { const char* name; unsigned texture; bool volume = false; };
     enum Pass { advect, carry, origin, emit, wave, force, curl, swirl, divergence, solve, project, light, show, passCount };
 
@@ -76,12 +90,22 @@ private:
     static float distance (const GrainStart& grain);
     void follow (std::span<const GrainStart> grains, const Controls& controls, float seconds);
     Controls glide (const Controls& knobs, float seconds);
+    void startForm();
+    void live (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
+    void settle (const Hearing& sound, float seconds);
+    void restingGas (float life, float seconds);
+    void runOrbit (float seconds);
+    std::array<float, 8> largeNoise (float x, float y) const;
+    std::array<float, 2> bend (float x, float y) const;
+    float richness (const std::array<float, 4>& timbre, const std::array<float, 6>& weights, float size, float density) const;
+    void showPicture (unsigned framebuffer, int width, int height);
     void advance (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
     Place place (int formation, float along, float part, const std::array<float, 4>& timbre, float read, float size) const;
     Shape shape (const std::array<float, 4>& timbre) const;
     Place structure (int formation, float along, float part, const std::array<float, 4>& timbre, float size) const;
     float agitate (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
     void makeWaves (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
+    void addDrop (std::array<float, 4> spot, std::array<float, 4> colour, std::array<float, 4> direction);
     void drop (const Hearing& sound, int band, float amount, float scatter, float pan, float grow, float read = -1.0f);
     int pickBand (const Hearing& sound, float total);
     int pickFormation();
@@ -101,7 +125,7 @@ private:
     int viewWidth = 0, viewHeight = 0, quality = 0;
     bool pictureStale = true;
 
-    float aspect = 4.0f, step = 0.016f, time = 20.0f, turn = 0.0f, motion = 1.0f;
+    float aspect = 4.0f, step = 0.016f, time = 20.0f, turn = 0.0f, motion = 1.0f, unfrozen = 1.0f;
     float eyeX = 0.0f, eyeY = 0.0f, heat = 0.0f, breath = 0.0f, learned = 0.0f;
     float scale = 0.5f;   // SIZE as the matter sees it, 0 to 1
     float wanted = usualBack, halfwayBack = usualBack, back = usualBack, backBefore = usualBack;   // POSITION, and a few seconds ago
@@ -123,6 +147,14 @@ private:
     std::array<float, 6> formations {};
     std::vector<Burst> bursts;
     int drops = 0;
+    Rest rest;
+    std::optional<Orbit> orbit;
+    bool opening = true, withOrbit = false;
+    std::uint32_t formNumber = 1;
+    float waiting = 0.0f;                    // time of the pictures not drawn at rest
+    Hearing hearing;                         // the sound, or at rest what stands in for it
+    Controls settings;
+    std::array<float, 6> lastFormations { 0.17f, 0.17f, 0.17f, 0.17f, 0.16f, 0.16f };
     std::array<float, maxDrops * 4> places {}, colours {}, directions {};
     std::uint32_t randomState = 0x9e3779b9u;
 };

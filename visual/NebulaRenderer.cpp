@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <utility>
 
 namespace nebula::visual
 {
@@ -13,11 +14,14 @@ namespace
 constexpr float twoPi = 6.283f;
 constexpr int noiseSize = 64;
 
+constexpr float restingLight = 0.4f;   // how present the nebula is without sound, 0 to 1
+
 // How much of the grains shows. 0 = the calm nebula. 0.3 was chosen by eye in the prototype.
 constexpr float dose = 0.3f, waveDose = 1.2f * dose, glowDose = 0.9f * dose;
 
 float fraction (float x) { return x - std::floor (x); }
 float hash (float i) { return fraction (std::sin (i * 91.17f + 4.1f) * 43758.5453f); }
+float smooth (float x) { x = std::clamp (x, 0.0f, 1.0f); return x * x * (3.0f - 2.0f * x); }
 float rounded (float x) { return std::floor (x + 0.5f); }
 
 // Tiling gradient noise. cells = how many cells fit across the volume.
@@ -148,6 +152,8 @@ void NebulaRenderer::destroy()
         gl.DeleteVertexArrays (1, &vertexArray);
     noise = vertexArray = 0;
     viewWidth = viewHeight = 0;
+    opening = true;
+    withOrbit = false;
 }
 
 bool NebulaRenderer::build (Pass pass, const char* source)
@@ -418,14 +424,14 @@ NebulaRenderer::Place NebulaRenderer::structure (int formation, float along, flo
             const float side = left ? -1.0f : 1.0f;
             float choice = fraction (part * 2.0f), x = eyeX * 0.8f - side * 0.05f, y = 0.06f * sin (t * 0.2f) + 0.1f * s[2];
             float angle = left ? 3.1416f + 0.5f * s[1] : 0.45f * s[0];
-            float length = half * (left ? 0.34f + 0.1f * s[3] : 0.42f + 0.1f * s[2]), rest = along * 4.0f;
+            float length = half * (left ? 0.34f + 0.1f * s[3] : 0.42f + 0.1f * s[2]), remaining = along * 4.0f;
             for (int fork = 0; fork < 4; ++fork)
             {
-                const float reach = std::min (1.0f, rest);
+                const float reach = std::min (1.0f, remaining);
                 x += cos (angle) * length * reach;
                 y += sin (angle) * length * reach * 0.62f;
-                rest -= 1.0f;
-                if (rest <= 0.0f)
+                remaining -= 1.0f;
+                if (remaining <= 0.0f)
                     break;
                 choice = fraction (choice * 2.0f + 0.001f);
                 const float bend = 0.46f + 0.22f * hash ((float) fork * 3.0f + floor (choice * 2.0f) + (left ? 0.0f : 40.0f)) + 0.06f * sin (t * 0.3f + (float) fork);
@@ -458,17 +464,238 @@ void NebulaRenderer::drop (const Hearing& sound, int band, float amount, float s
                 mid = std::max (0.0f, 1.0f - std::abs (height - 0.42f) * 2.4f);
     const float spread = scatter * scatter;
 
-    const auto put = [this] (auto& values, float x, float y, float z, float w)
-    {
-        const auto i = (size_t) drops * 4;
-        values[i] = x; values[i + 1] = y; values[i + 2] = z; values[i + 3] = w;
-    };
-    put (places, spot.x + pan * 0.30f + bell() * 0.24f * spread, spot.y + bell() * 0.20f * spread,
-         (0.020f + 0.060f * low + 0.020f * mid) * (0.36f + 2.2f * grow) * (formation == 3 ? 0.6f : 1.0f), 0.0f);
+    const float x = spot.x + pan * 0.30f + bell() * 0.24f * spread, y = spot.y + bell() * 0.20f * spread;
     const float thick = amount * (1.0f + 2.4f * (1.0f - scale) * (1.0f - scale));   // small drops cover less, so they are thicker
-    put (colours, thick * (low + 0.15f), thick * (mid + 0.12f), thick * high * 1.2f, amount * heat * 0.9f);
-    put (directions, spot.alongX / length, spot.alongY / length, 1.5f + 0.7f * (1.0f - low) * (1.0f - scatter), 0.030f * amount * (0.4f + 1.4f * sound.level));
-    ++drops;
+    addDrop ({ x, y, (0.020f + 0.060f * low + 0.020f * mid) * (0.36f + 2.2f * grow) * (formation == 3 ? 0.6f : 1.0f), 0.0f },
+             { thick * (low + 0.15f), thick * (mid + 0.12f), thick * high * 1.2f, amount * heat * 0.9f },
+             { spot.alongX / length, spot.alongY / length, 1.5f + 0.7f * (1.0f - low) * (1.0f - scatter), 0.030f * amount * (0.4f + 1.4f * sound.level) });
+}
+
+// colour: low, mid, high, heat. direction: along x and y, how long, how hard it pushes the gas.
+void NebulaRenderer::addDrop (std::array<float, 4> spot, std::array<float, 4> colour, std::array<float, 4> direction)
+{
+    if (drops >= maxDrops)
+        return;
+    const auto at = (std::ptrdiff_t) drops++ * 4;
+    std::copy (spot.begin(), spot.end(), places.begin() + at);
+    std::copy (colour.begin(), colour.end(), colours.begin() + at);
+    std::copy (direction.begin(), direction.end(), directions.begin() + at);
+}
+
+//==============================================================================
+void NebulaRenderer::open (std::uint32_t newForm, bool orbitFirst)
+{
+    formNumber = newForm;
+    withOrbit = orbitFirst;
+    opening = true;
+}
+
+// Picks where the mass is, which formations shape it and which part of the noise it is cut from.
+void NebulaRenderer::startForm()
+{
+    opening = false;
+    randomState = (formNumber * 0x9e3779b9u) | 1u;
+    for (int i = 0; i < 8; ++i)
+        random();
+    rest = {};
+    learned = 12.0f;
+    waiting = 0.0f;
+    // Some places in the noise are nearly empty: look again until the form lies in a rich one.
+    for (int attempt = 0; attempt < 24; ++attempt)
+    {
+        constexpr std::array usual { 0.5f, 1.6f, 0.3f, 0.1f, 0.6f, 0.7f };
+        float sum = 0.0f;
+        for (size_t i = 0; i < 6; ++i)
+            sum += rest.formations[i] = usual[i] * (0.3f + random());
+        for (float& f : rest.formations)
+            f /= sum;
+        for (float& t : rest.timbre)
+            t = (random() * 2.0f - 1.0f) * 0.8f;
+        turn = random() * 60.0f;
+        for (size_t i = 0; i < 3; ++i)
+            seed[i] = rest.timbre[i] * 1.3f;
+        const auto centre = shape (rest.timbre);
+        eyeX = centre.x * aspect * 0.45f;
+        eyeY = centre.y;
+        rest.rich = richness (rest.timbre, rest.formations, 0.5f, 0.55f);
+        if (std::abs (std::log (rest.rich / 4.5f)) < 0.45f)
+            break;
+    }
+    orbit.reset();
+    if (withOrbit)
+    {
+        const float width = std::min (0.92f, aspect * 0.36f), side = std::max (0.0f, aspect * 0.5f - width - 0.12f);
+        orbit = Orbit { std::clamp (shape (rest.timbre).x * aspect * 0.27f, -side, side), 0.0f, width, 0.25f, 0.20f, 1.0f, 0.0f, 0.0f };
+        return;
+    }
+    // Already there: the gas is made at once, before the first picture.
+    rest.age = 1.2f;
+    Hearing silence;
+    silence.timbre = rest.timbre;
+    silence.formations = rest.formations;
+    for (int i = 0; i < 70; ++i)
+        live (silence, {}, settings, 0.034f);
+}
+
+// Without sound the nebula rests: a little gas keeps coming by itself, where the last sound left it.
+// While sound plays, hearing is the sound itself, untouched.
+void NebulaRenderer::settle (const Hearing& sound, float seconds)
+{
+    if (sound.level > 0.04f)
+    {
+        rest.quiet = 0.0f;
+        lastFormations = sound.formations;
+    }
+    else if (const float before = std::exchange (rest.quiet, rest.quiet + seconds); before <= 1.0f && rest.quiet > 1.0f)
+    {
+        constexpr std::array calm { 0.12f, 0.46f, 0.06f, 0.04f, 0.14f, 0.18f };
+        rest.timbre = sound.timbre;
+        for (size_t i = 0; i < 6; ++i)
+            rest.formations[i] = 0.45f * lastFormations[i] + 0.55f * calm[i];
+    }
+    const float to = rest.quiet > 1.0f ? 1.0f : 0.0f, share = 1.0f - std::exp (-seconds / (to > 0.0f ? 0.9f : 0.35f));
+    rest.halfway += (to - rest.halfway) * share;
+    rest.amount += (rest.halfway - rest.amount) * share;
+    if (to <= 0.0f && rest.amount < 0.004f)
+        rest.amount = rest.halfway = 0.0f;
+    rest.age += seconds;
+    rest.gasBefore = std::exchange (rest.gas, rest.amount * smooth ((rest.age - 0.5f) / 3.2f));
+
+    hearing = sound;
+    if (rest.amount <= 0.0f)
+        return;
+    const auto mix = [this] (float& value, float still) { value += (still - value) * rest.amount; };
+    mix (hearing.centre, 0.42f);
+    mix (hearing.sustain, 0.6f);
+    for (size_t i = 0; i < 4; ++i)
+    {
+        const float n = (float) i;
+        mix (hearing.timbre[i], rest.timbre[i] + 0.22f * std::sin (time * (0.031f + 0.011f * n) + n * 2.0f) - 0.22f * std::sin (n * 2.0f));
+    }
+    for (size_t i = 0; i < 6; ++i)
+        mix (hearing.formations[i], rest.formations[i]);
+}
+
+void NebulaRenderer::live (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds)
+{
+    settle (sound, seconds);
+    settings = controls;
+    // Very short grains and a high TEXTURE draw many fine threads. Without sound they would be only strokes, so the resting gas stays softer.
+    if (rest.amount > 0.0f)
+    {
+        settings.texture += rest.amount * (std::min (settings.texture, 0.35f) - settings.texture);
+        settings.sizeMs *= std::pow (std::max (1.0f, 70.0f / settings.sizeMs), rest.amount);
+    }
+    advance (hearing, grains, settings, seconds);
+}
+
+// The noise as the light shader reads it for its large forms, in the middle slice: two times four channels.
+std::array<float, 8> NebulaRenderer::largeNoise (float x, float y) const
+{
+    const auto& pixels = noisePixels();
+    const auto read = [&] (const std::array<float, 9>& turned, float across, float up, float deep, float part)
+    {
+        std::array<float, 3> position {}, whole {};
+        for (size_t i = 0; i < 3; ++i)
+        {
+            position[i] = (turned[i] * across + turned[i + 3] * up + turned[i + 6] * deep + seed[i] * part + part) * (float) noiseSize - 0.5f;
+            whole[i] = std::floor (position[i]);
+        }
+        std::array<float, 4> out {};
+        for (int corner = 0; corner < 8; ++corner)
+        {
+            float weight = 1.0f;
+            size_t index = 0;
+            for (int i = 2; i >= 0; --i)
+            {
+                const int next = (corner >> i) & 1;
+                const float between = position[(size_t) i] - whole[(size_t) i];
+                weight *= next ? between : 1.0f - between;
+                index = index * (size_t) noiseSize + (size_t) (((int) whole[(size_t) i] + next) & (noiseSize - 1));
+            }
+            for (size_t channel = 0; channel < 4; ++channel)
+                out[channel] += weight * (float) pixels[index * 4 + channel] / 255.0f;
+        }
+        return out;
+    };
+    // R4 and R3 in the shader.
+    const auto a = read ({ -0.3741f, -0.2719f, -0.8866f, 0.1079f, -0.9623f, 0.2496f, -0.9211f, -0.0023f, 0.3894f }, x * 0.23f, y * 0.23f, time * 0.0030f, 0.31f);
+    const auto b = read ({ 0.1740f, 0.6521f, -0.7379f, 0.6143f, 0.5138f, 0.5989f, 0.7696f, -0.5575f, -0.3112f }, x * 0.85f * 0.17f, y * 1.1f * 0.17f, time * 0.0022f, 0.43f);
+    return { a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3] };
+}
+
+// How far from a place the light shader looks for its gas.
+std::array<float, 2> NebulaRenderer::bend (float x, float y) const
+{
+    const auto n = largeNoise (x, y);
+    const float reach = 0.30f + 0.20f * scale;
+    return { (n[4] - 0.5f) * 0.95f + (n[0] - 0.5f) * reach + (n[1] - 0.5f) * 0.16f,
+             (n[7] - 0.5f) * 0.50f + (n[3] - 0.5f) * reach + (n[2] - 0.5f) * 0.16f };
+}
+
+// How much light the noise lets through where a form would lie.
+float NebulaRenderer::richness (const std::array<float, 4>& timbre, const std::array<float, 6>& weights, float size, float density) const
+{
+    constexpr int spots = 48;
+    float sum = 0.0f;
+    for (int i = 0; i < spots; ++i)
+    {
+        const float n = (float) i;
+        float left = hash (n * 5.3f + 1.0f);
+        int formation = 0;
+        while (formation < 5 && (left -= weights[(size_t) formation]) > 0.0f)
+            ++formation;
+        const auto spot = place (formation, hash (n * 1.9f), hash (n * 3.7f + 2.0f), timbre, -1.0f, size);
+        const auto noiseThere = largeNoise (spot.x, spot.y);
+        sum += std::exp (6.0f * std::min (0.35f, (noiseThere[4] - 0.5f) * 1.5f + (noiseThere[2] - 0.5f) * 0.9f - 0.14f + 0.30f * density));
+    }
+    return sum / (float) spots;
+}
+
+// Just enough new gas to replace what fades, more while it is being born.
+void NebulaRenderer::restingGas (float life, float seconds)
+{
+    const float density = std::log2 (std::clamp (settings.density, 0.5f, 64.0f) * 2.0f) / 7.0f;
+    rest.rich += (richness (hearing.timbre, formations, scale, density) - rest.rich) * (1.0f - std::exp (-seconds / 1.5f));
+    const float grow = 0.60f + 0.40f * std::min (1.0f, rest.age / 4.0f);
+    const auto centre = shape (hearing.timbre);
+    const float heartX = centre.x * aspect * 0.45f;
+    const float amount = restingLight * 1.85f * std::clamp (std::pow (4.5f / rest.rich, 0.7f), 0.6f, 2.4f)
+                       * (std::max (0.0f, rest.gas - rest.gasBefore) + rest.gas * seconds / (life * 0.62f));
+    for (int i = 0; i < 12 && drops < maxDrops; ++i)
+    {
+        drop (hearing, (int) (47.0f * std::pow (random(), 1.5f)), amount, 0.16f, 0.0f, 0.45f + 0.45f * scale);
+        const auto at = (size_t) (drops - 1) * 4;
+        places[at] = heartX + (places[at] - heartX) * grow;
+        places[at + 1] = centre.y + (places[at + 1] - centre.y) * grow;
+    }
+}
+
+// Sound ends the orbit at once: the line goes, the gas already there stays.
+void NebulaRenderer::runOrbit (float seconds)
+{
+    constexpr float lap = 6.05f, duration = 1.75f;
+    const auto headAt = [] (float age) { return smooth (age / duration) * lap; };
+    const float from = headAt (rest.age - seconds), to = headAt (rest.age), c = std::cos (orbit->tilt), s = std::sin (orbit->tilt);
+    const auto point = [&] (float angle)
+    {
+        const float x = -std::sin (angle) * orbit->width, y = -std::cos (angle) * orbit->height;
+        return std::array { orbit->x + x * c - y * s, orbit->y + x * s + y * c };
+    };
+    orbit->on += ((rest.amount > 0.9f ? 1.0f : 0.0f) - orbit->on) * (1.0f - std::exp (-seconds / 0.08f));
+    for (int i = 0; i < 10 && orbit->on > 0.5f && to > from; ++i)
+    {
+        const float angle = from + (to - from) * random(), amount = 0.17f * (to - from);
+        const auto here = point (angle), next = point (angle + 0.05f);
+        const auto moved = bend (here[0], here[1]);   // so that the picture finds the gas under the line
+        const float dx = next[0] - here[0], dy = next[1] - here[1], length = std::hypot (dx, dy);
+        const float x = here[0] + moved[0] + bell() * 0.060f, y = here[1] + moved[1] + bell() * 0.050f;
+        addDrop ({ x, y, 0.030f + 0.045f * random(), 0.0f }, { amount * 0.55f, amount * 0.8f, amount * 0.2f, amount * 0.7f }, { dx / length, dy / length, 1.25f, 0.022f });
+    }
+    orbit->head = to;
+    orbit->light = orbit->on * smooth (rest.age / 0.25f) * (1.0f - smooth ((rest.age - 1.55f) / 1.1f));
+    if (rest.age > 3.0f || orbit->on < 0.02f)
+        orbit.reset();
 }
 
 //==============================================================================
@@ -640,7 +867,9 @@ void NebulaRenderer::makeWaves (const Hearing& sound, std::span<const GrainStart
 void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds)
 {
     // FREEZE nearly stops the matter's clock, so the form holds but never becomes a still picture.
-    motion += ((controls.freeze ? 0.12f : 1.0f) - motion) * (1.0f - std::exp (-seconds * 3.0f));
+    // At rest there is no sound to hold, so it moves as usual.
+    unfrozen += ((controls.freeze ? 0.12f : 1.0f) - unfrozen) * (1.0f - std::exp (-seconds * 3.0f));
+    motion = unfrozen + (1.0f - unfrozen) * rest.amount;
     step = seconds;
     time += seconds * motion;
     turn += seconds * motion * (0.3f + 1.6f * sound.level);
@@ -663,7 +892,8 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     // SIZE as a scale of formations, 5 ms to 2 s. It never moves the view.
     scale = std::clamp (std::log (std::max (5.0f, controls.sizeMs) / 5.0f) / std::log (400.0f), 0.0f, 1.0f);
     follow (grains, controls, seconds);
-    const float flowing = agitate (sound, grains, controls, seconds);
+    const float flowing = agitate (sound, grains, controls, seconds) * (1.0f - rest.amount);
+    broken *= 1.0f - 0.7f * rest.amount;
     const float total = std::accumulate (sound.energy.begin(), sound.energy.end(), 0.0f);
     drops = 0;
 
@@ -686,6 +916,12 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
             places[at + 2] *= 0.5f + 0.5f * random();
         }
     }
+
+    const float life = (2.6f + 2.6f * scale + 1.6f * sound.sustain) * (1.0f + 0.8f * rest.amount * std::min (1.0f, rest.age / 9.0f));
+    if (rest.gas > 0.002f)
+        restingGas (life, seconds);
+    if (orbit)
+        runOrbit (seconds);
 
     // The amount follows the sound, so many short grains give fine structure rather than more light.
     if (total > 0.02f)
@@ -717,7 +953,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     }
     breath += (std::clamp (sound.lowChange * 7.0f, -0.5f, 0.9f) - breath) * (1.0f - std::exp (-seconds * 9.0f));
 
-    const auto keep = [&] (float life) { return std::exp (-seconds * motion / life); };
+    const auto keep = [&] (float lasting) { return std::exp (-seconds * motion / lasting); };
     const auto setDrops = [&]
     {
         gl.Uniform4fv (uniform ("S"), maxDrops, places.data());
@@ -762,7 +998,6 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     begin (project, { { "V", velocity.texture[0] }, { "P", pressure.texture[0] } });
     end (velocity);
 
-    const float life = 2.6f + 2.6f * scale + 1.6f * sound.sustain;
     begin (carry, { { "F", matter.texture[0] }, { "V", velocity.texture[0] }, volume });
     setPushes();
     gl.Uniform4f (uniform ("keep"), keep (life * 1.15f), keep (life * 0.9f), keep (life * 0.62f), keep (0.55f));
@@ -789,27 +1024,49 @@ void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> gra
     for (const auto feature : { NEBULA_GL_BLEND, NEBULA_GL_DEPTH_TEST, NEBULA_GL_SCISSOR_TEST, NEBULA_GL_CULL_FACE, NEBULA_GL_STENCIL_TEST })
         gl.Disable (feature);
     gl.ColorMask (NEBULA_GL_TRUE, NEBULA_GL_TRUE, NEBULA_GL_TRUE, NEBULA_GL_TRUE);
+    const bool redraw = pictureStale || width != viewWidth || height != viewHeight;
     resize (width, height);
-    const auto controls = glide (knobs, std::clamp (seconds, 0.001f, 0.25f));
-    advance (sound, grains, controls, std::clamp (seconds, 0.001f, 0.034f));
+    if (opening)
+    {
+        settings = knobs;
+        gliding = false;
+        startForm();
+    }
+    // At rest everything moves slowly, so on a 60 per second screen every other picture shows the last one again.
+    seconds += std::exchange (waiting, 0.0f);
+    if (rest.amount > 0.98f && ! orbit && sound.level <= 0.04f && seconds < 0.028f && ! redraw)
+    {
+        waiting = seconds;
+        showPicture (framebuffer, width, height);
+        return;
+    }
+    live (sound, grains, glide (knobs, std::clamp (seconds, 0.001f, 0.25f)), std::clamp (seconds, 0.001f, 0.034f));
 
     begin (light, { { "M", matter.texture[0] }, { "O", origins.texture[0] }, { "U", waves.texture[0] }, { "N", noise, true } });
     gl.Uniform4f (uniform ("E"), waveDose, glowDose, broken, 0.0f);
     gl.Uniform4fv (uniform ("I"), 1, inner.data());
-    gl.Uniform4f (uniform ("X"), std::log2 (std::clamp (controls.density, 0.5f, 64.0f) * 2.0f) / 7.0f, scale, std::min (1.0f, sound.mid * 1.6f), controls.texture);
-    gl.Uniform1f (uniform ("hue"), (sound.centre - 0.42f) * 0.55f + controls.pitchSemitones / 12.0f * 0.3f);
+    gl.Uniform4f (uniform ("X"), std::log2 (std::clamp (settings.density, 0.5f, 64.0f) * 2.0f) / 7.0f, scale, std::min (1.0f, hearing.mid * 1.6f), settings.texture);
+    gl.Uniform1f (uniform ("hue"), (hearing.centre - 0.42f) * 0.55f + settings.pitchSemitones / 12.0f * 0.3f);
     gl.Uniform4fv (uniform ("W"), 1, formations.data());
     const float moved = std::clamp ((std::abs (back - backBefore) - 0.02f) * 3.2f, 0.0f, 1.0f);
-    gl.Uniform4f (uniform ("Z"), back - usualBack, backBefore - usualBack, moved, std::min (1.0f, controls.mix * 2.0f));
+    gl.Uniform4f (uniform ("Z"), back - usualBack, backBefore - usualBack, moved, std::min (1.0f, settings.mix * 2.0f));
     gl.Uniform2fv (uniform ("R"), (int) columns, zones.data());
     gl.Uniform2fv (uniform ("Y"), 1, formations.data() + 4);
     gl.Uniform2f (uniform ("eye"), eyeX, eyeY);
     gl.Uniform3fv (uniform ("seed"), 1, seed.data());
     end (picture);
 
+    showPicture (framebuffer, width, height);
+}
+
+void NebulaRenderer::showPicture (unsigned framebuffer, int width, int height)
+{
     begin (show, { { "F", picture.texture[0] } });
-    gl.Uniform1f (uniform ("gain"), 1.5f);
-    gl.Uniform1f (uniform ("soft"), 0.4f * broken);
+    gl.Uniform1f (uniform ("gain"), 1.5f - 0.3f * rest.amount);
+    gl.Uniform1f (uniform ("soft"), std::max (0.4f * broken, 0.8f * rest.amount));
+    const auto line = orbit.value_or (Orbit {});
+    gl.Uniform4f (uniform ("G"), line.x, line.y, line.width, line.height);
+    gl.Uniform4f (uniform ("H"), std::cos (line.tilt), std::sin (line.tilt), line.head, line.light);
     gl.BindFramebuffer (NEBULA_GL_FRAMEBUFFER, framebuffer);
     gl.Viewport (0, 0, width, height);
     gl.DrawArrays (NEBULA_GL_TRIANGLES, 0, 3);

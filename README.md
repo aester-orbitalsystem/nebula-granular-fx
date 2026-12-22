@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 17: the grain engine with its GRAIN ENGINE, POSITION and SPATIAL panels, IN and OUT levels, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE), and a VST3 plugin with the MAIN view, the live nebula, an ADV view on frosted glass over that same nebula, and presets.
+This is stage 18: the grain engine with its GRAIN ENGINE, POSITION and SPATIAL panels, IN and OUT levels, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE), and a VST3 plugin with the MAIN view, the live nebula, an ADV view on frosted glass over that same nebula, and presets.
 
 ## Build and test
 
@@ -50,9 +50,13 @@ build/nebula-preview guitar.wav size=500 freeze=On
 
 In the window, dragging up or down turns a ring, 600 design pixels for its whole range, Shift makes it 4.5 times finer, a notch of the wheel moves it by 1.5 % or by one note, and double-click resets. Right-click opens the host's own menu for that parameter, if it has one. The gear sets the window size and the nebula's quality, both saved with the project, and its menu shows how many pictures a second the nebula draws. The nebula draws in its own OpenGL 3.2 area. If the computer cannot offer that, the area stays plain and everything else works.
 
+When the plugin's window first opens, a light draws the logo's orbit and the nebula unrolls behind it. This happens once each time the plugin is loaded: `NebulaProcessor::nebulaOpening` remembers it, because hosts make the window again at any time. A window that opens later shows the nebula at once, in the same form. Without sound the nebula stays, calmer, at 40 % of its presence. `nebula-preview` shows both with `silent` and `reopen=11`.
+
+In ADV, the header says in one line what the control under the mouse does, or the item under it in a menu. The lines are in `plugin/ui/Hints.cpp`. A new parameter or menu choice needs one, and a test checks that each is there and fits.
+
 In ADV the same nebula goes on behind the panels. `plugin/ui/Glass` takes its finished picture, leaves it where it is, and blurs and limits it where a panel lies, so text keeps a contrast of at least 4.5 to 1. It does not depend on how the nebula is drawn. The controls of both views are children of `NebulaView`, and JUCE paints them over the picture. `plugin/ui/ViewFade` times the change from one view to the other.
 
-The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed.h`: the finished sound, every grain that starts, and the current values after modulation. It never waits, and it sends nothing while the nebula is hidden.
+The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed.h`: the finished sound, every grain that starts, and the current values after modulation. It never waits, and while the nebula is hidden it sends only the values, so that they are right when it opens.
 
 ## Presets
 

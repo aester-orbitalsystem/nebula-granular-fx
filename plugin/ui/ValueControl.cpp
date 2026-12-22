@@ -1,5 +1,7 @@
 #include "ValueControl.h"
 
+#include "Hints.h"
+
 namespace nebula::ui
 {
 
@@ -52,6 +54,7 @@ ValueControl::ValueControl (const juce::String& title, juce::RangedAudioParamete
 {
     setTitle (title);
     setComponentID (p.getParameterID());
+    setHelpText (hintFor (p.getParameterID()));
     setWantsKeyboardFocus (true);
     // A click must not take the keyboard away from the host, where Space means play.
     setMouseClickGrabsKeyboardFocus (false);

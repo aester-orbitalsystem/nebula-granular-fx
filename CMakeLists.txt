@@ -87,6 +87,7 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/ui/AlgorithmPanel.cpp
     plugin/ui/Controls.cpp
     plugin/ui/Glass.cpp
+    plugin/ui/Hints.cpp
     plugin/ui/NebulaView.cpp
     plugin/ui/Panel.cpp
     plugin/ui/PresetBrowser.cpp

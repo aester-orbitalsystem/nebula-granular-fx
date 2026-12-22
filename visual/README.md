@@ -17,6 +17,9 @@ What to know:
 - SIZE sets the scale of the formations and never zooms. POSITION has no field in `Controls`: it is read from `GrainStart::delaySeconds`, so give the real delay of each grain. Across the picture, 4 s ago and older is on the left and now is on the right (`follow()`).
 - Every grain start sends a small wave through the gas (`agitate()`, `makeWaves()`). It needs `GrainStart::seconds` and `level`, and `Controls::stretch` from 0 to 0.9 with its modulation. How much of it shows is the constant `dose` in `NebulaRenderer.cpp`, 0.3 as chosen by the person; 0 gives the nebula from before. The cost is bounded: at most 420 waves start per second, 48 at once, however many grains there are.
 - Give the raw knob values in `Controls`, unsmoothed: the renderer glides to them in about half a second. The sound is never slowed. POSITION follows the grains.
+- Without sound the nebula rests (`settle()`, `restingGas()`): after one second of silence a little gas keeps coming by itself, where the last sound left it. When sound comes back it reacts at once and the resting gas simply fades. How present it is at rest is the constant `restingLight` in `NebulaRenderer.cpp`. At rest on a 60 Hz screen every other picture shows the last one again, which about halves the cost.
+- `open (form, orbit)` after `create()` sets how the nebula begins. With `orbit`, a point of light runs along the ellipse of the logo in 1.75 s and leaves the gas in its wake (`runOrbit()`); sound ends it at once. Without, the nebula is already there in the first picture.
+- **The orbit plays once per loading of the plugin.** The window can be closed, minimised or recreated by the host at any time, so the processor keeps two values, not the editor: `form`, a random number drawn when the processor is made, and `seen`, false at first. After each `create()`: `nebula.open (form, ! seen)`. Once `orbitSeen()` returns true, set `seen`. Neither is saved in the project.
 - `NebulaShaders.h` comes from the web prototype (`../prototype/matter.js`). Change the look there first, then here.
 
 ## Offscreen test (Linux)
@@ -29,6 +32,6 @@ What to know:
 
 Optional values after the picture: size in ms, density, texture, second at which FREEZE starts, 1 to release and recreate the renderer halfway (else 0), and the grain delay in seconds. It fails on an OpenGL error or an empty picture.
 
-The environment sets SPREAD, JITTER, RANGE, STRETCH, MIX, WIDTH and HEIGHT, see the top of `tests/render.cpp`.
+The environment sets SPREAD, JITTER, RANGE, STRETCH, MIX, WIDTH, HEIGHT, RATE, and for the opening and the rest FORM, ORBIT, SOUND and SERIES, see the top of `tests/render.cpp`.
 
 The grain waves add about 20 % to a picture in software. Checked with Mesa software rendering only. Speed on a real graphics card has not been measured.

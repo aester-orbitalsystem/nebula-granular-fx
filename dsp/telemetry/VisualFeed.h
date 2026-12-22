@@ -239,7 +239,8 @@ private:
     std::atomic<unsigned> processed { 0 }, peaksAdded { 0 };
     std::array<std::atomic<float>, 512> peaks {};   // more than are shown, so writing never reaches the oldest one shown
     std::atomic<double> sampleRate { 48000.0 };
-    std::atomic<float> sizeMs { 0.0f }, overlap { 0.0f }, texture { 0.0f }, mix { 0.0f }, pitchSemitones { 0.0f }, stretch { 0.0f };
+    std::atomic<float> sizeMs { 120.0f }, overlap { 4.0f }, texture { 0.0f }, mix { 0.5f },   // until the engine reports
+                        pitchSemitones { 0.0f }, stretch { 0.0f };
     std::atomic<bool> freeze { false };
     std::array<std::atomic<float>, numShifts> shifts {};
     std::array<std::atomic<float>, orbit::numSatellites> pans {}, distances {};

@@ -146,7 +146,7 @@ void GrainPanel::paint (juce::Graphics& g)
     g.strokePath (grain, juce::PathStrokeType { 2.4f, juce::PathStrokeType::curved });
 }
 
-PositionPanel::PositionPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
+PositionPanel::PositionPanel (NebulaProcessor& p, MenuLook& menuLook)
     : scale (p.parameter (id::position)),
       position ("POSITION", p.parameter (id::position), inMs, panelKnob),
       range ("RANGE", p.parameter (id::range), inMs, panelKnob),
@@ -243,7 +243,7 @@ void PositionPanel::paint (juce::Graphics& g)
     }
 }
 
-ModulationPanel::Lfo::Lfo (NebulaProcessor& p, int number, juce::LookAndFeel& menuLook)
+ModulationPanel::Lfo::Lfo (NebulaProcessor& p, int number, MenuLook& menuLook)
     : target ("TARGET", p.parameter (id::lfo (number, "Target")), menuLook),
       shape ("SHAPE", p.parameter (id::lfo (number, "Shape")), menuLook),
       rate ("RATE", p.parameter (id::lfo (number, "Rate")), inHz, panelKnob),
@@ -253,7 +253,7 @@ ModulationPanel::Lfo::Lfo (NebulaProcessor& p, int number, juce::LookAndFeel& me
     rate.setSyncedParameter (p.parameter (id::lfo (number, "RateNote")));
 }
 
-ModulationPanel::ModulationPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
+ModulationPanel::ModulationPanel (NebulaProcessor& p, MenuLook& menuLook)
     : lfos { Lfo { p, 1, menuLook }, Lfo { p, 2, menuLook } }
 {
     setTitle ("MODULATION");
@@ -388,7 +388,7 @@ void SpatialPanel::paint (juce::Graphics& g)
     g.fillEllipse (juce::Rectangle<float> { 7.0f, 7.0f }.withCentre (centre));
 }
 
-AdvView::AdvView (NebulaProcessor& p, juce::LookAndFeel& menuLook)
+AdvView::AdvView (NebulaProcessor& p, MenuLook& menuLook)
     : processor (p), in ("IN", p.parameter (id::inLevel)), out ("OUT", p.parameter (id::outLevel)), grain (p), position (p, menuLook),
       algorithm (p, menuLook), modulation (p, menuLook), spatial (p)
 {

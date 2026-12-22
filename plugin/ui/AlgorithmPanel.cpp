@@ -5,7 +5,7 @@
 namespace nebula::ui
 {
 
-AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
+AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, MenuLook& menuLook)
     : type ("TYPE", p.parameter (id::algorithm), menuLook),
       reverse ("REVERSE", p.parameter (id::driftReverse)),
       reach ("REACH", p.parameter (id::driftReach), inMs, panelKnob),

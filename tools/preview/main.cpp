@@ -70,8 +70,9 @@ int main (int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::puts ("nebula-preview sound.wav [seconds] [adv|presets|save] [software] [parameter=value ...]\n"
+        std::puts ("nebula-preview sound.wav [seconds] [adv|presets|save] [silent] [reopen=seconds] [software] [parameter=value ...]\n"
                    "presets and save open the list of presets and the form that saves one.\n"
+                   "silent never starts the sound, as in a host that waits. reopen makes the window's content again after that time.\n"
                    "software draws the controls without Direct2D, which Wine needs.\n"
                    "Values are as shown in a DAW, for example size=500 freeze=On lfo1Target=Mix, or \"preset=Three Moons\".");
         return 1;
@@ -84,8 +85,8 @@ int main (int argc, char** argv)
         std::printf ("Cannot play %s\n", argv[1]);
         return 1;
     }
-    int seconds = 0;
-    bool adv = false, software = false, presets = false, saving = false;
+    int seconds = 0, reopen = 0;
+    bool silent = false, adv = false, software = false, presets = false, saving = false;
     for (int i = 2; i < argc; ++i)
     {
         const auto argument = juce::String::fromUTF8 (argv[i]);
@@ -95,6 +96,10 @@ int main (int argc, char** argv)
             presets = true;
         else if (argument == "save")
             presets = saving = true;
+        else if (argument == "silent")
+            silent = true;
+        else if (argument.startsWith ("reopen="))
+            reopen = argument.fromFirstOccurrenceOf ("=", false, false).getIntValue();
         else if (argument == "software")
             software = true;
         else if (argument.startsWith ("preset="))
@@ -121,7 +126,14 @@ int main (int argc, char** argv)
         editor.showBrowser (true, saving);
     if (auto* peer = window.getPeer(); software && peer != nullptr)
         peer->setCurrentRenderingEngine (0);
-    player.startThread();
+    if (! silent)
+        player.startThread();
+    if (reopen > 0)
+        juce::Timer::callAfterDelay (1000 * reopen, [&]
+        {
+            window.clearContentComponent();
+            window.setContentOwned (processor.createEditor(), true);
+        });
     if (seconds > 0)
         juce::Timer::callAfterDelay (1000 * seconds, [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
     juce::MessageManager::getInstance()->runDispatchLoop();

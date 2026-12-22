@@ -24,9 +24,13 @@ public:
     NavButton sync, main { "MAIN" }, adv { "ADV" };
     SettingsButton settings;
 
-private:
+    // One line beside SYNC, or nothing. In MAIN it goes below the preset's name.
     void showHint (const juce::String&);
+    const juce::String& shownHint() const { return hint; }
+    juce::Rectangle<float> hintArea() const;   // in ADV
+    static juce::Font hintFont() { return textFont (15.0f); }
 
+private:
     NebulaProcessor& processor;
     juce::String hint;
 };

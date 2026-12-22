@@ -1,6 +1,7 @@
-// Renders raw stereo 32-bit float audio at 44.1 kHz with evenly spaced grains through the nebula, offscreen, 30 pictures a second.
+// Renders raw stereo 32-bit float audio at 44.1 kHz with evenly spaced grains through the nebula, offscreen, 30 pictures a second or RATE.
 // usage: render sound.f32 seconds out.ppm [sizeMs density texture freezeAtSecond reopen(0 or 1) delaySeconds turnAtSecond]
 // Environment: SPREAD, JITTER and RANGE (0 to 1, 0 to 1, seconds), STRETCH (0 to 0.9), MIX (0 to 1), WIDTH and HEIGHT in pixels.
+// FORM (any number) and ORBIT=1 for the opening, SOUND=from,to: sound only between these seconds, SERIES=a,b,..: also writes out.ppm-a.ppm at these seconds.
 // With turnAtSecond the knobs start at SIZE 20 ms, DENSITY 2, TEXTURE 0, the grains read 0.1 s back, and all jump to the given values then; prints how much the pictures change.
 #include "../Nebula.h"
 #include "TestGl.h"
@@ -11,6 +12,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <string>
 
 extern "C"
 {
@@ -48,6 +50,12 @@ int main (int argc, char** argv)
     const auto find = [] (const char* name) { return (void*) glXGetProcAddressARB ((const unsigned char*) name); };
     Nebula nebula;
     if (! nebula.create (find)) { std::printf ("FAILED: %s\n", nebula.error()); return 1; }
+    const char* form = std::getenv ("FORM");
+    nebula.open (form ? (unsigned) std::atoi (form) : 1u, std::getenv ("ORBIT") != nullptr);
+    double soundFrom = 0.0, soundTo = 1.0e9;
+    if (const char* v = std::getenv ("SOUND")) std::sscanf (v, "%lf,%lf", &soundFrom, &soundTo);
+    std::vector<double> series;
+    if (const char* v = std::getenv ("SERIES")) for (char* end = nullptr; *v; v = *end ? end + 1 : end) series.push_back (std::strtod (v, &end));
     const char* wide = std::getenv ("WIDTH");
     const char* tall = std::getenv ("HEIGHT");
     const int width = wide ? std::atoi (wide) : 1440, height = tall ? std::atoi (tall) : 348;
@@ -57,6 +65,8 @@ int main (int argc, char** argv)
     glGenFramebuffers (1, &target); glBindFramebuffer (GL_FRAMEBUFFER, target);
     glFramebufferTexture2D (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
 
+    const char* asked = std::getenv ("RATE");
+    const int rate = asked ? std::atoi (asked) : 30;
     Controls controls;
     if (argc > 4) controls.sizeMs = (float) std::atof (argv[4]);
     if (argc > 5) controls.density = (float) std::atof (argv[5]);
@@ -70,36 +80,49 @@ int main (int argc, char** argv)
 
     const float delay = argc > 9 ? (float) std::atof (argv[9]) : 0.2f;
 
-    const int turnAt = argc > 10 ? (int) (std::atof (argv[10]) * 30) : -1;
+    const int turnAt = argc > 10 ? (int) (std::atof (argv[10]) * rate) : -1;
     const Controls turned = controls;
     if (turnAt >= 0) { controls.sizeMs = 20.0f; controls.density = 2.0f; controls.texture = 0.0f; }
     std::vector<unsigned char> now ((size_t) (width * height * 4)), earlier;
     double still = 0.0, moving = 0.0;
 
+    const auto write = [&] (const std::string& path)
+    {
+        std::vector<unsigned char> pixels ((size_t) (width * height * 3));
+        glBindFramebuffer (GL_FRAMEBUFFER, target);
+        glPixelStorei (GL_PACK_ALIGNMENT, 1);
+        glReadPixels (0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+        std::ofstream out (path, std::ios::binary);
+        out << "P6\n" << width << ' ' << height << "\n255\n";
+        for (int y = height; --y >= 0;) out.write ((const char*) pixels.data() + y * width * 3, width * 3);
+        return pixels;
+    };
+
     std::vector<float> mono;
     std::vector<GrainStart> grains;
-    const int pictures = (int) (std::atof (argv[2]) * 30), hop = 1470;
+    const int pictures = (int) (std::atof (argv[2]) * rate), hop = 44100 / rate;
     double due = 0.0;
     for (int k = 0; k < pictures; ++k)
     {
         if (k == turnAt) controls = turned;
-        controls.freeze = k / 30.0 >= freezeAt;
+        controls.freeze = (double) k / rate >= freezeAt;
         mono.clear();
         for (int i = 0; i < hop; ++i)
         {
             const auto j = (size_t) (k * hop + i) % frames;
-            mono.push_back ((audio[2 * j] + audio[2 * j + 1]) * 0.5f);
+            const double second = (double) k / rate;
+            mono.push_back (second >= soundFrom && second < soundTo ? (audio[2 * j] + audio[2 * j + 1]) * 0.5f : 0.0f);
         }
         grains.clear();
-        for (due += controls.density / controls.sizeMs * 1000.0 / 30.0; due >= 1.0; due -= 1.0)
+        for (due += controls.density / controls.sizeMs * 1000.0 / rate; due >= 1.0; due -= 1.0)
 {
             const auto random = [] { return (float) std::rand() / (float) RAND_MAX; };
-            const float t = controls.texture, uneven = std::min (1.0f, t + jitter), behind = controls.stretch * (float) (k % 60) / 30.0f;
+            const float t = controls.texture, uneven = std::min (1.0f, t + jitter), behind = controls.stretch * (float) (k % (2 * rate)) / (float) rate;
             grains.push_back ({ (k < turnAt ? 0.1f : delay) + behind + (t * (0.3f + 1.2f * t) + range) * random(), std::min (1.0f, t + spread) * (2.0f * random() - 1.0f),
                                 controls.sizeMs / 1000.0f * std::exp2 (uneven * (2.0f * random() - 1.0f)), 1.0f - 0.7f * uneven * random() });
         }
         Input input;
-        input.seconds = input.expectedSeconds = 1.0f / 30.0f;
+        input.seconds = input.expectedSeconds = 1.0f / (float) rate;
         input.sampleRate = 44100.0;
         input.mono = mono.data();
         input.numSamples = hop;
@@ -117,6 +140,8 @@ int main (int argc, char** argv)
             (k < turnAt ? still : moving) = std::max (k < turnAt ? still : moving, change);
             earlier = now;
         }
+        for (const double at : series)
+            if (k == (int) std::lround (at * rate)) { char name[40]; std::snprintf (name, sizeof name, "-%g.ppm", at); write (argv[3] + std::string (name)); }
         if (k % 20 == 0) glFinish();
         if (argc > 8 && argv[8][0] == '1' && k == pictures / 2)   // closing and reopening the window
         {
@@ -124,13 +149,7 @@ int main (int argc, char** argv)
             if (! nebula.create (find)) return 1;
         }
     }
-    std::vector<unsigned char> pixels ((size_t) (width * height * 3));
-    glBindFramebuffer (GL_FRAMEBUFFER, target);
-    glPixelStorei (GL_PACK_ALIGNMENT, 1);
-    glReadPixels (0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
-    std::ofstream out (argv[3], std::ios::binary);
-    out << "P6\n" << width << ' ' << height << "\n255\n";
-    for (int y = height; --y >= 0;) out.write ((const char*) pixels.data() + y * width * 3, width * 3);
+    const auto pixels = write (argv[3]);
 
     long light = 0;
     for (const auto p : pixels) light += p;
@@ -138,5 +157,5 @@ int main (int argc, char** argv)
     if (turnAt >= 0) std::printf ("largest change still %.2f, turning %.2f | ", still, moving);
     std::printf ("GL error %u | mean value %.1f\n", problem, (double) light / (double) pixels.size());
     nebula.release();
-    return problem == 0 && (double) light / (double) pixels.size() >= 18.3 ? 0 : 1;
+    return problem == 0 && (double) light / (double) pixels.size() >= 12.6 ? 0 : 1;
 }

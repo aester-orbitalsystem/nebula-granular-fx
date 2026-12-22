@@ -169,3 +169,23 @@ TEST_CASE ("the FREEZE menu makes the plugin repeat the last bar")
     CHECK (firstOutput ("Hold") < 1.0e-3);
     CHECK (firstOutput ("Loop bar") > 0.5);
 }
+
+TEST_CASE ("the opening belongs to one loading of the plugin, not to its windows or projects")
+{
+    NebulaProcessor first, second;
+    CHECK_FALSE (first.nebulaOpening.seen);
+    CHECK (first.nebulaOpening.form != second.nebulaOpening.form);
+
+    first.nebulaOpening.seen = true;
+    const auto form = first.nebulaOpening.form;
+    for (int i = 0; i < 2; ++i)
+        delete first.createEditor();
+    juce::MemoryBlock project;
+    first.getStateInformation (project);
+    first.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
+    CHECK (first.nebulaOpening.seen);
+    CHECK (first.nebulaOpening.form == form);
+
+    second.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
+    CHECK_FALSE (second.nebulaOpening.seen);
+}

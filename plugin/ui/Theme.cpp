@@ -57,4 +57,13 @@ MenuLook::MenuLook()
 
 juce::Font MenuLook::getPopupMenuFont() { return textFont (17.0f); }
 
+// A menu tells nobody which item is highlighted, except by drawing it.
+void MenuLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area, bool highlighted, const juce::PopupMenu::Item& item,
+                                             const juce::PopupMenu::Options& options)
+{
+    LookAndFeel_V4::drawPopupMenuItemWithOptions (g, area, highlighted, item, options);
+    if (const auto* hint = dynamic_cast<const ItemHint*> (item.customCallback.get()); hint != nullptr && highlighted)
+        juce::NullCheckedInvocation::invoke (onHint, hint->text);
+}
+
 } // namespace nebula::ui

@@ -63,7 +63,7 @@ private:
 class PositionPanel final : public juce::Component
 {
 public:
-    PositionPanel (NebulaProcessor&, juce::LookAndFeel& menuLook);
+    PositionPanel (NebulaProcessor&, MenuLook& menuLook);
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);
     void advance (const Reading&, bool rangeIsMoved);
@@ -87,7 +87,7 @@ private:
 class ModulationPanel final : public juce::Component
 {
 public:
-    ModulationPanel (NebulaProcessor&, juce::LookAndFeel& menuLook);
+    ModulationPanel (NebulaProcessor&, MenuLook& menuLook);
     void setSynced (bool);
     void resized() override;
     void paint (juce::Graphics&) override;
@@ -95,7 +95,7 @@ public:
 private:
     struct Lfo
     {
-        Lfo (NebulaProcessor&, int number, juce::LookAndFeel&);
+        Lfo (NebulaProcessor&, int number, MenuLook&);
         std::array<juce::Component*, 5> parts() { return { &target, &shape, &rate, &depth, &phase }; }
 
         ChoiceBox target, shape;
@@ -127,7 +127,7 @@ private:
 class AdvView final : public juce::Component
 {
 public:
-    AdvView (NebulaProcessor&, juce::LookAndFeel& menuLook);
+    AdvView (NebulaProcessor&, MenuLook& menuLook);
     ~AdvView() override;
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);

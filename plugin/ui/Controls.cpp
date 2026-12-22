@@ -1,5 +1,7 @@
 #include "Controls.h"
 
+#include "Hints.h"
+
 #include "Formats.h"
 
 namespace nebula::ui
@@ -151,6 +153,7 @@ Tabs::Tabs (const juce::String& a, const juce::String& b) : first (a), second (b
     {
         tab->setComponentID (tab->getName());
         tab->setTitle (tab->getName());
+        tab->setHelpText ("Shows the settings of " + tab->getName());
         tab->setMouseClickGrabsKeyboardFocus (false);
         tab->setClickingTogglesState (true);
         tab->setRadioGroupId (1);
@@ -183,7 +186,7 @@ void Tabs::Tab::paintButton (juce::Graphics& g, bool highlighted, bool)
     drawFocus (g, *this, area, 6.0f);
 }
 
-ChoiceBox::ChoiceBox (const juce::String& title, juce::RangedAudioParameter& p, juce::LookAndFeel& menuLook)
+ChoiceBox::ChoiceBox (const juce::String& title, juce::RangedAudioParameter& p, MenuLook& menuLook)
     : Button (title), parameter (p), look (menuLook), attachment (p, [this] (float)
       {
           repaint();
@@ -193,6 +196,7 @@ ChoiceBox::ChoiceBox (const juce::String& title, juce::RangedAudioParameter& p, 
 {
     setTitle (title);
     setComponentID (p.getParameterID());
+    setHelpText (hintFor (p.getParameterID()));
     setMouseClickGrabsKeyboardFocus (false);
     attachment.sendInitialUpdate();
 }
@@ -212,11 +216,19 @@ void ChoiceBox::clicked (const juce::ModifierKeys&)
     const auto names = parameter.getAllValueStrings();
     const int current = juce::roundToInt (value());
     for (int i = 0; i < names.size(); ++i)
-        menu.addItem (i + 1, names[i], true, i == current);
+    {
+        juce::PopupMenu::Item item { names[i] };
+        item.setID (i + 1).setTicked (i == current);
+        item.customCallback = new MenuLook::ItemHint { hintForChoice (parameter.getParameterID(), i) };
+        menu.addItem (std::move (item));
+    }
     menu.showMenuAsync (juce::PopupMenu::Options {}.withTargetComponent (this).withMinimumWidth (getScreenBounds().getWidth()),
                         [safe = juce::Component::SafePointer<ChoiceBox> { this }] (int result)
                         {
-                            if (safe != nullptr && result > 0)
+                            if (safe == nullptr)
+                                return;
+                            juce::NullCheckedInvocation::invoke (safe->look.onHint, juce::String {});
+                            if (result > 0)
                                 safe->attachment.setValueAsCompleteGesture (static_cast<float> (result - 1));
                         });
 }
@@ -246,6 +258,7 @@ PushButton::PushButton (const juce::String& name, juce::RangedAudioParameter* p)
     setComponentID (p != nullptr ? p->getParameterID() : name.toLowerCase());
     if (p != nullptr)
     {
+        setHelpText (hintFor (p->getParameterID()));
         setClickingTogglesState (true);
         attachment = std::make_unique<juce::ButtonParameterAttachment> (*p, *this);
     }

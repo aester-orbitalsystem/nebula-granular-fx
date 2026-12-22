@@ -113,6 +113,9 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
         ramp->prepare (std::max (1, static_cast<int> (mixRampSeconds * config.sampleRate)));
     setParams (params);
     reset();
+    if (feed != nullptr)   // a window can open before the first sound
+        feed->setValues ({ config.sampleRate, effectiveSizeMs(), static_cast<float> (overlap), params.texture, params.mix,
+                           params.pitchSemitones, params.freeze, params.stretch });
 }
 
 void GrainEngine::reset()
@@ -973,9 +976,9 @@ void GrainEngine::reportValues()
 {
     if (feed == nullptr)
         return;
-    if (feed->wantsData())
-        feed->setValues ({ config.sampleRate, effectiveSizeMs(), static_cast<float> (overlap), texture, wetAmount,
-                           params.pitchSemitones, holds(), stretch });
+    // Even while the picture is closed, so that it opens with the right ones.
+    feed->setValues ({ config.sampleRate, effectiveSizeMs(), static_cast<float> (overlap), texture, wetAmount,
+                       params.pitchSemitones, holds(), stretch });
     const double start = std::min (grainDelay() + stretchDelay() + roamDelay(), longestDelay()) + (holds() ? 0.0 : wetDelay());
     const double fromTexture = params.sync ? std::floor (textureSteps * static_cast<double> (texture)) * grainInterval : textureSpread (texture) * config.sampleRate;
     feed->setZone ({ static_cast<float> (start / config.sampleRate), static_cast<float> ((fromTexture + range) / config.sampleRate),

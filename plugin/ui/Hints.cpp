@@ -1,0 +1,111 @@
+#include "Hints.h"
+
+#include <map>
+#include <vector>
+
+namespace nebula::ui
+{
+
+namespace
+{
+const std::map<juce::String, const char*> controls
+{
+    { "size", "Length of each grain, from short and chopped to long and smooth" },
+    { "density", "How close together the grains start: separate dots or a thick cloud" },
+    { "position", "How far back in the sound the grains are taken from" },
+    { "pitch", "Transposes the whole processed sound" },
+    { "texture", "Loosens the grains in time, length, level and place" },
+    { "freeze", "Holds the sound, while the recording goes on" },
+    { "mix", "From the dry sound to the processed sound" },
+
+    { "shape", "Swells in slowly on the left, attacks sharply on the right" },
+    { "spread", "Scatters the grains from left to right" },
+    { "jitter", "Makes the grains uneven, so the sound feels less mechanical" },
+    { "reverse", "How many of the grains play backwards" },
+
+    { "range", "Lets the grains pick from a wider stretch of the past" },
+    { "roam", "The moment being read drifts slowly by itself" },
+    { "stretch", "Slows the sound down without changing its pitch" },
+    { "stretchTime", "How long STRETCH slows down before it returns to the present" },
+    { "memory", "Records the grains again, softer and darker on each pass" },
+    { "freezeMode", "What the FREEZE button does" },
+
+    { "algorithm", "Gives the grains a behaviour of their own" },
+    { "driftReach", "How far into the past the sound is pulled" },
+    { "driftRate", "How fast time stretches and tightens" },
+    { "driftWander", "How far the four currents of grains move apart" },
+    { "driftReverse", "Grains play backwards while their current moves into the past" },
+    { "orbitRadius", "How wide and how far away the satellites circle" },
+    { "orbitRate", "How fast the satellites turn around" },
+    { "orbitGap", "How much later each satellite repeats the sound" },
+    { "orbitResonance", "How fast the satellites turn compared with each other" },
+    { "orbitPlay", "With SYNC, the satellites play in turn or all together" },
+    { "haloGlow", "From the grains alone to the halo alone" },
+    { "haloDiffuse", "Blurs each note into the notes around it" },
+    { "haloBloom", "How long the halo takes to die away" },
+    { "haloTint", "Darker halo on the left, brighter on the right" },
+    { "tideFlow", "How far the wave holds parts of the sound back" },
+    { "tideRate", "How fast the wave travels" },
+    { "tideSwell", "How much the wave makes lows and highs rise and fall" },
+    { "tideWaves", "How many waves fit between the lows and the highs" },
+    { "afterExpose", "How strong the images are" },
+    { "afterRate", "How often a new image is taken" },
+    { "afterLinger", "How long the images stay before they are gone" },
+    { "afterBlur", "How much the images darken and dissolve with age" },
+
+    { "lfoTarget", "The control that this LFO moves" },
+    { "lfoShape", "The path that the LFO follows" },
+    { "lfoRate", "How fast the LFO moves" },
+    { "lfoDepth", "How far the LFO moves its target. Below zero, it goes the other way" },
+    { "lfoPhase", "Shifts where the LFO starts in its cycle" },
+
+    { "width", "From mono to extra wide, without touching the dry sound" },
+    { "pan", "Leans the processed sound to one side without losing the other" },
+    { "monoLow", "Keeps everything below this frequency in the centre" },
+    { "inLevel", "Level of the sound going into Nebula" },
+    { "outLevel", "Level of the sound leaving Nebula, dry sound included" },
+};
+
+const std::map<juce::String, std::vector<const char*>> choices
+{
+    { "algorithm", { "The granulator plays alone",
+                     "Time stretches and tightens, while the pitch stays still",
+                     "Three satellites circle in front of you, each with its own moment",
+                     "A long, soft glow opens around every note",
+                     "A wave rolls through the sound, from the lows to the highs",
+                     "The loudest moments leave images that fade one by one" } },
+    { "freezeMode", { "Holds the moment you hear when you press FREEZE", "Repeats the last bar for as long as FREEZE is on" } },
+    { "orbitResonance", { "All three satellites turn at the same speed",
+                          "The middle satellite turns twice as fast as the outer one, the inner four times",
+                          "Closer speeds, so the satellites meet again every two turns" } },
+    { "orbitPlay", { "The satellites take turns, starting again with every bar", "All three satellites play on every step" } },
+    { "lfoShape", { "Round and smooth, back and forth", "Straight and even, back and forth", "Rises steadily, then drops at once",
+                    "Falls steadily, then jumps back up", "Jumps between two values" } },
+};
+
+// What each LFO target moves, in the order of ModTarget.
+const std::vector<const char*> targets { nullptr, "size", "density", "position", "texture", "mix", "driftReach", "driftWander", "shape", "reverse",
+                                         "memory", "stretch", "orbitRadius", "orbitGap", "haloGlow", "haloDiffuse", "haloTint", "tideFlow",
+                                         "tideSwell", "tideWaves", "afterExpose", "afterBlur", "spread", "jitter", "range", "roam", "width", "pan" };
+
+// "lfo2Rate" and "lfo1Rate" are both "lfoRate".
+juce::String plain (const juce::String& id) { return id.startsWith ("lfo") ? "lfo" + id.substring (4) : id; }
+}
+
+juce::String hintFor (const juce::String& id)
+{
+    const auto found = controls.find (plain (id));
+    return found != controls.end() ? found->second : "";
+}
+
+juce::String hintForChoice (const juce::String& parameterID, int choice)
+{
+    const auto id = plain (parameterID);
+    const auto index = static_cast<std::size_t> (choice);
+    if (id == "lfoTarget")
+        return choice == 0 ? "The LFO moves nothing" : index < targets.size() ? hintFor (targets[index]) : juce::String {};
+    const auto found = choices.find (id);
+    return found != choices.end() && index < found->second.size() ? found->second[index] : "";
+}
+
+} // namespace nebula::ui

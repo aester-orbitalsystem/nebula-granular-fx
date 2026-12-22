@@ -21,7 +21,7 @@ int firstWidth()
 }
 
 NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
-    : AudioProcessorEditor (p), processor (p), nebula (p.visualFeed()), header (p), main (p), library (presetsFolder), browser (p, library), adv (p, menuLook),
+    : AudioProcessorEditor (p), processor (p), nebula (p.visualFeed(), p.nebulaOpening), header (p), main (p), library (presetsFolder), browser (p, library), adv (p, menuLook),
       sync (p.parameter (id::sync), [this] (float on)
       {
           main.setSynced (on >= 0.5f);
@@ -60,6 +60,12 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
     browser.onClose = [this] { showBrowser (false); };
     showPreset();
     header.adv.onClick = [this] { showAdv (true); };
+    adv.addMouseListener (&hover, true);
+    menuLook.onHint = [this] (const juce::String& hint)
+    {
+        menuHint = hint;
+        updateHint();
+    };
     header.settings.onClick = [this] { showSettings(); };
     showAdv (false);
     nebula.setMode (static_cast<NebulaMode> (processor.nebulaMode.load()));
@@ -87,6 +93,24 @@ void NebulaEditor::showModulation()
     main.showModulation (modulation, moved);
     adv.showModulation (modulation, moved);
 }
+
+const juce::Component* NebulaEditor::controlAt (const juce::Component& under, juce::Point<int> place)
+{
+    if (under.getHelpText().isNotEmpty())
+        return &under;
+    for (const auto* child : under.getChildren())
+        if (child->isVisible() && child->getHelpText().isNotEmpty() && child->getBounds().contains (place))
+            return child;
+    return nullptr;
+}
+
+void NebulaEditor::showHintOf (const juce::Component* control)
+{
+    hoverHint = control != nullptr ? control->getHelpText() : juce::String {};
+    updateHint();
+}
+
+void NebulaEditor::updateHint() { header.showHint (menuHint.isNotEmpty() ? menuHint : hoverHint); }
 
 void NebulaEditor::showSound (float seconds)
 {

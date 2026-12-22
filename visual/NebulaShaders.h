@@ -368,6 +368,7 @@ void main()
 inline constexpr const char* show = R"glsl(
 uniform sampler2D F;
 uniform float gain,soft;
+uniform vec4 G,H;
 out vec4 o;
 float h(vec2 p)
 {
@@ -385,6 +386,17 @@ void main()
     float l=max(c.r,max(c.g,c.b));
     float k=(1.-exp(-l*1.05))/max(l,1e-4);
     c=mix(c*k,1.-exp(-c*1.05),.45);
+    if(H.w>.002)
+    {
+        vec2 w=world(uv)-G.xy,e=vec2(w.x*H.x+w.y*H.y,w.y*H.x-w.x*H.y)/G.zw;
+        float g=length(e),a=atan(-e.x,-e.y);
+        if(a<0.)a+=6.2832;
+        float off=abs(g-1.)*g/max(1e-3,length(e/G.zw)),back=H.z-a,near=clamp(.55-.45*e.y,.1,1.);
+        vec2 z=vec2(-sin(H.z),-cos(H.z));
+        z=(e-z)*G.zw;
+        float line=back>0.?exp(-off*off/(.0000045*(.6+near)))*(.16+.84*exp(-back*1.1))*smoothstep(0.,.25,a):0.,tip=exp(-dot(z,z)/.00006)+.22*exp(-dot(z,z)/.0011);
+        c+=H.w*near*(mix(vec3(.50,.32,.98),vec3(.93,.88,1.),exp(-max(back,0.)*1.6))*line*.62+vec3(.86,.78,1.)*tip);
+    }
     vec3 bg=vec3(11.,8.,18.)/255.;
     c=bg+c*(1.-bg);
     o=vec4(c+(h(gl_FragCoord.xy)-.5)/255.,1);

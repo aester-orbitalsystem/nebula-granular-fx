@@ -84,7 +84,7 @@ private:
 class ChoiceBox final : public juce::Button
 {
 public:
-    ChoiceBox (const juce::String& title, juce::RangedAudioParameter&, juce::LookAndFeel& menuLook);
+    ChoiceBox (const juce::String& title, juce::RangedAudioParameter&, MenuLook& menuLook);
 
     std::function<void()> onChange;
     float value() const { return parameter.convertFrom0to1 (parameter.getValue()); }
@@ -96,7 +96,7 @@ public:
 
 private:
     juce::RangedAudioParameter& parameter;
-    juce::LookAndFeel& look;
+    MenuLook& look;
     juce::ParameterAttachment attachment;
 };
 

@@ -1,5 +1,6 @@
 #include "NebulaEditor.h"
 #include "NebulaShaders.h"
+#include "ui/Hints.h"
 
 #include <doctest.h>
 
@@ -658,4 +659,59 @@ TEST_CASE ("the views draw")
         w.processor.parameter (*id).setValueNotifyingHost (place);
     w.editor->setWindowPercent (100);
     save ("main-range");
+}
+
+TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
+{
+    Window w;
+    w.editor->showAdv (true);
+    auto& header = dynamic_cast<Header&> (*w.control ("sync").getParentComponent());
+    auto& adv = *w.control ("shape").getParentComponent()->getParentComponent();
+    const auto fits = [&] (const juce::String& hint) {
+        return hint.isNotEmpty() && juce::GlyphArrangement::getStringWidth (Header::hintFont(), hint) <= header.hintArea().getWidth();
+    };
+
+    // Every control, shown now or not. Panels and tab boxes have no line of their own.
+    int count = 0;
+    const std::function<void (juce::Component&)> check = [&] (juce::Component& in)
+    {
+        for (auto* child : in.getChildren())
+        {
+            if (child->getComponentID().isNotEmpty())
+            {
+                w.editor->showHintOf (child);
+                CHECK_MESSAGE (header.shownHint() == child->getHelpText(), child->getComponentID().toStdString());
+                CHECK_MESSAGE (fits (header.shownHint()), child->getComponentID().toStdString());
+                ++count;
+            }
+            check (*child);
+        }
+    };
+    check (adv);
+    CHECK (count == 52);   // 6 for the grain, 7 for POSITION, 22 for the algorithms, 12 for the LFOs, 3 for SPATIAL, IN and OUT
+    // The name below a ring counts as the ring, and a hidden control does not count.
+    auto& size = *w.control ("shape").getParentComponent()->getChildComponent (1);
+    const auto name = size.getBounds().getCentre().withY (size.getBottom() - 8);
+    CHECK_FALSE (size.hitTest (size.getWidth() / 2, size.getHeight() - 8));
+    CHECK (NebulaEditor::controlAt (*size.getParentComponent(), name) == &size);
+    CHECK (NebulaEditor::controlAt (*size.getParentComponent(), { 40, 30 }) == nullptr);
+    auto& hidden = w.control ("haloGlow");
+    CHECK (NebulaEditor::controlAt (*hidden.getParentComponent(), hidden.getBounds().getCentre()) != &hidden);
+
+    w.editor->showHintOf (nullptr);
+    CHECK (header.shownHint().isEmpty());
+
+    for (const char* id : { "algorithm", "freezeMode", "orbitResonance", "orbitPlay", "lfo1Target", "lfo2Target", "lfo1Shape", "lfo2Shape" })
+    {
+        juce::StringArray seen;
+        const auto names = w.processor.parameter ({ id, 1 }).getAllValueStrings();
+        for (int i = 0; i < names.size(); ++i)
+        {
+            CHECK_MESSAGE (fits (hintForChoice (id, i)), (juce::String (id) + " " + names[i]).toStdString());
+            seen.addIfNotAlreadyThere (hintForChoice (id, i));
+        }
+        CHECK (seen.size() == names.size());
+    }
+    CHECK (hintForChoice ("lfo1Target", 27) == hintFor ("pan"));
+    CHECK (hintForChoice ("lfo1Target", 28).isEmpty());
 }

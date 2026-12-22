@@ -29,6 +29,13 @@ public:
     bool create (GetFunction getFunction) { return renderer.create (getFunction); }
     const char* error() const { return renderer.error(); }
 
+    // Call after create(), else the nebula is already there when the first picture comes.
+    // form: any number, the same one gives the same nebula again. orbit: play the opening, a point of light on the ellipse of the logo.
+    // It must play once per loading of the plugin, so the processor remembers it: see the README.
+    void open (std::uint32_t form, bool orbit) { renderer.open (form, orbit); }
+    // True once the opening has been on screen for a second, or when there is none.
+    bool orbitSeen() const { return renderer.orbitSeen(); }
+
     // Frees the OpenGL objects while their context is current. The matter is lost, what was heard is kept.
     void release() { renderer.destroy(); }
 

@@ -27,10 +27,23 @@ public:
     void setWindowPercent (int percent);
     void setNebulaMode (NebulaMode);
     void showModulation();   // moves the marks of the controls that an LFO moves
+    // A ring answers to the mouse only on the ring. Its name counts here too.
+    static const juce::Component* controlAt (const juce::Component& under, juce::Point<int>);
+    void showHintOf (const juce::Component*);   // what a control in ADV does, or nothing
     void showSound (float seconds);   // moves the pictures in ADV
 
 private:
+    struct HoverListener final : juce::MouseListener
+    {
+        explicit HoverListener (NebulaEditor& e) : editor (e) {}
+        void mouseEnter (const juce::MouseEvent& e) override { editor.showHintOf (controlAt (*e.eventComponent, e.getPosition())); }
+        void mouseMove (const juce::MouseEvent& e) override { mouseEnter (e); }
+        void mouseExit (const juce::MouseEvent&) override { editor.showHintOf (nullptr); }
+        NebulaEditor& editor;
+    };
+
     void showSettings();
+    void updateHint();
     void applyFade();
     void timerCallback() override;
 
@@ -44,6 +57,8 @@ private:
     PresetLibrary library;
     PresetBrowser browser;
     AdvView adv;
+    HoverListener hover { *this };
+    juce::String hoverHint, menuHint;   // an open menu comes first
     juce::ParameterAttachment sync;
     ViewFade fade;
     ViewFade browserFade;   // from the controls of MAIN to the presets

@@ -53,6 +53,17 @@ class MenuLook final : public juce::LookAndFeel_V4
 public:
     MenuLook();
     juce::Font getPopupMenuFont() override;
+    void drawPopupMenuItemWithOptions (juce::Graphics&, const juce::Rectangle<int>&, bool highlighted, const juce::PopupMenu::Item&,
+                                       const juce::PopupMenu::Options&) override;
+
+    // What the item says about itself. It does not change what choosing the item does.
+    struct ItemHint final : juce::PopupMenu::CustomCallback
+    {
+        explicit ItemHint (const juce::String& t) : text (t) {}
+        bool menuItemTriggered() override { return true; }
+        const juce::String text;
+    };
+    std::function<void (const juce::String&)> onHint;   // the hint of the item under the mouse or the arrow keys, or nothing once the menu closes
 };
 
 } // namespace nebula::ui

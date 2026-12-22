@@ -3,6 +3,7 @@
 #include "GrainEngine.h"
 #include "Parameters.h"
 #include "Presets.h"
+#include "ui/NebulaOpening.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -47,6 +48,7 @@ public:
     void setPreset (const nebula::Preset&);   // without changing the sound
     bool differsFrom (const nebula::Preset&) const;
 
+    nebula::ui::NebulaOpening nebulaOpening;
     std::atomic<int> windowWidth { 0 };               // saved with the project; 0 = never opened
     std::atomic<int> nebulaMode { 0 };                // a NebulaMode, saved too
 

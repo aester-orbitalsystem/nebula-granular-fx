@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 13: the grain engine with its GRAIN ENGINE, POSITION and SPATIAL panels, IN and OUT levels, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE), and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
+This is stage 14: the grain engine with its GRAIN ENGINE, POSITION and SPATIAL panels, IN and OUT levels, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE), and a VST3 plugin with the MAIN view, the live nebula, and an ADV view on frosted glass over that same nebula.
 
 ## Build and test
 
@@ -49,6 +49,8 @@ build/nebula-preview guitar.wav size=500 freeze=On
 ```
 
 In the window, dragging up or down turns a ring, 600 design pixels for its whole range, Shift makes it 4.5 times finer, a notch of the wheel moves it by 1.5 % or by one note, and double-click resets. Right-click opens the host's own menu for that parameter, if it has one. The gear sets the window size and the nebula's quality, both saved with the project, and its menu shows how many pictures a second the nebula draws. The nebula draws in its own OpenGL 3.2 area. If the computer cannot offer that, the area stays plain and everything else works.
+
+In ADV the same nebula goes on behind the panels. `plugin/ui/Glass` takes its finished picture, spreads it over the window, and blurs and limits it where a panel lies, so text keeps a contrast of at least 4.5 to 1. It does not depend on how the nebula is drawn. The panels are children of `NebulaView`, and JUCE paints them over the glass.
 
 The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed.h`: the finished sound, every grain that starts, and the current values after modulation. It never waits, and it sends nothing while the nebula is hidden.
 

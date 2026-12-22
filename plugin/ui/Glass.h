@@ -1,0 +1,44 @@
+#pragma once
+
+#include <juce_opengl/juce_opengl.h>
+
+namespace nebula::ui
+{
+
+// Puts the finished picture of the nebula on the screen. In MAIN it is copied as it is. In ADV it opens up behind
+// the whole view, a little darker, and what lies under a panel is seen through frosted glass. It knows nothing
+// about how the nebula is drawn. Use it on the OpenGL thread only.
+class Glass
+{
+public:
+    static constexpr int mostPanels = 8;
+
+    struct Layout
+    {
+        juce::Rectangle<float> strip;                         // the nebula's place in MAIN
+        std::array<juce::Rectangle<float>, mostPanels> panels {};
+        int numPanels = 0;
+        float corner = 0.0f;
+        float open = 0.0f;                                    // 0 = MAIN, 1 = ADV
+    };
+
+    // False when the graphics driver refuses.
+    bool create (juce::OpenGLContext&);
+    void release();
+
+    // Draw the picture into the framebuffer returned, then call finish(). 0 means that there is none.
+    unsigned begin (int width, int height);
+    // Everything is in pixels, from the upper left corner.
+    void finish (unsigned framebuffer, int width, int height, const Layout&);
+
+private:
+    std::unique_ptr<juce::OpenGLShaderProgram> build (const char* fragment);
+    void fill (juce::OpenGLShaderProgram&, unsigned framebuffer, unsigned texture, int width, int height);
+
+    juce::OpenGLContext* context = nullptr;
+    std::unique_ptr<juce::OpenGLShaderProgram> blur, show;
+    juce::OpenGLFrameBuffer picture, across, soft;
+    unsigned vertices = 0;
+};
+
+} // namespace nebula::ui

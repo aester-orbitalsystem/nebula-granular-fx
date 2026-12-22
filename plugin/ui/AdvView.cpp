@@ -476,6 +476,14 @@ void AdvView::advance (float seconds)
     algorithm.showImages (feed.images());
 }
 
+std::vector<juce::Rectangle<float>> AdvView::panels() const
+{
+    std::vector<juce::Rectangle<float>> places;
+    for (const auto* panel : std::initializer_list<const juce::Component*> { &grain, &position, &algorithm, &modulation, &spatial })
+        places.push_back (panel->getBounds().toFloat());
+    return places;
+}
+
 void AdvView::resized()
 {
     in.setBounds (56 - LevelBar::width / 2, 88, LevelBar::width, LevelBar::height);

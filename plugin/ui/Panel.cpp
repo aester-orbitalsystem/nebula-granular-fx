@@ -34,10 +34,10 @@ juce::Rectangle<float> pictureArea (const juce::Component& panel, bool besideBox
 void drawPanel (juce::Graphics& g, const juce::Component& panel)
 {
     const auto area = panel.getLocalBounds().toFloat();
-    g.setColour (colour::panel);
-    g.fillRoundedRectangle (area, 10.0f);
+    g.setColour (colour::glass);
+    g.fillRoundedRectangle (area, panelCorner);
     g.setColour (colour::line);
-    g.drawRoundedRectangle (area.reduced (0.5f), 10.0f, 1.0f);
+    g.drawRoundedRectangle (area.reduced (0.5f), panelCorner, 1.0f);
     drawText (g, panel.getTitle(), mediumFont (16.0f, 0.16f), colour::ink, { 28.0f, 22.0f, 200.0f, 22.0f }, juce::Justification::centredLeft);
 }
 

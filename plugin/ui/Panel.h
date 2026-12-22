@@ -13,6 +13,7 @@ inline constexpr Knob::Style panelKnob { .diameter = 80.0f, .valueSize = 15.0f, 
 Knob::Style centred (Knob::Style);
 
 void placeKnobs (const juce::Component& panel, std::initializer_list<Knob*>);
+inline constexpr float panelCorner = 10.0f;
 // Row 0 is beside the title.
 void placeSideBox (const juce::Component& panel, juce::Component& box, int row);
 juce::Rectangle<float> pictureArea (const juce::Component& panel, bool besideBoxes);

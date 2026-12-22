@@ -526,6 +526,48 @@ TEST_CASE ("the new settings are neutral in a new project, and SYNC gives RANGE 
     CHECK (w.processor.settings().rangeNote.inQuarters (4.0) == doctest::Approx (1.0));
 }
 
+TEST_CASE ("ADV lies on the nebula, which covers MAIN's controls and then gives them back")
+{
+    Window w;
+    w.editor->setNebulaMode (NebulaMode::off);
+    w.editor->setWindowPercent (100);
+    auto& nebula = *w.control ("shape").findParentComponentOfClass<NebulaView>();
+    const auto strip = nebula.getBounds();
+    const auto whole = w.editor->getLocalBounds();
+    CHECK (strip.getHeight() < whole.getHeight() / 2 + 1);
+    const auto mix = w.editor->getLocalArea (&w.control ("mix"), w.control ("mix").getLocalBounds());
+    CHECK_FALSE (nebula.getBounds().intersects (mix));
+
+    w.editor->showAdv (true);
+    CHECK (nebula.getBounds() == whole.withTop (strip.getY()));
+    CHECK (nebula.getBounds().contains (mix));
+    // Its controls get the clicks, where they are seen.
+    w.editor->setVisible (true);
+    const auto shape = w.editor->getLocalArea (&w.control ("shape"), w.control ("shape").getLocalBounds());
+    auto* clicked = w.editor->getComponentAt (shape.getCentre());
+    REQUIRE (clicked != nullptr);
+    CHECK ((clicked == &w.control ("shape") || w.control ("shape").isParentOf (clicked)));
+
+    w.editor->setWindowPercent (150);
+    CHECK (nebula.getBottom() == w.editor->getHeight());
+    w.editor->setWindowPercent (100);
+    w.editor->showAdv (false);
+    CHECK (nebula.getBounds() == strip);
+}
+
+// The glass lets no colour of the nebula pass .34, and the panel's own tint goes over it.
+TEST_CASE ("text on the glass stays readable over the brightest nebula")
+{
+    const auto light = [] (juce::Colour c)
+    {
+        const auto linear = [] (float v) { return v <= 0.04045f ? v / 12.92f : std::pow ((v + 0.055f) / 1.055f, 2.4f); };
+        return 0.2126f * linear (c.getFloatRed()) + 0.7152f * linear (c.getFloatGreen()) + 0.0722f * linear (c.getFloatBlue());
+    };
+    const auto behind = juce::Colour::fromFloatRGBA (0.34f, 0.34f, 0.34f, 1.0f).overlaidWith (colour::glass);
+    for (const auto text : { colour::ink, colour::muted })
+        CHECK ((light (text) + 0.05f) / (light (behind) + 0.05f) >= 4.5f);
+}
+
 // Set NEBULA_SNAPSHOTS to a folder to look at the views.
 TEST_CASE ("the views draw")
 {

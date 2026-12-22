@@ -14,6 +14,7 @@ namespace colour
 {
 inline const juce::Colour background { 0xff100c1a };
 inline const juce::Colour panel { 0xff130e1e };
+inline const juce::Colour glass { panel.withAlpha (0.45f) };   // over the blurred nebula
 inline const juce::Colour field { 0xff140f20 };
 inline const juce::Colour ink { 0xffece7f6 };
 inline const juce::Colour muted { 0xffa79fbc };

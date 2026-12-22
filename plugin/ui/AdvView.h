@@ -134,6 +134,7 @@ public:
     void advance (float seconds);   // moves the pictures; call about 30 times a second while visible
     void resized() override;
     void visibilityChanged() override;
+    std::vector<juce::Rectangle<float>> panels() const;   // the places that are glass
 
 private:
     NebulaProcessor& processor;

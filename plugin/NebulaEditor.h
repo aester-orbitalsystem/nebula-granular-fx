@@ -32,7 +32,7 @@ private:
     juce::SharedResourcePointer<Typefaces> typefaces;
     MenuLook menuLook;
     juce::Component content;   // scaled
-    NebulaView nebula;         // not scaled, because it draws at the screen's own resolution
+    NebulaView nebula;         // not scaled, because it draws at the screen's own resolution. ADV is inside it.
     Header header;
     MainView main;
     AdvView adv;

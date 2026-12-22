@@ -46,11 +46,11 @@ public:
 
     // While engaged, the output is late by latency() samples.
     bool isEngaged() const { return engaged; }
-    int latency() const { return size + hop / 2; }
+    int latency() const { return size + hop; }
 
     // Call at fixed samples. cycles is the place of the waves heard samplesAhead() from now.
     void advance (double cycles);
-    double samplesAhead() const { return size / 2 + hop / 2; }
+    double samplesAhead() const { return size / 2 + hop; }
 
     void process (float* left, float* right, int numSamples);
     // The untouched grains, but as late as the output. Call before process, with the same samples.

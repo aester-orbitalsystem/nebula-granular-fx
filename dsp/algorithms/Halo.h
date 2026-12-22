@@ -73,6 +73,7 @@ private:
     double gathered = 0.0;
     std::vector<Complex> before;          // the last spectrum, as one channel
     std::vector<float> frequency, phase, steadiness;  // of the partial at each bin: turns per hop, and turns
+    std::vector<float> settled, pull;     // the phase a partial settles at, and how much of the way it goes at once
     std::vector<int> peaks;
     std::vector<Complex> circle;
     std::int64_t time = 0;

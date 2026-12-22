@@ -24,7 +24,7 @@ void TideMixer::prepare (double sampleRate)
 {
     rate = sampleRate;
     size = 1 << std::max (8, static_cast<int> (std::lround (std::log2 (spectrumSeconds * rate))));
-    hop = size / 4;
+    hop = size / 8;
     bins = size / 2 + 1;
     fourier.prepare (size);
 
@@ -134,11 +134,11 @@ void TideMixer::advance (double cycles)
         return;
     }
     cyclesNow = cycles;
-    // The work on one spectrum is spread evenly over half a hop.
+    // The work on one spectrum is spread evenly over one hop.
     const int at = static_cast<int> (time % hop);
     if (at == 0)
         work.restart();
-    work.run (*this, static_cast<double> (at + interval) / (hop / 2));
+    work.run (*this, static_cast<double> (at + interval) / hop);
 }
 
 void TideMixer::takeFrame (int, int from, int to)
@@ -334,8 +334,8 @@ void TideMixer::addFrame (int, int from, int to)
 {
     if (silent)
         return;
-    const float gain = static_cast<float> (std::sqrt (after > 0.0 ? before / after : 1.0)) / 1.5f / static_cast<float> (size);
-    const auto start = time - time % hop + hop / 2;
+    const float gain = static_cast<float> (std::sqrt (after > 0.0 ? before / after : 1.0)) / 3.0f / static_cast<float> (size);
+    const auto start = time - time % hop + hop;
     for (int i = from; i < to; ++i)
     {
         const auto target = static_cast<std::size_t> ((start + i) & (2 * size - 1));

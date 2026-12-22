@@ -243,3 +243,15 @@ TEST_CASE ("HALO also starts when it is switched on in the middle of a buffer gr
         CHECK (rms (out.left, 48000 * 3) > 0.2);
     }
 }
+
+TEST_CASE ("no held note is lost or swells up where the halo meets the grains")
+{
+    // With the phases left to chance, some of these notes lost 6 dB.
+    for (int semitone = 0; semitone < 12; ++semitone)
+    {
+        const auto in = tone (110.0 * std::exp2 (semitone / 12.0), 5);
+        const double plain = decibels (rms (in, 48000 * 3));
+        CAPTURE (semitone);
+        CHECK (std::abs (decibels (rms (play (haloed (0.45f), in).left, 48000 * 3)) - plain) < 1.5);
+    }
+}

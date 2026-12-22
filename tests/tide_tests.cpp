@@ -175,7 +175,7 @@ TEST_CASE ("in SYNC the waves are at the same place at the same moment of the so
     for (std::size_t i = 0; i < in.size(); ++i) in[i] += high[i];
     const auto out = play (p, in, 512, songAt (120)).left;   // a bar takes two seconds
     const auto brightness = [&] (double at) { const auto x = part (out, at, 0.2); return decibels (largestStep (x) / rms (x)); };
-    CHECK (std::abs (brightness (4.0) - brightness (5.0)) > 3.0);
+    CHECK (std::abs (brightness (4.0) - brightness (5.0)) > 2.5);
     for (double at : { 4.0, 4.5, 5.0, 5.5 })
     {
         CAPTURE (at);

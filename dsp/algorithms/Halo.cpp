@@ -20,6 +20,11 @@ constexpr float mostTint = 5.0f;              // 15 dB
 constexpr double middleHz = 120.0, wideHz = 520.0;   // below the first the halo is mono, above the second it is wide
 constexpr int partialReach = 3;                // bins on each side of a peak that belong to it
 constexpr int circleSize = 4096;
+// A partial of the halo settles a quarter turn away from the same partial in the grains. The two then always add
+// up in power. With a phase left to chance, some held notes would lose 6 dB and others gain 3.
+constexpr float quarterTurn = 0.25f;
+constexpr float settling = 0.25f;              // of the way, for each spectrum
+constexpr double newNote = 4.0;                // this much more energy than the halo holds: go there at once
 
 // Moves a phase, in turns, to 0 up to 1.
 float wrapped (float turns) { return turns - std::floor (turns); }
@@ -36,7 +41,7 @@ void HaloMixer::prepare (double sampleRate)
 {
     rate = sampleRate;
     size = 1 << std::max (10, static_cast<int> (std::lround (std::log2 (spectrumSeconds * rate))));
-    hop = size / 4;
+    hop = size / 8;
     bins = size / 2 + 1;
     fourier.prepare (size);
     const int passes = fourier.numPasses();
@@ -50,7 +55,7 @@ void HaloMixer::prepare (double sampleRate)
     };
     work.add (&HaloMixer::takeFrame, 0, size, 1.0);
     addTransform (0);
-    work.add (&HaloMixer::measure, 0, bins, 45.0);
+    work.add (&HaloMixer::measure, 0, bins, 65.0);
     work.add (&HaloMixer::hold, 0, bins, 9.0);
     work.add (&HaloMixer::findPartials, 0, bins, 3.5);
     work.add (&HaloMixer::turnPartials, 0, 1, 2.0 * bins);
@@ -97,6 +102,8 @@ void HaloMixer::prepare (double sampleRate)
     before.resize (b);
     frequency.resize (b);
     phase.resize (b);
+    settled.assign (b, 0.0f);
+    pull.assign (b, 0.0f);
     steadiness.assign (b, 1.0f);
     peaks.reserve (b);
     core.prepare (std::max (1, static_cast<int> (fadeSeconds * rate)));
@@ -124,7 +131,7 @@ void HaloMixer::clear()
     for (std::size_t k = 0; k < phase.size(); ++k)
     {
         phase[k] = random.next();
-        frequency[k] = 0.25f * static_cast<float> (k % 4);
+        frequency[k] = 0.125f * static_cast<float> (k % 8);
     }
     time = 0;
     work.restart();
@@ -176,11 +183,11 @@ void HaloMixer::advance()
         return;
     }
 
-    // The work on one spectrum is spread evenly over half a hop.
+    // The work on one spectrum is spread evenly over one hop.
     const int at = static_cast<int> (time % hop);
     if (at == 0)
         work.restart();
-    work.run (*this, static_cast<double> (at + interval) / (hop / 2));
+    work.run (*this, static_cast<double> (at + interval) / hop);
 }
 
 // The oldest samples are taken first, before new ones overwrite them.
@@ -211,6 +218,7 @@ void HaloMixer::measure (int, int from, int to)
 {
     const auto& spectrum = fourier.spectrum();
     const Complex aside = std::polar (1.0f, 0.5f);
+    constexpr float asideTurns = 0.25f / (2.0f * std::numbers::pi_v<float>);   // what it adds to a sound in the middle
     for (int i = from; i < to; ++i)
     {
         const auto k = static_cast<std::size_t> (i);
@@ -230,11 +238,18 @@ void HaloMixer::measure (int, int from, int to)
 
         // The turn since the last spectrum tells the true frequency, much finer than the bins.
         const auto now = left + right * aside;
-        if (hasBefore && leftEnergy + rightEnergy > 0.3 * (held[0][k] + held[1][k]))
+        pull[k] = 0.0f;
+        // Both sides of the comparison have TINT in them, or a note that TINT raises would drift off its pitch.
+        const double sounding = scale * (measured[0][k] + measured[1][k]), holding = held[0][k] + held[1][k];
+        if (hasBefore && sounding > 0.3 * holding)
         {
-            const float expected = 0.25f * static_cast<float> (i % 4);
+            const float expected = 0.125f * static_cast<float> (i % 8);
             const float turned = std::arg (now * std::conj (before[k])) / (2.0f * std::numbers::pi_v<float>) - expected;
             frequency[k] = expected + turned - std::round (turned);
+            // The phase in the middle of the frame, moved on to the middle of the frame that will be heard.
+            const float middle = std::arg (now) / (2.0f * std::numbers::pi_v<float>) - asideTurns + 0.5f * static_cast<float> (i & 1);
+            settled[k] = wrapped (middle + static_cast<float> (size / hop + 1) * frequency[k] + quarterTurn);
+            pull[k] = sounding > newNote * holding ? 1.0f : settling;
         }
         before[k] = now;
     }
@@ -287,7 +302,7 @@ void HaloMixer::turnPartials (int, int, int)
         for (int i = first; i < last; ++i)
         {
             phase[static_cast<std::size_t> (i)] = random.next();
-            steadiness[static_cast<std::size_t> (i)] = 2.0f;   // adds up in power, not in level
+            steadiness[static_cast<std::size_t> (i)] = 2.8284f;   // adds up in power, not in level
         }
     };
     for (std::size_t p = 0; p < peaks.size(); ++p)
@@ -295,7 +310,10 @@ void HaloMixer::turnPartials (int, int, int)
         const int peak = peaks[p];
         const int first = std::max (from, peak - partialReach);
         const int last = std::min (p + 1 < peaks.size() ? (peak + peaks[p + 1]) / 2 + 1 : bins, peak + partialReach + 1);
-        const float turns = wrapped (phase[static_cast<std::size_t> (peak)] + frequency[static_cast<std::size_t> (peak)]);
+        const auto k = static_cast<std::size_t> (peak);
+        float turns = wrapped (phase[k] + frequency[k]);
+        const float off = settled[k] - turns;
+        turns = wrapped (turns + pull[k] * (off - std::round (off)));
         setFree (from, first);
         std::fill (phase.begin() + first, phase.begin() + last, turns);
         std::fill (steadiness.begin() + first, steadiness.begin() + last, 1.0f);
@@ -348,8 +366,8 @@ void HaloMixer::build (int, int from, int to)
     auto& spectrum = fourier.spectrum();
     // Overlapping frames of the steady layer add up in level, and those of the diffuse one in power.
     const float angle = 0.5f * std::numbers::pi_v<float> * frameDiffuse;
-    const float steadyGain = std::cos (angle) / 1.5f / static_cast<float> (size);
-    const float diffuseGain = std::sin (angle) / 0.75f / static_cast<float> (size);
+    const float steadyGain = std::cos (angle) / 3.0f / static_cast<float> (size);
+    const float diffuseGain = std::sin (angle) / 1.0607f / static_cast<float> (size);
     const auto turned = [this] (float turns) { return circle[static_cast<std::size_t> (wrapped (turns) * circleSize) & (circleSize - 1)]; };
     for (int i = from; i < to; ++i)
     {
@@ -379,7 +397,7 @@ void HaloMixer::addFrame (int, int from, int to)
 {
     if (silent)
         return;
-    const auto start = time - time % hop + hop / 2;
+    const auto start = time - time % hop + hop;
     for (int i = from; i < to; ++i)
     {
         const auto target = static_cast<std::size_t> ((start + i) & (2 * size - 1));

@@ -1,0 +1,52 @@
+name: Something went wrong
+description: A crash, a strange sound, a display problem or a failed installation. En français, c'est très bien aussi.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing Nebula. English or French, both are fine. This page is public, so leave out anything private.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what Nebula did instead. You can drop a screenshot here.
+    validations:
+      required: true
+  - type: dropdown
+    id: often
+    attributes:
+      label: Does it happen again?
+      options:
+        - Every time
+        - Sometimes
+        - Only once so far
+        - I have not tried again
+    validations:
+      required: true
+  - type: input
+    id: daw
+    attributes:
+      label: Your DAW and its version
+      placeholder: FL Studio 2025, Ableton Live 12, Reaper 7…
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Nebula's version
+      description: It is in the name of the file you downloaded, and in Windows Settings, Apps, if you used the installer.
+      placeholder: 0.1.0-alpha.1
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Windows version and graphics card
+      description: The graphics card matters most when the nebula is slow, or does not show.
+      placeholder: Windows 11, GeForce RTX 3060
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything that helps to find it
+      description: Settings, sample rate, buffer size, tempo. A preset that shows the problem helps a lot. GitHub only accepts it inside a .zip.

@@ -37,9 +37,9 @@ On some Windows 11 computers, Smart App Control blocks unsigned software with no
 
 `SHA256SUMS.txt` in each release lets you check a download: `Get-FileHash <file>` in PowerShell must print the same value.
 
-## Report a problem
+## Tell us what you think
 
-Open an [issue](../../issues) with your DAW and its version, your Windows version, what you did and what happened. A preset file that shows the problem helps a lot.
+**[Report a problem or share an idea](../../issues/new/choose)**, in English or French. Two short forms ask for what we need. They require a free GitHub account.
 
 ## Build
 

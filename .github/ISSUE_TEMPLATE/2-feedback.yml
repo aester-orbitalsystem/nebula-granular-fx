@@ -1,0 +1,24 @@
+name: An opinion or an idea
+description: What you like, what is missing, what felt unclear. En français, c'est très bien aussi.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing Nebula. English or French, both are fine. This page is public. Answer only what you want to.
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Your opinion or your idea
+      description: For an idea, say what you were trying to do in your music.
+    validations:
+      required: true
+  - type: textarea
+    id: unclear
+    attributes:
+      label: Was anything unclear or hard to find?
+  - type: input
+    id: use
+    attributes:
+      label: What did you use it on, and in which DAW?
+      placeholder: Guitar and pads, in FL Studio

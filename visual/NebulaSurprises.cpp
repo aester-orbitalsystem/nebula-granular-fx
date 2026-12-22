@@ -37,7 +37,7 @@ void NebulaRenderer::collapse (const Hearing& sound, const Controls& controls, f
         return;
     if (! nova)
     {
-        nova.emplace();
+        nova = Nova {};
         nova->x = eyeX * 0.5f;
         nova->y = eyeY * 0.25f;
     }
@@ -58,7 +58,7 @@ void NebulaRenderer::collapse (const Hearing& sound, const Controls& controls, f
         if (before < dark && n.burst >= dark)
         {
             if (random() < holeChance (controls.density))
-                n.hole.emplace();
+                n.hole = Hole {};
             reform (controls);
         }
         if (n.burst > (n.hole ? holeLives + 8.0f : 6.0f) && ! surprises.hold)

@@ -54,6 +54,11 @@ void AfterimageMixer::prepare (double sampleRate)
         image.left.assign (static_cast<std::size_t> (frames), 0.0f);
         image.right.assign (static_cast<std::size_t> (frames), 0.0f);
     }
+    const auto compared = static_cast<std::size_t> (span / coarseStep()) + 1, starts = static_cast<std::size_t> (2 * reach / coarseStep()) + 1;
+    before.assign (compared, 0.0f);
+    read.assign (starts + compared, 0.0f);
+    products.assign (starts, 0.0f);
+    others.assign (starts, 0.0f);
     energies.assign (std::max<std::size_t> (1, static_cast<std::size_t> (energySeconds * rate / interval)), 0.0f);
     gliding = smoothing (0.02, rate);
     rise = smoothing (0.02, rate);
@@ -251,41 +256,65 @@ void AfterimageMixer::copy (Image& image, const CaptureBuffer& source)
 }
 
 // Moves a start by up to 20 ms, so the grain goes on where the wave of the last one is.
-int AfterimageMixer::alignedStart (Image& image, int wanted) const
+int AfterimageMixer::alignedStart (Image& image, int wanted)
 {
     const int reference = image.last + image.sinceLast;
     if (image.last < 0 || reference + span > frames)
         return wanted;
     const int first = std::max (0, wanted - reach), last = std::min (frames - grainLength, wanted + reach);
+    const int coarse = coarseStep();
     const auto mono = [&] (int at) { return image.left[static_cast<std::size_t> (at)] + image.right[static_cast<std::size_t> (at)]; };
-    const auto likeness = [&] (int start, int step)
+    const auto compared = static_cast<std::size_t> ((span + coarse - 1) / coarse);
+    float energy = 1.0e-9f;
+    for (std::size_t i = 0; i < compared; ++i)
     {
-        float product = 0.0f, energy = 1.0e-9f, other = 1.0e-9f;
-        for (int i = 0; i < span; i += step)
-        {
-            const float before = mono (reference + i), after = mono (start + i);
-            product += before * after;
-            energy += before * before;
-            other += after * after;
-        }
-        return product / std::sqrt (energy * other);
-    };
-    const int coarse = std::max (1, static_cast<int> (rate / 8000.0));
+        before[i] = mono (reference + static_cast<int> (i) * coarse);
+        energy += before[i] * before[i];
+    }
+
     int best = wanted;
     float most = -2.0f;
-    for (int start = first; start <= last; start += coarse)
-        if (const float value = likeness (start, coarse); value > most)
+    // Compares all the starts of a row at once, which is much faster than one by one.
+    const auto compare = [&] (int start, int step, std::size_t starts)
+    {
+        std::fill_n (products.begin(), starts, 0.0f);
+        std::fill_n (others.begin(), starts, 1.0e-9f);
+        const auto add = [&] (const float* after, float played)
         {
-            most = value;
-            best = start;
-        }
-    const int centre = best, fine = std::max (1, coarse / 4);
-    for (int start = std::max (first, centre - coarse + 1); start <= std::min (last, centre + coarse - 1); start += fine)
-        if (const float value = likeness (start, coarse); value > most)
+            for (std::size_t j = 0; j < starts; ++j)
+            {
+                products[j] += played * after[j];
+                others[j] += after[j] * after[j];
+            }
+        };
+        if (step == coarse)   // each start reads what the one before it reads, one step on
         {
-            most = value;
-            best = start;
+            for (std::size_t i = 0; i < starts + compared - 1; ++i)
+                read[i] = mono (start + static_cast<int> (i) * step);
+            for (std::size_t i = 0; i < compared; ++i)
+                add (read.data() + i, before[i]);
         }
+        else
+        {
+            for (std::size_t i = 0; i < compared; ++i)
+            {
+                for (std::size_t j = 0; j < starts; ++j)
+                    read[j] = mono (start + static_cast<int> (j) * step + static_cast<int> (i) * coarse);
+                add (read.data(), before[i]);
+            }
+        }
+        for (std::size_t j = 0; j < starts; ++j)
+            if (const float value = products[j] / std::sqrt (energy * others[j]); value > most)
+            {
+                most = value;
+                best = start + static_cast<int> (j) * step;
+            }
+    };
+    if (last >= first)
+        compare (first, coarse, static_cast<std::size_t> ((last - first) / coarse) + 1);
+    const int fine = std::max (1, coarse / 4), from = std::max (first, best - coarse + 1), to = std::min (last, best + coarse - 1);
+    if (to >= from)
+        compare (from, fine, static_cast<std::size_t> ((to - from) / fine) + 1);
     image.alike += 0.3f * (std::clamp (most, 0.0f, 1.0f) - image.alike);
     return best;
 }

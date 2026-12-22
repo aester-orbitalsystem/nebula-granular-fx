@@ -3,6 +3,7 @@
 #include "../core/CaptureBuffer.h"
 #include "../scheduler/NoteDivision.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -102,13 +103,15 @@ private:
     void take (std::int64_t number);
     void copy (Image&, const CaptureBuffer&);
     void startGrain (Image&);
-    int alignedStart (Image&, int wanted) const;
+    int alignedStart (Image&, int wanted);
+    int coarseStep() const { return std::max (1, static_cast<int> (rate / 8000.0)); }   // at about 8 kHz
     float dissolved (const Image&) const;
 
     double rate = 48000.0;
     int grainLength = 0, reach = 0, span = 0, wander = 0, frames = 0;
     std::vector<float> window;
     std::array<Image, numSlots> images;
+    std::vector<float> before, read, products, others;   // for alignedStart()
     StartedGrain lastStarted {};
     bool hasStarted = false;
 

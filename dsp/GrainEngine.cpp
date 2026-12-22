@@ -808,14 +808,19 @@ GrainEngine::Continuation GrainEngine::continuation (std::int64_t wanted, std::i
     // 1 where the new grain reads exactly what is playing.
     const auto compare = [&] (const float* left, const float* right)
     {
-        std::array<float, 8> product {}, energy {};   // eight at a time, for speed
-        for (int i = 0; i < count; i += 8)
-            for (int j = 0; j < std::min (8, count - i); ++j)
-            {
-                const auto k = static_cast<std::size_t> (i + j), lane = static_cast<std::size_t> (j);
-                product[lane] += playedLeft[k] * left[k] + playedRight[k] * right[k];
-                energy[lane] += envelope[k] * (left[k] * left[k] + right[k] * right[k]);
-            }
+        constexpr std::size_t lanes = 8;   // eight at a time, so the compiler can use vector instructions
+        std::array<float, lanes> product {}, energy {};
+        const auto add = [&] (std::size_t from, std::size_t n)
+        {
+            for (std::size_t i = 0; i < n; ++i)
+                product[i] += playedLeft[from + i] * left[from + i] + playedRight[from + i] * right[from + i];
+            for (std::size_t i = 0; i < n; ++i)
+                energy[i] += envelope[from + i] * (left[from + i] * left[from + i] + right[from + i] * right[from + i]);
+        };
+        const auto all = static_cast<std::size_t> (count), full = all - all % lanes;
+        for (std::size_t from = 0; from < full; from += lanes)
+            add (from, lanes);
+        add (full, all - full);
         const auto sum = [] (const auto& values) { return std::accumulate (values.begin(), values.end(), 0.0f); };
         return sum (product) / std::sqrt (playedEnergy * (sum (energy) + 1.0e-9f));
     };

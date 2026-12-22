@@ -60,6 +60,7 @@ void NebulaProcessor::prepareToPlay (double sampleRate, int)
     latest.setSize (2, engine.latency());
     latest.clear();
     nextLatest = 0;
+    switchedOff = false;
     updateTail();
 }
 
@@ -88,9 +89,22 @@ void NebulaProcessor::keepInput (const juce::AudioBuffer<float>& audio)
     }
 }
 
+void NebulaProcessor::resume()
+{
+    for (int c = 0; c < 2; ++c)   // the oldest first
+    {
+        auto* samples = latest.getWritePointer (c);
+        std::rotate (samples, samples + nextLatest, samples + latest.getNumSamples());
+    }
+    nextLatest = 0;
+    engine.resume (latest.getReadPointer (0), latest.getReadPointer (1));
+    switchedOff = false;
+}
+
 // The host goes on making up for the latency, so the sound has to leave as late as when Nebula is on.
 void NebulaProcessor::processBlockBypassed (juce::AudioBuffer<float>& audio, juce::MidiBuffer&)
 {
+    switchedOff = true;
     const int inputs = getMainBusNumInputChannels(), outputs = getMainBusNumOutputChannels();
     for (int i = 0; i < audio.getNumSamples(); ++i)
     {
@@ -106,12 +120,14 @@ void NebulaProcessor::processBlockBypassed (juce::AudioBuffer<float>& audio, juc
 void NebulaProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer&)
 {
     const juce::ScopedNoDenormals noDenormals;
-    keepInput (audio);
     const auto transport = readTransport (getPlayHead());
     tempo = transport.bpm;
     engine.setTransport (transport);
     engine.setParams (parameters.read());
     updateTail();
+    if (switchedOff)
+        resume();
+    keepInput (audio);
     engine.process (audio.getArrayOfReadPointers(), getMainBusNumInputChannels(),
                     audio.getArrayOfWritePointers(), getMainBusNumOutputChannels(), audio.getNumSamples());
 }

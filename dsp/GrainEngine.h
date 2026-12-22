@@ -110,6 +110,10 @@ public:
     // Call before each process call when the host reports its tempo or position.
     void setTransport (const Transport& transport);
 
+    // Call when the host starts Nebula again after a pause, with the last latency() samples of the input. The dry
+    // sound goes on from there, instead of from before the pause.
+    void resume (const float* left, const float* right);
+
     // One or two channels in, one or two out. Input and output may be the same memory.
     void process (const float* const* input, int numInputs,
                   float* const* output, int numOutputs, int numSamples);

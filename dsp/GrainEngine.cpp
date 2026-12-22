@@ -1110,6 +1110,24 @@ void GrainEngine::reportRecorded (int numSamples)
     }
 }
 
+void GrainEngine::resume (const float* left, const float* right)
+{
+    const auto read = [this] (const float* samples, int i) { return std::isfinite (samples[i]) ? params.inGain * samples[i] : 0.0f; };
+    const int leaving = outLimiter.latency();   // the older part has already passed MIX and OUT
+    const float gain = (1.0f - wetAmount) * params.outGain;
+    for (int i = 0; i < leaving; ++i)
+    {
+        float l = gain * read (left, i), r = gain * read (right, i);
+        outLimiter.process (l, r, params.inGain > 1.0f || params.outGain > 1.0f);
+    }
+    nextWaiting = 0;
+    for (std::size_t i = 0; i < waiting.size(); ++i)
+    {
+        const int at = leaving + static_cast<int> (i);
+        waiting[i] = { read (left, at), read (right, at), wetAmount, params.outGain };
+    }
+}
+
 void GrainEngine::process (const float* const* input, int numInputs,
                            float* const* output, int numOutputs, int numSamples)
 {

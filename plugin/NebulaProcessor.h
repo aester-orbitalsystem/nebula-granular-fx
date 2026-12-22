@@ -56,6 +56,7 @@ public:
 private:
     void updateTail();
     void keepInput (const juce::AudioBuffer<float>&);
+    void resume();
     template <typename Visit> void visitPresetParameters (Visit&&) const;
 
     juce::AudioProcessorValueTreeState state;
@@ -64,6 +65,7 @@ private:
     nebula::GrainEngine engine;
     juce::AudioBuffer<float> latest;   // the end of the input, as long as the latency, for when the host switches Nebula off
     int nextLatest = 0;
+    bool switchedOff = false;
     std::atomic<float> tailSeconds { 1.0f };
     std::atomic<double> tempo { 0.0 };
     juce::CriticalSection presetLock;   // hosts may save and restore on any thread, never the audio thread

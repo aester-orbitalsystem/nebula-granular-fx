@@ -265,10 +265,8 @@ TEST_CASE ("a plugin switched off in the host stays in time with the other track
                 p.processBlock (audio, midi);
             else
                 p.processBlockBypassed (audio, midi);
-            // Switched on again, the engine first has to fill its own delay.
-            const int since = pos % 12800;
             for (int c = 0; c < 2; ++c)
-                for (int i = pos >= 12800 ? std::clamp (late - since, 0, 64) : 0; i < 64; ++i)
+                for (int i = 0; i < 64; ++i)
                     worst = std::max (worst, std::abs (audio.getSample (c, i) - in (pos + i - late)));
         }
         CHECK (worst < 1.0e-4f);

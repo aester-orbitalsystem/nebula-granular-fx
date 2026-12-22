@@ -102,6 +102,21 @@ inline const juce::ParameterID sinkDepth { "sinkDepth", 1 };
 inline const juce::ParameterID sinkTail { "sinkTail", 1 };
 inline const juce::ParameterID sinkTailNote { "sinkTailNote", 1 };
 
+inline const juce::ParameterID recastOn { "recastOn", 1 };
+inline const juce::ParameterID recastMatter { "recastMatter", 1 };
+inline const juce::ParameterID recastAmount { "recastAmount", 1 };
+inline const juce::ParameterID recastNotes { "recastNotes", 1 };
+inline const juce::ParameterID recastBright { "recastBright", 1 };
+
+inline const juce::ParameterID auroraOn { "auroraOn", 1 };
+inline const juce::ParameterID auroraWidth { "auroraWidth", 1 };
+inline const juce::ParameterID auroraRate { "auroraRate", 1 };
+
+inline const juce::ParameterID spiralOn { "spiralOn", 1 };
+inline const juce::ParameterID spiralRate { "spiralRate", 1 };
+inline const juce::ParameterID spiralRateNote { "spiralRateNote", 1 };
+inline const juce::ParameterID spiralAmount { "spiralAmount", 1 };
+
 // lfo is 1 or 2. For example, lfo (2, "Depth") is "lfo2Depth".
 inline juce::ParameterID lfo (int number, const char* setting) { return { "lfo" + juce::String (number) + setting, 1 }; }
 }
@@ -221,6 +236,18 @@ private:
     const std::atomic<float>& sinkDepth;
     const std::atomic<float>& sinkTail;
     const std::atomic<float>& sinkTailNote;
+    const std::atomic<float>& recastOn;
+    const std::atomic<float>& recastMatter;
+    const std::atomic<float>& recastAmount;
+    const std::atomic<float>& recastNotes;
+    const std::atomic<float>& recastBright;
+    const std::atomic<float>& auroraOn;
+    const std::atomic<float>& auroraWidth;
+    const std::atomic<float>& auroraRate;
+    const std::atomic<float>& spiralOn;
+    const std::atomic<float>& spiralRate;
+    const std::atomic<float>& spiralRateNote;
+    const std::atomic<float>& spiralAmount;
     std::array<LfoReader, 2> lfos;
 };
 

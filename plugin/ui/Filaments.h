@@ -15,12 +15,17 @@ namespace nebula::ui
 class Filaments
 {
 public:
+    // AURORA moves the threads out of their places and leaves faint curtains above them.
+    struct Aurora { float width = 0.0f, rate = 0.0f; };
+
     // Call it about 30 times a second.
-    void advance (const fx::Bands& levels, float seconds);
+    void advance (const fx::Bands& levels, Aurora, float seconds);
     void draw (juce::Graphics&, juce::Rectangle<float> area, bool inColour);
 
     static constexpr float glowRoom = 14.0f;   // it shines this far around its area
     static float brightnessOf (float decibels);
+    // Blue for the lows, violet, then pink for the highs, and nearly white where the sound is loud. From 0 to 255.
+    static std::array<float, 3> colourOf (float height, float brightness);
 
 private:
     static constexpr int numThreads = fx::numBands, numShown = 118, numStops = 56;
@@ -34,9 +39,10 @@ private:
     std::array<fx::Bands, numShown + 4> past {};   // brightness, newest at `newest`
     std::size_t newest = 0;
     float untilNext = secondsPerValue;
-    double time = 0.0;
+    double time = 0.0, travelled = 0.0;
+    Aurora aurora;
     int columns = 0, rows = 0;
-    std::vector<Light> lights, glow, blurred;
+    std::vector<Light> lights, glow, blurred, curtains;
     juce::Image image;
 };
 

@@ -29,6 +29,8 @@ public:
     void showBrowser (bool shouldShow, bool saving = false);   // the presets, in place of MAIN's controls
     void showAbout (bool shouldShow);   // the version panel
     void useUpdates (UpdateCheck&);     // tells of new versions, there and beside the name. In a host, the processor's
+    void placeGlass();
+    void showHeld (float amount, juce::Colour);
     void followLogo (bool canHold);                // whether it is held
     void showStage (const visual::Stage&);         // what the window does meanwhile, see visual/README.md
     void stepPreset (int step);   // to the next or the previous one
@@ -92,7 +94,7 @@ private:
     Veil veil;
     CarriedLfo carried { links };
     std::vector<ValueControl*> controls;    // all of them
-    const NavButton* held = nullptr;        // the view that an LFO is being held over, and since when
+    const juce::Component* held = nullptr;  // the view or the waiting effect that an LFO is being held over, and since when
     double heldSince = 0.0;
     HoverListener hover { *this };
     juce::String carryHint, hoverHint, menuHint;

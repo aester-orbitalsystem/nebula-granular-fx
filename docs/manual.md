@@ -217,12 +217,17 @@ The FX tab holds effects that the processed sound goes through after the grains,
 
 | Effect | What it does | Settings |
 | --- | --- | --- |
+| RECAST | Plays the notes of the sound again, in another matter | MATTER is a sine, an organ or a saw. AMOUNT goes from the original sound to the new one, NOTES sets how many play at the same time, up to 8, and BRIGHT how bright they are |
 | SIFT | Cuts every frequency below a threshold, and leaves the others untouched | AMOUNT raises the threshold. TILT lets the lows or the highs through first. FFT, from 512 to 4096, goes from quick and blurred to clear and slow |
 | SMEAR | Melts the attacks, so that the notes flow into a pad | AMOUNT, and LENGTH from 0.1 to 4 s, or a note length in SYNC |
+| AURORA | Gives each frequency its own place from left to right | WIDTH, and RATE for how fast they travel |
 | COMB | Rings like a tuned string | FREQ from 20 Hz to 2 kHz, RING from 20 ms to 8 s, or a note length in SYNC, and AMOUNT |
+| SPIRAL | A phaser that climbs or falls without ever arriving | RATE up to one octave a second either way, or one octave in 1/4 to 8 BARS in SYNC, and AMOUNT |
 | SINK | The pitch sinks slowly, then climbs back, always in time with the song | CYCLE from 1 to 32 BARS, DEPTH up to 12 semitones, and TAIL from 0.2 to 20 s, or 1/4 to 8 BARS in SYNC |
 
-The threads of light in SPECTRAL are the last 3.5 seconds of 30 bands of frequencies, lows at the bottom, measured after SIFT and SMEAR (`dsp/fx/BandMeter`, `plugin/ui/Filaments`). They are grey while both are off.
+SPECTRAL, with SIFT, SMEAR and AURORA, is always open. One of the other effects is open beside it, and the others wait as narrow panels. A click opens one, or an LFO held over it. Its switch works without opening it. The project remembers which one is open.
+
+The threads of light in SPECTRAL are the last 3.5 seconds of 30 bands of frequencies, lows at the bottom, measured after SIFT, SMEAR and AURORA (`dsp/fx/BandMeter`, `plugin/ui/Filaments`). They are grey while all three are off.
 
 A new effect needs its settings in `dsp/fx/FxParams.h`, its place in `dsp/fx/FxChain` and its panel in `plugin/ui/FxView`.
 
@@ -242,10 +247,12 @@ Two LFOs each move as many controls as you like. In ADV, drag LFO 1 or LFO 2 fro
 | RATE of an algorithm | From a quarter of the value to four times it | The same. The rate changes where a cycle of the old and of the new length begin together, so it stays in time with the song |
 | LENGTH, RING, TAIL in FX | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25 % nothing moves |
 | FREQ in FX | From a quarter of the value to four times it | The same |
+| NOTES in FX | Up to 7 notes up and down | The same |
+| RATE of SPIRAL | Up to one octave a second up and down | Up to 6 steps of its menu |
 | DEPTH in FX | Up to 12 semitones up and down, between 0 and 12 | The same |
 | MONO LOW | From a quarter of the value to four times it, up to 500 Hz. Off counts as 20 Hz | The same |
 | POSITION, RANGE, REACH, GAP, FLOW, WAVES | From 0 to twice the value, within the control's range | The same. POSITION, RANGE, GAP and FLOW move in steps of a quarter of their value |
-| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL, EXPOSE, BLUR, SPREAD, JITTER, ROAM, WIDTH, PAN, and AMOUNT and TILT in FX | Up to 100 points up and down | The same |
+| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL, EXPOSE, BLUR, SPREAD, JITTER, ROAM, WIDTH, PAN, and AMOUNT, TILT, BRIGHT, WIDTH and RATE of AURORA in FX | Up to 100 points up and down | The same |
 
 RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation.
 

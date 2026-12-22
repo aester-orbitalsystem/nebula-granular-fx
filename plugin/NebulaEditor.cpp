@@ -79,6 +79,7 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
     header.adv.onClick = [this] { showView (View::adv); };
     header.fx.onClick = [this] { showView (View::fx); };
     fx.onFade = [this] { applyFade(); };
+    fx.onMove = [this] { placeGlass(); };
     for (auto* part : std::initializer_list<juce::Component*> { &main, &levels, &adv, &fx })
         part->addMouseListener (&hover, true);
     const std::function<void (juce::Component&)> findControls = [&] (juce::Component& in)
@@ -140,7 +141,7 @@ void NebulaEditor::showLinks()
     adv.showLinks();
     fx.showLinks();
     const auto now = processor.settings();
-    header.fx.setMark (view != View::fx && (now.sift.on || now.smear.on || now.comb.on || now.sink.on));
+    header.fx.setMark (view != View::fx && (now.recast.on || now.sift.on || now.smear.on || now.aurora.on || now.comb.on || now.spiral.on || now.sink.on));
     updateHint();
 }
 
@@ -158,7 +159,8 @@ void NebulaEditor::followCarried()
         control = dynamic_cast<const ValueControl*> (levels.getComponentAt (place));
     links.under = control != nullptr ? control->modTarget() : ModTarget::off;
 
-    const NavButton* over = nullptr;
+    const auto* waiting = view == View::fx && control == nullptr ? fx.waitingAt (place) : nullptr;
+    const juce::Component* over = waiting;
     for (const auto* button : header.views())
         if (button->getBounds().toFloat().contains (place) && ! button->getToggleState())
             over = button;
@@ -166,6 +168,7 @@ void NebulaEditor::followCarried()
         heldSince = 0.001 * juce::Time::getMillisecondCounterHiRes();
     carryHint = links.under != ModTarget::off ? juce::String {}
                 : control != nullptr          ? "An LFO cannot move " + control->getTitle()
+                : waiting != nullptr          ? "Hold it here to open " + waiting->getName()
                                               : juce::String { "Drop it on a knob, or hold it over another tab" };
     carried.follow (view);
     showLinks();
@@ -178,10 +181,16 @@ void NebulaEditor::endCarry()
     links.hovered = -1;
     held = nullptr;
     carryHint.clear();
-    for (auto* button : header.views())
-        button->setHeld (0.0f, {});
+    showHeld (0.0f, {});
     carried.follow (view);
     showLinks();
+}
+
+void NebulaEditor::showHeld (float amount, juce::Colour c)
+{
+    for (auto* button : header.views())
+        button->setHeld (button == held ? amount : 0.0f, c);
+    fx.showHeld (held, amount, c);
 }
 
 void NebulaEditor::dropCarried()
@@ -247,17 +256,18 @@ void NebulaEditor::timerCallback()
     if (held != nullptr)
     {
         const double part = (0.001 * now - heldSince) / secondsToSwitch;
-        for (auto* button : header.views())
-            button->setHeld (button == held ? static_cast<float> (juce::jmin (1.0, part)) : 0.0f, link::colourOf (links.carry->lfo));
+        showHeld (static_cast<float> (juce::jmin (1.0, part)), link::colourOf (links.carry->lfo));
         if (part >= 1.0)
         {
-            showView (held == &header.main ? View::main : held == &header.adv ? View::adv : View::fx);
+            if (const auto* effect = dynamic_cast<const EffectPanel*> (held))
+                fx.open (*effect);
+            else
+                showView (held == &header.main ? View::main : held == &header.adv ? View::adv : View::fx);
             followCarried();
         }
     }
     else
-        for (auto* button : header.views())
-            button->setHeld (0.0f, {});
+        showHeld (0.0f, {});
     followLogo (nebula.isDrawn());
     showStage (nebula.stage());
     if (processor.nebulaOpening.star)
@@ -293,6 +303,16 @@ void NebulaEditor::timerCallback()
 void NebulaEditor::resized()
 {
     const float scale = static_cast<float> (getWidth()) / static_cast<float> (designWidth);
+    for (auto* layer : std::initializer_list<juce::Component*> { &header, &main, &browser, &levels, &adv, &fx, &about, &carried, &veil })
+        layer->setTransform (juce::AffineTransform::scale (scale));
+    nebula.setBounds (getLocalBounds());
+    placeGlass();
+    processor.windowWidth = getWidth();
+}
+
+void NebulaEditor::placeGlass()
+{
+    const float scale = static_cast<float> (getWidth()) / static_cast<float> (designWidth);
     const auto strip = (juce::Rectangle<float> { 0.0f, 78.0f, 1440.0f, 348.0f } * scale).toNearestInt();
     auto panels = adv.panels();
     const auto more = fx.panels();
@@ -300,11 +320,7 @@ void NebulaEditor::resized()
     jassert (panels.size() <= static_cast<std::size_t> (Glass::mostPanels));
     for (auto& panel : panels)
         panel *= scale;
-    for (auto* layer : std::initializer_list<juce::Component*> { &header, &main, &browser, &levels, &adv, &fx, &about, &carried, &veil })
-        layer->setTransform (juce::AffineTransform::scale (scale));
-    nebula.setBounds (getLocalBounds());
     nebula.setPlaces (strip, panels, AboutPanel::area.toFloat() * scale, panelCorner * scale);
-    processor.windowWidth = getWidth();
 }
 
 void NebulaEditor::showView (View wanted)

@@ -11,11 +11,16 @@ float eased (float x)
     return x * x * (3.0f - 2.0f * x);
 }
 
-// Blue for the lows, violet, then pink for the highs, and nearly white where the sound is loud.
-std::array<float, 3> colourOf (float height, float brightness, bool inColour)
+// How fast each thread travels beside the others, in no order.
+float paceOf (int thread)
 {
-    if (! inColour)
-        return { 150.0f + 40.0f * brightness, 146.0f + 39.0f * brightness, 190.0f + 30.0f * brightness };
+    const float x = 43758.5f * std::sin (12.9898f * static_cast<float> (thread + 1));
+    return 0.6f + 0.8f * (x - std::floor (x));
+}
+}
+
+std::array<float, 3> Filaments::colourOf (float height, float brightness)
+{
     constexpr std::array<std::array<float, 3>, 3> steps { { { 96.0f, 98.0f, 255.0f }, { 176.0f, 104.0f, 255.0f }, { 255.0f, 132.0f, 222.0f } } };
     const auto below = height < 0.5f ? 0u : 1u;
     std::array<float, 3> mixed;
@@ -26,14 +31,15 @@ std::array<float, 3> colourOf (float height, float brightness, bool inColour)
     }
     return mixed;
 }
-}
 
 // Only the notes of a normal sound should shine: they are between -35 and -20 dB, over a floor near -50 dB.
 float Filaments::brightnessOf (float decibels) { return std::pow (juce::jlimit (0.0f, 1.0f, (decibels + 60.0f) / 45.0f), 1.5f); }
 
-void Filaments::advance (const fx::Bands& levels, float seconds)
+void Filaments::advance (const fx::Bands& levels, Aurora now, float seconds)
 {
     time += seconds;
+    aurora = now;
+    travelled += seconds * 3.2f * std::pow (aurora.rate, 1.4f);
     untilNext -= std::min (seconds, static_cast<float> (past.size()) * secondsPerValue);
     while (untilNext <= 0.0f)
     {
@@ -77,13 +83,15 @@ void Filaments::drawThreads (float scale, bool inColour, float width, float heig
             const float e = static_cast<float> (i) / numStops;
             const float v = levelAt (thread, std::max (0.0f, e * numShown - sinceNewest)), square = v * v;
             const float ends = (0.25f + 0.75f * eased (e / 0.4f)) * std::min (1.0f, 10.0f * e) * std::min (1.0f, 3.2f * (1.0f - e)) * (inColour ? 1.0f : 0.35f);
-            stops[static_cast<std::size_t> (i)] = { colourOf (up, v, inColour), { ends * (0.15f + 0.85f * v), ends * std::min (1.0f, 1.15f * square), ends * 0.3f * square } };
+            stops[static_cast<std::size_t> (i)] = { inColour ? colourOf (up, v) : std::array { 150.0f + 40.0f * v, 146.0f + 39.0f * v, 190.0f + 30.0f * v }, { ends * (0.15f + 0.85f * v), ends * std::min (1.0f, 1.15f * square), ends * 0.3f * square } };
         }
+        const auto roved = static_cast<float> (std::fmod (travelled * paceOf (thread), juce::MathConstants<double>::twoPi));
         const auto heightAt = [&] (float e)
         {
             return 0.5f * height + (0.5f - up) * (height - 12.0f) * (0.13f + 0.87f * eased (e / 0.55f))
                    + (1.5f + 5.5f * e) * std::sin (5.2f * e - 0.55f * t + 2.3f * up)
-                   + (0.6f + 2.2f * e) * std::sin (11.0f * e - 0.8f * t + 0.9f * static_cast<float> (thread));
+                   + (0.6f + 2.2f * e) * std::sin (11.0f * e - 0.8f * t + 0.9f * static_cast<float> (thread))
+                   + aurora.width * (5.0f + 8.0f * up) * eased (e / 0.45f) * std::sin (3.4f * e + 2.4f * static_cast<float> (thread) - roved);
         };
         const auto first = static_cast<int> (std::ceil (glowRoom * scale)), last = std::min (columns, static_cast<int> ((glowRoom + width) * scale));
         float y = heightAt (0.0f);
@@ -115,7 +123,7 @@ void Filaments::drawThreads (float scale, bool inColour, float width, float heig
     }
 }
 
-// Adds a blurred copy. It is blurred in small, where it is much quicker and looks the same.
+// Adds a blurred copy, and the curtains of AURORA. Both are made in small, where it is much quicker and looks the same.
 void Filaments::addGlow (float scale)
 {
     const int cell = std::max (1, juce::roundToInt (2.5f * scale));
@@ -134,6 +142,17 @@ void Filaments::addGlow (float scale)
     for (int y = 0; y < rows; ++y)
         for (int x = 0; x < columns; ++x)
             add (glow[static_cast<std::size_t> (y / cell * across + x / cell)], held (lights[static_cast<std::size_t> (y * columns + x)]), share);
+
+    curtains.assign (glow.size(), {});
+    if (aurora.width > 0.0f)
+        for (int y = 0; y < down; ++y)
+            for (int x = 0; x < across; ++x)
+            {
+                const float e = (static_cast<float> (x) + 0.5f) / static_cast<float> (across), high = (static_cast<float> (y * cell) / scale) / 22.0f;
+                const float inside = juce::jlimit (0.0f, 1.0f, e / 0.22f) * juce::jlimit (0.0f, 1.0f, (0.96f - e) / 0.26f) * std::min (1.0f, high);
+                for (int i = 1; i < 12 && y + i < down; ++i)
+                    add (curtains[static_cast<std::size_t> (y * across + x)], glow[static_cast<std::size_t> ((y + i) * across + x)], 0.15f * aurora.width * inside * (1.0f - static_cast<float> (i) / 12.0f));
+            }
 
     const float spread = 5.0f * scale / static_cast<float> (cell);
     std::array<float, 7> weights {};
@@ -154,6 +173,9 @@ void Filaments::addGlow (float scale)
         std::swap (glow, blurred);
     }
 
+    constexpr float strength = 0.65f;
+    for (std::size_t i = 0; i < glow.size(); ++i)
+        add (curtains[i], glow[i], strength);
     for (int y = 0; y < rows; ++y)
     {
         const float inY = juce::jlimit (0.0f, static_cast<float> (down - 1), (static_cast<float> (y) + 0.5f) / static_cast<float> (cell) - 0.5f);
@@ -164,11 +186,10 @@ void Filaments::addGlow (float scale)
             const int left = std::min (static_cast<int> (inX), std::max (0, across - 2)), right = std::min (left + 1, across - 1);
             const float partX = inX - static_cast<float> (left), partY = inY - static_cast<float> (top);
             auto& pixel = lights[static_cast<std::size_t> (y * columns + x)];
-            constexpr float strength = 0.65f;
-            add (pixel, glow[static_cast<std::size_t> (top * across + left)], strength * (1.0f - partX) * (1.0f - partY));
-            add (pixel, glow[static_cast<std::size_t> (top * across + right)], strength * partX * (1.0f - partY));
-            add (pixel, glow[static_cast<std::size_t> (bottom * across + left)], strength * (1.0f - partX) * partY);
-            add (pixel, glow[static_cast<std::size_t> (bottom * across + right)], strength * partX * partY);
+            add (pixel, curtains[static_cast<std::size_t> (top * across + left)], (1.0f - partX) * (1.0f - partY));
+            add (pixel, curtains[static_cast<std::size_t> (top * across + right)], partX * (1.0f - partY));
+            add (pixel, curtains[static_cast<std::size_t> (bottom * across + left)], (1.0f - partX) * partY);
+            add (pixel, curtains[static_cast<std::size_t> (bottom * across + right)], partX * partY);
         }
     }
 }

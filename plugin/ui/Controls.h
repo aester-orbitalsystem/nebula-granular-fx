@@ -239,6 +239,15 @@ private:
     const bool title;
 };
 
+// The same switch in a panel that waits to be opened.
+class SmallSwitch final : public PushButton
+{
+public:
+    SmallSwitch (const juce::String& name, juce::RangedAudioParameter&);
+    void buttonStateChanged() override;
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+};
+
 class SettingsButton final : public PushButton
 {
 public:

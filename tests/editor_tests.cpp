@@ -384,7 +384,7 @@ TEST_CASE ("every choice fits in its box")
 {
     Window w;
     w.editor->showView (View::adv);
-    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape", "siftSize" })
+    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape", "siftSize", "recastMatter" })
     {
         auto& box = dynamic_cast<nebula::ui::ChoiceBox&> (w.control (id));
         for (const auto& name : w.processor.parameter ({ id, 1 }).getAllValueStrings())
@@ -822,7 +822,8 @@ TEST_CASE ("in FX each effect has a switch, is off at first, and its knobs work 
 {
     Window w;
     w.editor->showView (View::fx);
-    for (const auto& [on, knob] : { std::pair { "siftOn", "siftTilt" }, std::pair { "smearOn", "smearAmount" }, std::pair { "combOn", "combFreq" }, std::pair { "sinkOn", "sinkCycle" } })
+    for (const auto& [on, knob] : { std::pair { "siftOn", "siftTilt" }, std::pair { "smearOn", "smearAmount" }, std::pair { "combOn", "combFreq" }, std::pair { "sinkOn", "sinkCycle" },
+                                    std::pair { "recastOn", "recastNotes" }, std::pair { "auroraOn", "auroraWidth" }, std::pair { "spiralOn", "spiralRate" } })
     {
         auto& button = dynamic_cast<juce::Button&> (w.control (on));
         const auto& p = w.processor.parameter ({ on, 1 });
@@ -839,6 +840,7 @@ TEST_CASE ("in FX each effect has a switch, is off at first, and its knobs work 
     }
     CHECK (w.processor.settings().sift.on);
     CHECK (w.processor.settings().sink.on);
+    CHECK (w.processor.settings().spiral.on);
 }
 
 TEST_CASE ("in SYNC the lengths in FX are notes, and CYCLE is always in bars")
@@ -847,6 +849,8 @@ TEST_CASE ("in SYNC the lengths in FX are notes, and CYCLE is always in bars")
     w.editor->showView (View::fx);
     CHECK (w.value ("sinkCycle").text() == "8 BARS");
     CHECK (w.value ("combFreq").text() == "87 Hz");
+    CHECK (w.value ("spiralRate").text() == "+32 %");
+    CHECK (w.value ("recastNotes").text() == "5");
     CHECK (w.value ("sinkDepth").text() == "3.0 st");
     w.processor.parameter (nebula::id::sync).setValueNotifyingHost (1.0f);
     CHECK (w.value ("sinkCycle").text() == "8 BARS");
@@ -854,17 +858,24 @@ TEST_CASE ("in SYNC the lengths in FX are notes, and CYCLE is always in bars")
     CHECK (w.value ("combRing").text() == "1/2");
     CHECK (w.value ("smearLength").text() == "1/2");
     CHECK (w.value ("sinkTail").text() == "4 BARS");
+    CHECK (w.value ("spiralRate").text() == "1 BAR");
     const auto now = w.processor.settings();
     CHECK (now.sink.cycle.bars == 8.0);
     CHECK (now.sink.tailNote.bars == 4.0);
     CHECK (now.sift.size == 1024);
+    CHECK (now.recast.matter == nebula::Matter::saw);
+    CHECK (now.recast.notes == 5);
+    CHECK (now.spiral.step == 4);
+    w.processor.parameter (nebula::id::spiralRateNote).setValueNotifyingHost (0.0f);
+    CHECK (w.value ("spiralRate").text() == "-1/4");
+    CHECK (w.processor.settings().spiral.step == -6);
 }
 
 TEST_CASE ("a click on an LFO opens its settings in FX, and another click closes them")
 {
     Window w;
     w.editor->showView (View::fx);
-    auto& fx = dynamic_cast<FxView&> (*w.control ("combFreq").getParentComponent()->getParentComponent());
+    auto& fx = dynamic_cast<FxView&> (*w.control ("siftTilt").getParentComponent()->getParentComponent());
     auto& modulation = fx.lfos();
     const auto press = [&] (const char* tab) 
     {
@@ -899,7 +910,7 @@ TEST_CASE ("LFOs move the knobs of the effects, which say when their effect is o
     using nebula::ModTarget;
     Window w;
     w.editor->showView (View::fx);
-    auto& fx = *w.control ("combFreq").getParentComponent()->getParentComponent();
+    auto& fx = *w.control ("siftTilt").getParentComponent()->getParentComponent();
     auto& tab = *Window::find (fx, "LFO 1");
     const auto drop = [&] (const char* id)
     {
@@ -917,11 +928,77 @@ TEST_CASE ("LFOs move the knobs of the effects, which say when their effect is o
     CHECK_FALSE (w.editor->lfoLinks().isAwake (ModTarget::siftAmount));
     dynamic_cast<juce::Button&> (w.control ("combOn")).setToggleState (true, juce::sendNotificationSync);
     w.editor->showModulation();
+    dynamic_cast<juce::Button&> (w.control ("comb")).onClick();
     drop ("combFreq");
     CHECK (w.editor->lfoLinks().note().startsWith ("LFO 1 moves COMB FREQ. "));
     CHECK (w.editor->lfoLinks().isAwake (ModTarget::combFreq));
+    dynamic_cast<juce::Button&> (w.control ("sink")).onClick();
     drop ("sinkCycle");
     CHECK (w.processor.lfoAmounts().count (0) == 2);
+}
+
+TEST_CASE ("in FX one effect is open beside SPECTRAL, a click opens another, and the project remembers which")
+{
+    Window w;
+    w.editor->showView (View::fx);
+    const char* names[] { "recast", "comb", "spiral", "sink" };
+    const char* knobs[] { "recastNotes", "combFreq", "spiralRate", "sinkTail" };
+    const auto panelOf = [&] (int i) -> juce::Component& { return *w.control (names[i]).getParentComponent(); };
+    const auto isOpen = [&] (int i) { return w.control (knobs[i]).getParentComponent()->isVisible(); };
+    const auto& spectral = *w.control ("siftTilt").getParentComponent();
+    const auto place = spectral.getBounds();
+    for (const int opened : { 2, 0, 3, 1 })
+    {
+        if (! isOpen (opened))
+            dynamic_cast<juce::Button&> (w.control (names[opened])).onClick();
+        int right = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            CHECK (isOpen (i) == (i == opened));
+            CHECK (w.control (names[i]).isVisible() == (i != opened));
+            CHECK (panelOf (i).getWidth() >= (i == opened ? 295 : 88));
+            CHECK (panelOf (i).getWidth() <= (i == opened ? 297 : 91));
+            right = juce::jmax (right, panelOf (i).getRight());
+        }
+        CHECK (right == 1348);
+        CHECK (spectral.getWidth() == place.getWidth());
+        CHECK (w.processor.fxPanel == opened);
+    }
+    // Its switch works without opening it.
+    auto& small = dynamic_cast<juce::Button&> (w.control ("sinkOnSmall"));
+    CHECK (small.getHelpText() == "Switches on SINK");
+    small.setToggleState (true, juce::sendNotificationSync);
+    CHECK (small.getHelpText() == "Switches off SINK");
+    CHECK (w.processor.settings().sink.on);
+    CHECK (isOpen (1));
+
+    juce::MemoryBlock project;
+    w.processor.getStateInformation (project);
+    Window other;
+    other.editor->showView (View::fx);
+    CHECK (other.control ("spiralRate").getParentComponent()->isVisible());
+    other.processor.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
+    other.editor->showModulation();
+    CHECK (other.control ("combFreq").getParentComponent()->isVisible());
+    CHECK_FALSE (other.control ("spiralRate").getParentComponent()->isVisible());
+}
+
+TEST_CASE ("an LFO held over an effect that waits opens it")
+{
+    Window w;
+    w.editor->showView (View::fx);
+    auto& fx = dynamic_cast<FxView&> (*w.control ("siftTilt").getParentComponent()->getParentComponent());
+    auto& tab = *Window::find (fx, "LFO 1");
+    auto& tile = w.control ("recast");
+    tab.mouseDown (Window::mouse (tab, { 40, 17 }));
+    tab.mouseDrag (Window::mouse (tab, { 60, 17 }));
+    tab.mouseDrag (Window::mouse (tab, tab.getLocalPoint (&tile, juce::Point { 40.0f, 200.0f })));
+    CHECK (dynamic_cast<Header&> (*w.control ("sync").getParentComponent()).shownHint() == "Hold it here to open RECAST");
+    CHECK (tile.isVisible());
+    juce::Thread::sleep (420);
+    juce::Timer::callPendingTimersSynchronously();
+    CHECK (w.processor.fxPanel == 0);
+    tab.mouseUp (Window::mouse (tab, { -400, 60 }));
 }
 
 TEST_CASE ("the levels stay in ADV and FX, and FX has a dot in the other views while an effect is on")
@@ -935,7 +1012,7 @@ TEST_CASE ("the levels stay in ADV and FX, and FX has a dot in the other views w
         w.editor->showView (view);
         CHECK (levels.isVisible());
         CHECK (w.control ("shape").getParentComponent()->getParentComponent()->isVisible() == (view == View::adv));
-        CHECK (w.control ("combFreq").getParentComponent()->getParentComponent()->isVisible() == (view == View::fx));
+        CHECK (w.control ("siftTilt").getParentComponent()->getParentComponent()->isVisible() == (view == View::fx));
     }
     const auto dot = [&]
     {
@@ -962,7 +1039,7 @@ TEST_CASE ("the threads of SPECTRAL shine with the sound, and are grey while SIF
         auto levels = nebula::fx::noBands;
         levels[22] = level;
         for (int i = 0; i < 60; ++i)
-            filaments.advance (levels, 0.033f);
+            filaments.advance (levels, {}, 0.033f);
         juce::Image image (juce::Image::ARGB, 458, 156, true, juce::SoftwareImageType());
         juce::Graphics g (image);
         filaments.draw (g, area, inColour);
@@ -1252,6 +1329,14 @@ TEST_CASE ("the views draw")
     w.processor.parameter (nebula::id::combOn).setValueNotifyingHost (1.0f);
     playSound (w, 3.0, 0.3f);
     save ("fx-75");
+    for (const char* id : { "recastOn", "auroraOn", "sinkOn" })
+        dynamic_cast<juce::Button&> (w.control (id)).setToggleState (true, juce::sendNotificationSync);
+    for (const char* name : { "recast", "comb", "sink" })
+    {
+        dynamic_cast<juce::Button&> (w.control (name)).onClick();
+        playSound (w, 0.5, 0.3f);
+        save (juce::String ("fx-") + name);
+    }
     w.editor->showView (View::main);
     save ("main-75");
     w.processor.parameter (nebula::id::sync).setValueNotifyingHost (0.0f);
@@ -1297,8 +1382,8 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
     check (adv);
     CHECK (count == 53);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 13 for the LFOs and their list, 3 for SPATIAL
     count = 0;
-    check (*w.control ("combFreq").getParentComponent()->getParentComponent());
-    CHECK (count == 28);   // 15 for the effects, 13 for the LFOs
+    check (*w.control ("siftTilt").getParentComponent()->getParentComponent());
+    CHECK (count == 47);   // 26 for the effects, a panel and a switch for each of the 4 that can wait, 13 for the LFOs
     count = 0;
     check (*w.control ("inLevel").getParentComponent());
     CHECK (count == 2);
@@ -1331,7 +1416,7 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
     w.editor->showHintOf (nullptr);
     CHECK (header.shownHint().isEmpty());
 
-    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape", "lfo2Shape", "siftSize" })
+    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape", "lfo2Shape", "siftSize", "recastMatter" })
     {
         juce::StringArray seen;
         const auto names = w.processor.parameter ({ id, 1 }).getAllValueStrings();

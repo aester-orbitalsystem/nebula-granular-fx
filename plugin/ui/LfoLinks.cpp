@@ -17,7 +17,8 @@ constexpr std::array<Name, numModTargets> targetNames { {
     { "BLUR", "AFTERIMAGE" }, { "SPREAD", "" }, { "JITTER", "" }, { "RANGE", "" }, { "ROAM", "" }, { "WIDTH", "" }, { "PAN", "" },
     { "RATE", "DRIFT" }, { "RATE", "ORBIT" }, { "RATE", "TIDE" }, { "RATE", "AFTERIMAGE" }, { "BLOOM", "HALO" }, { "LINGER", "AFTERIMAGE" },
     { "RETURN", "" }, { "MONO LOW", "" },
-    { "AMOUNT", "SIFT" }, { "TILT", "SIFT" }, { "AMOUNT", "SMEAR" }, { "LENGTH", "SMEAR" }, { "FREQ", "COMB" }, { "RING", "COMB" }, { "AMOUNT", "COMB" }, { "DEPTH", "SINK" }, { "TAIL", "SINK" } } };
+    { "AMOUNT", "SIFT" }, { "TILT", "SIFT" }, { "AMOUNT", "SMEAR" }, { "LENGTH", "SMEAR" }, { "FREQ", "COMB" }, { "RING", "COMB" }, { "AMOUNT", "COMB" }, { "DEPTH", "SINK" }, { "TAIL", "SINK" },
+    { "AMOUNT", "RECAST" }, { "NOTES", "RECAST" }, { "BRIGHT", "RECAST" }, { "WIDTH", "AURORA" }, { "RATE", "AURORA" }, { "RATE", "SPIRAL" }, { "AMOUNT", "SPIRAL" } } };
 
 juce::String called (int lfo) { return "LFO " + juce::String (lfo + 1); }
 }
@@ -61,7 +62,7 @@ void LfoLinks::refresh()
 {
     amounts = processor.lfoAmounts();
     awake = { processor.parameter (id::algorithm).getCurrentValueAsText().toUpperCase() };
-    for (const auto& effect : { id::siftOn, id::smearOn, id::combOn, id::sinkOn })
+    for (const auto& effect : { id::recastOn, id::siftOn, id::smearOn, id::auroraOn, id::combOn, id::spiralOn, id::sinkOn })
         if (const auto& p = processor.parameter (effect); p.getValue() > 0.5f)
             awake.add (p.getName (32).toUpperCase());
     for (int lfo = 0; lfo < numLfos; ++lfo)
@@ -142,7 +143,7 @@ juce::String LfoLinks::note() const
 
 juce::String LfoLinks::hintFor (Link l, const char* gesture)
 {
-    return called (l.lfo) + " on " + fullTargetName (l.target) + ". " + gesture + ", double-click to remove it";
+    return called (l.lfo) + " on " + fullTargetName (l.target) + ". " + gesture + ", double-click removes it";
 }
 
 } // namespace nebula::ui

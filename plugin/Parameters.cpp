@@ -96,6 +96,10 @@ constexpr std::array<NoteDivision, 5> freezeLengths { { { "1/4", { 1.0 } }, { "1
 constexpr std::array<NoteDivision, 6> sinkCycles { { { "1 BAR", { 0.0, 1.0 } }, { "2 BARS", { 0.0, 2.0 } }, { "4 BARS", { 0.0, 4.0 } }, { "8 BARS", { 0.0, 8.0 } },
                                                      { "16 BARS", { 0.0, 16.0 } }, { "32 BARS", { 0.0, 32.0 } } } };
 
+// RATE of SPIRAL in SYNC: how long an octave takes, falling on the left and climbing on the right.
+const juce::StringArray spiralRates { "-1/4", "-1/2", "-1 BAR", "-2 BARS", "-4 BARS", "-8 BARS", "STILL", "8 BARS", "4 BARS", "2 BARS", "1 BAR", "1/2", "1/4" };
+const juce::StringArray matters { "SINE", "ORGAN", "SAW" };   // in the order of Matter
+
 template <std::size_t size>
 std::unique_ptr<juce::AudioParameterChoice> choice (const juce::ParameterID& parameter, const juce::String& name,
                                                     const std::array<NoteDivision, size>& options, const juce::String& initial)
@@ -258,7 +262,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                 choice (id::sinkCycle, "Sink Cycle", sinkCycles, "8 BARS"),
                 number (id::sinkDepth, "Sink Depth", { 0.0f, 12.0f, 0.01f }, 3.0f, "st", 1),
                 number (id::sinkTail, "Sink Tail", range (200.0f, 20000.0f, 4000.0f, 1.0f), 13000.0f, "ms"),
-                lingerNotes (id::sinkTailNote, "Sink Tail (Sync)", "4 BARS"));
+                lingerNotes (id::sinkTailNote, "Sink Tail (Sync)", "4 BARS"),
+                std::make_unique<SwitchParameter> (id::recastOn, "Recast"),
+                std::make_unique<juce::AudioParameterChoice> (id::recastMatter, "Recast Matter", matters, 2),
+                number (id::recastAmount, "Recast Amount", { 0.0f, 100.0f, 0.1f }, 100.0f, "%"),
+                number (id::recastNotes, "Recast Notes", { 1.0f, static_cast<float> (fx::mostNotes), 1.0f }, 5.0f, ""),
+                number (id::recastBright, "Recast Bright", { 0.0f, 100.0f, 0.1f }, 55.0f, "%"),
+                std::make_unique<SwitchParameter> (id::auroraOn, "Aurora"),
+                number (id::auroraWidth, "Aurora Width", { 0.0f, 100.0f, 0.1f }, 65.0f, "%"),
+                number (id::auroraRate, "Aurora Rate", { 0.0f, 100.0f, 0.1f }, 35.0f, "%"),
+                std::make_unique<SwitchParameter> (id::spiralOn, "Spiral"),
+                number (id::spiralRate, "Spiral Rate", { -100.0f, 100.0f, 0.1f }, 32.0f, "%"),
+                std::make_unique<juce::AudioParameterChoice> (id::spiralRateNote, "Spiral Rate (Sync)", spiralRates, 10),
+                number (id::spiralAmount, "Spiral Amount", { 0.0f, 100.0f, 0.1f }, 65.0f, "%"));
     return layout;
 }
 
@@ -335,6 +351,13 @@ float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool s
         case ModTarget::combAmount:  return place (value + 100.0f * m.combAmount);
         case ModTarget::sinkDepth:   return place (value + m.sinkDepth);
         case ModTarget::sinkTail:    return longLength (m.sinkTail);
+        case ModTarget::recastAmount: return place (value + 100.0f * m.recastAmount);
+        case ModTarget::recastNotes:  return place (value + m.recastNotes);
+        case ModTarget::recastBright: return place (value + 100.0f * m.recastBright);
+        case ModTarget::auroraWidth:  return place (value + 100.0f * m.auroraWidth);
+        case ModTarget::auroraRate:   return place (value + 100.0f * m.auroraRate);
+        case ModTarget::spiralRate:   return place (value + (synced ? static_cast<float> (SpiralParams::mostSteps) : 100.0f) * m.spiralRate);
+        case ModTarget::spiralAmount: return place (value + 100.0f * m.spiralAmount);
         case ModTarget::off:      break;
     }
     return p.getValue();
@@ -457,6 +480,18 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state, con
       sinkDepth (*state.getRawParameterValue (id::sinkDepth.getParamID())),
       sinkTail (*state.getRawParameterValue (id::sinkTail.getParamID())),
       sinkTailNote (*state.getRawParameterValue (id::sinkTailNote.getParamID())),
+      recastOn (*state.getRawParameterValue (id::recastOn.getParamID())),
+      recastMatter (*state.getRawParameterValue (id::recastMatter.getParamID())),
+      recastAmount (*state.getRawParameterValue (id::recastAmount.getParamID())),
+      recastNotes (*state.getRawParameterValue (id::recastNotes.getParamID())),
+      recastBright (*state.getRawParameterValue (id::recastBright.getParamID())),
+      auroraOn (*state.getRawParameterValue (id::auroraOn.getParamID())),
+      auroraWidth (*state.getRawParameterValue (id::auroraWidth.getParamID())),
+      auroraRate (*state.getRawParameterValue (id::auroraRate.getParamID())),
+      spiralOn (*state.getRawParameterValue (id::spiralOn.getParamID())),
+      spiralRate (*state.getRawParameterValue (id::spiralRate.getParamID())),
+      spiralRateNote (*state.getRawParameterValue (id::spiralRateNote.getParamID())),
+      spiralAmount (*state.getRawParameterValue (id::spiralAmount.getParamID())),
       lfos { LfoReader { state, amounts, 1 }, LfoReader { state, amounts, 2 } }
 {
 }
@@ -525,6 +560,11 @@ EngineParams ParameterReader::read() const
              .outGain = gainOf (outLevel),
              .freezeStart = chosen (freezeStarts, freezeStart),
              .freezeLength = chosen (freezeLengths, freezeLength),
+             .recast = { .on = recastOn > 0.5f,
+                         .matter = static_cast<Matter> (juce::roundToInt (recastMatter.load())),
+                         .amount = recastAmount / 100.0f,
+                         .notes = juce::roundToInt (recastNotes.load()),
+                         .bright = recastBright / 100.0f },
              .sift = { .on = siftOn > 0.5f,
                        .amount = siftAmount / 100.0f,
                        .tilt = siftTilt / 100.0f,
@@ -533,11 +573,18 @@ EngineParams ParameterReader::read() const
                         .amount = smearAmount / 100.0f,
                         .lengthMs = smearLength,
                         .lengthNote = noteAt (smearLengthNote) },
+             .aurora = { .on = auroraOn > 0.5f,
+                         .width = auroraWidth / 100.0f,
+                         .rate = auroraRate / 100.0f },
              .comb = { .on = combOn > 0.5f,
                        .hz = combFreq,
                        .ringMs = combRing,
                        .ringNote = noteAt (combRingNote),
                        .amount = combAmount / 100.0f },
+             .spiral = { .on = spiralOn > 0.5f,
+                         .octavesPerSecond = spiralRate / 100.0f,
+                         .step = juce::roundToInt (spiralRateNote.load()) - SpiralParams::mostSteps,
+                         .amount = spiralAmount / 100.0f },
              .sink = { .on = sinkOn > 0.5f,
                        .cycle = chosen (sinkCycles, sinkCycle),
                        .semitones = sinkDepth,

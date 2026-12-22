@@ -20,6 +20,7 @@ inline juce::String inPercent (float v) { return juce::String (juce::roundToInt 
 inline juce::String inSignedPercent (float v) { return signedValue (v) + " %"; }
 inline juce::String inHz (float v) { return juce::String (v, v < 9.995f ? 2 : 1) + " Hz"; }
 inline juce::String inDegrees (float v) { return juce::String (juce::roundToInt (v)) + juce::String::fromUTF8 ("\xc2\xb0"); }
+inline juce::String inWhole (float v) { return juce::String (juce::roundToInt (v)); }
 inline juce::String inWaves (float v) { return juce::String (v, 1); }
 inline juce::String asPan (float v)
 {

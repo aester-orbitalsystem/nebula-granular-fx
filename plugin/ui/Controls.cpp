@@ -671,6 +671,37 @@ void ToggleBox::paintButton (juce::Graphics& g, bool highlighted, bool)
     drawFocus (g, *this, area, 6.0f);
 }
 
+namespace
+{
+void drawSwitch (juce::Graphics& g, juce::Point<float> centre, bool on, bool highlighted)
+{
+    const auto track = juce::Rectangle<float> { 36.0f, 20.0f }.withCentre (centre);
+    g.setColour (on ? colour::accent : highlighted ? colour::strongLine : colour::ring);
+    g.fillRoundedRectangle (track, 10.0f);
+    g.setColour (on ? colour::background : highlighted ? colour::ink : colour::muted);
+    g.fillEllipse (juce::Rectangle<float> { 13.0f, 13.0f }.withCentre ({ on ? track.getRight() - 10.0f : track.getX() + 10.0f, centre.y }));
+}
+}
+
+SmallSwitch::SmallSwitch (const juce::String& name, juce::RangedAudioParameter& p) : PushButton (name, &p)
+{
+    setComponentID (p.getParameterID() + "Small");
+    buttonStateChanged();
+}
+
+void SmallSwitch::buttonStateChanged()
+{
+    setHelpText ((getToggleState() ? "Switches off " : "Switches on ") + getName());
+    PushButton::buttonStateChanged();
+}
+
+void SmallSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    drawSwitch (g, area.getCentre(), getToggleState(), highlighted);
+    drawFocus (g, *this, area.reduced (2.0f), 6.0f);
+}
+
 EffectSwitch::EffectSwitch (const juce::String& name, juce::RangedAudioParameter& p, bool isTitle) : PushButton (name, &p), title (isTitle)
 {
     buttonStateChanged();
@@ -689,11 +720,7 @@ void EffectSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
     const float margin = title ? 20.0f : 10.0f, middle = title ? 23.0f : 21.0f;
     drawText (g, getName(), title ? panelTitleFont() : mediumFont (15.0f, 0.1f), on ? colour::ink : title ? colour::ink.withAlpha (0.68f) : colour::muted,
               area.withTrimmedLeft (margin).withHeight (2.0f * middle), juce::Justification::centredLeft);
-    const auto track = juce::Rectangle<float> { 36.0f, 20.0f }.withCentre ({ area.getRight() - margin - 18.0f, middle });
-    g.setColour (on ? colour::accent : highlighted ? colour::strongLine : colour::ring);
-    g.fillRoundedRectangle (track, 10.0f);
-    g.setColour (on ? colour::background : highlighted ? colour::ink : colour::muted);
-    g.fillEllipse (juce::Rectangle<float> { 13.0f, 13.0f }.withCentre ({ on ? track.getRight() - 10.0f : track.getX() + 10.0f, middle }));
+    drawSwitch (g, { area.getRight() - margin - 18.0f, middle }, on, highlighted);
     drawFocus (g, *this, area.reduced (2.0f), 6.0f);
 }
 

@@ -77,6 +77,8 @@ private:
     };
 
     void focusOfChildComponentChanged (FocusChangeType) override { repaint(); }
+    void visibilityChanged() override { startTyping(); }   // it fades in after it opens
+    void startTyping();
     void setSaving (bool);
     void showArtist (const juce::String& artist);
     void rebuild (bool showChosen);

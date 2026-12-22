@@ -192,15 +192,18 @@ void PresetBrowser::setSaving (bool shouldSave)
     for (auto* c : std::initializer_list<juce::Component*> { &cancel, &confirm, &name, &by })
         c->setVisible (saving);
     if (saving)
-    {
-        if (isShowing())
-            (name.isEmpty() || by.getText().isNotEmpty() ? name : by).grabKeyboardFocus();
-    }
+        startTyping();
     else if (hasKeyboardFocus (true))
         unfocusAllComponents();   // so that the host gets its keys back
     rebuild (true);
     checkForm();
     juce::NullCheckedInvocation::invoke (onChange);
+}
+
+void PresetBrowser::startTyping()
+{
+    if (saving && isShowing())
+        name.grabKeyboardFocus();
 }
 
 void PresetBrowser::showArtist (const juce::String& newArtist)

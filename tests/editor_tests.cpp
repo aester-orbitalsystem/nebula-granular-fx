@@ -659,11 +659,11 @@ TEST_CASE ("on MAIN, assigned controls show their dots, and MIX has them beside 
     using nebula::ModTarget;
     Window w;
     auto& mix = w.value ("mix");
-    CHECK_FALSE (mix.hitTest (mix.getWidth() - 62, mix.getHeight() / 2));
+    CHECK_FALSE (mix.hitTest (mix.getWidth() - 69, mix.getHeight() / 2));
     w.processor.setLfoAmount (1, ModTarget::mix, 0.3f);
     w.editor->showModulation();
-    CHECK (mix.hitTest (mix.getWidth() - 62, mix.getHeight() / 2));
-    Window::drag (mix, { static_cast<float> (mix.getWidth()) - 62.0f, 30.0f }, { 0, -30 });
+    CHECK (mix.hitTest (mix.getWidth() - 69, mix.getHeight() / 2));
+    Window::drag (mix, { static_cast<float> (mix.getWidth()) - 69.0f, 30.0f }, { 0, -30 });
     CHECK (*w.processor.lfoAmounts().get (1, ModTarget::mix) == doctest::Approx (0.5).epsilon (0.01));
     CHECK (mix.proportion() == doctest::Approx (0.5));
     // Dropped there from ADV, in the view that the carried LFO opened.
@@ -947,4 +947,21 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
         }
         CHECK (seen.size() == names.size());
     }
+}
+
+TEST_CASE ("in MAIN, a long hint takes the place of the presets, and they come back")
+{
+    Window w;
+    auto& header = dynamic_cast<Header&> (*w.control ("sync").getParentComponent());
+    header.showHint ("Essential controls");
+    CHECK (header.preset.isVisible());
+    header.showHint (LfoLinks::hintFor ({ 1, nebula::ModTarget::position }, "Drag up or down"));
+    CHECK_FALSE (header.preset.isVisible());
+    CHECK_FALSE (header.save.isVisible());
+    header.showHint ({});
+    CHECK (header.preset.isVisible());
+    CHECK (header.next.isVisible());
+    w.editor->showAdv (true);
+    header.showHint ({});
+    CHECK_FALSE (header.preset.isVisible());
 }

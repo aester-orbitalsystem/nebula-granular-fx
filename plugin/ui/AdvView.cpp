@@ -164,6 +164,7 @@ PositionPanel::PositionPanel (NebulaProcessor& p, MenuLook& menuLook)
     stretchTime.setSyncedParameter (p.parameter (id::stretchTimeNote));
     position.setModTarget (ModTarget::position);
     roam.setModTarget (ModTarget::roam);
+    range.setModTarget (ModTarget::range);
     stretch.setModTarget (ModTarget::stretch);
     stretchTime.setModTarget (ModTarget::returns);
     memory.setModTarget (ModTarget::memory);

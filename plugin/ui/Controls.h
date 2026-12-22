@@ -44,7 +44,7 @@ public:
     bool hitTest (int x, int y) override;
     void paint (juce::Graphics&) override;
 
-    static constexpr int nameWidth = 90;   // on the right
+    static constexpr int nameWidth = 100;  // on the right
 
 protected:
     std::optional<Grip> gripAt (juce::Point<float>) const override;

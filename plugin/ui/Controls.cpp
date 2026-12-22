@@ -180,7 +180,7 @@ float MixSlider::lineHeight (int lfo) const { return 0.5f * static_cast<float> (
 // Between the bar and the name, which leaves room for a value such as "100 %".
 juce::Point<float> MixSlider::dotAt (int index) const
 {
-    return { static_cast<float> (getWidth()) - 62.0f - 22.0f * static_cast<float> (numLinks() - 1 - index), 0.5f * static_cast<float> (getHeight()) };
+    return { static_cast<float> (getWidth()) - 69.0f - 22.0f * static_cast<float> (numLinks() - 1 - index), 0.5f * static_cast<float> (getHeight()) };
 }
 
 bool MixSlider::hitTest (int x, int y)

@@ -25,8 +25,22 @@ void Header::showHint (const juce::String& text)
 {
     if (std::exchange (hint, text) == text)
         return;
-    preset.setHint (text);
+    layOutPresets();
     repaint();
+}
+
+// A hint too long for the line below the preset's name takes the whole place of the presets for a moment.
+bool Header::isHintLong() const
+{
+    return juce::GlyphArrangement::getStringWidth (hintFont(), hint) > static_cast<float> (preset.getWidth()) - 24.0f;
+}
+
+void Header::layOutPresets()
+{
+    const bool isLong = isHintLong();
+    preset.setHint (isLong ? juce::String {} : hint);
+    for (auto* button : std::initializer_list<PushButton*> { &previous, &preset, &next, &save })
+        button->setVisible (presetsShown && ! isLong);
 }
 
 juce::Rectangle<float> Header::hintArea() const
@@ -36,8 +50,8 @@ juce::Rectangle<float> Header::hintArea() const
 
 void Header::showPresets (bool shouldShow)
 {
-    for (auto* button : std::initializer_list<PushButton*> { &previous, &preset, &next, &save })
-        button->setVisible (shouldShow);
+    presetsShown = shouldShow;
+    layOutPresets();
     repaint();
 }
 
@@ -88,8 +102,10 @@ void Header::paint (juce::Graphics& g)
     for (const int x : { settings.getX() - 19, main.getX() - 19 })
         g.fillRect (static_cast<float> (x), middle - 16.0f, 1.0f, 32.0f);
 
-    if (! preset.isVisible())
+    if (! presetsShown)
         drawText (g, hint, hintFont(), colour::muted, hintArea(), juce::Justification::centredRight);
+    else if (isHintLong())
+        drawText (g, hint, hintFont(), colour::muted, hintArea().withSizeKeepingCentre (560.0f, 40.0f).withCentre (preset.getBounds().toFloat().getCentre()));
 }
 
 MainView::MainView (NebulaProcessor& p) : freeze (p.parameter (id::freeze)), mix (p.parameter (id::mix))
@@ -131,7 +147,7 @@ void MainView::resized()
     for (int i = 0; i < knobs.size(); ++i)
         knobs[i]->setBounds (juce::roundToInt (236.0f + 242.5f * static_cast<float> (i)) - width / 2, 432 - static_cast<int> (link::room), width, knobs[i]->height());
     freeze.setBounds (150, 618, 150, 48);
-    mix.setBounds (302, 612, 898 + MixSlider::nameWidth, 60);
+    mix.setBounds (302, 612, 888 + MixSlider::nameWidth, 60);
 }
 
 } // namespace nebula::ui

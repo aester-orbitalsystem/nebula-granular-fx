@@ -32,8 +32,12 @@ public:
     static juce::Font hintFont() { return textFont (15.0f); }
 
 private:
+    bool isHintLong() const;
+    void layOutPresets();
+
     NebulaProcessor& processor;
     juce::String hint;
+    bool presetsShown = true;
 };
 
 class MainView final : public juce::Component

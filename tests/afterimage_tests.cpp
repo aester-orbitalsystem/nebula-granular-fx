@@ -276,3 +276,21 @@ TEST_CASE ("AFTERIMAGE works at other sample rates and with long gaps between im
         CHECK (rms (out.left) > 0.02);
     }
 }
+
+TEST_CASE ("AFTERIMAGE adds no hiss above the sound it repeats")
+{
+    // A step in the window of the grains would reach far above this note.
+    EngineParams p;
+    p.algorithm = Algorithm::afterimage;
+    p.afterimage = { .expose = 1.0f, .rateHz = 3.0f, .lingerMs = 4000.0f, .blur = 0.0f };
+    p.mix = 1.0f;
+    GrainEngine e;
+    e.setParams (p);
+    e.prepare ({});
+    auto x = test::render (e, test::sine (300, 6), test::sine (300, 6), 512).left;
+    const double all = test::rms (x, 48000);
+    for (int pass = 0; pass < 4; ++pass)   // a steep high-pass
+        for (std::size_t i = x.size() - 1; i > 0; --i)
+            x[i] = 0.5f * (x[i] - x[i - 1]);
+    CHECK (20.0 * std::log10 (test::rms (x, 48000) / all) < -100.0);
+}

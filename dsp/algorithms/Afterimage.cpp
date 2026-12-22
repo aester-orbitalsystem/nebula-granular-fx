@@ -46,8 +46,8 @@ void AfterimageMixer::prepare (double sampleRate)
     span = static_cast<int> (spanSeconds * rate);
     wander = static_cast<int> (wanderSeconds * rate);
     frames = static_cast<int> (longestGrain * rate) + 2 * (reach + wander);
-    window.resize (windowSize);
-    for (std::size_t i = 0; i < windowSize; ++i)
+    window.resize (windowSize + 2);
+    for (std::size_t i = 0; i < window.size(); ++i)
         window[i] = static_cast<float> (0.5 - 0.5 * std::cos (2.0 * std::numbers::pi * static_cast<double> (i) / windowSize));
     for (auto& image : images)
     {
@@ -337,7 +337,10 @@ void AfterimageMixer::process (float* left, float* right, int numSamples)
             const float step = static_cast<float> (windowSize) / static_cast<float> (voice.length);
             for (int i = 0; i < count; ++i)
             {
-                const float w = voice.gain * window[static_cast<std::size_t> (step * static_cast<float> (voice.age + i))];
+                // Read between the entries: the steps of the table would be heard as a fine hiss.
+                const float at = step * static_cast<float> (voice.age + i);
+                const auto k = static_cast<std::size_t> (at);
+                const float w = voice.gain * std::lerp (window[k], window[k + 1], at - static_cast<float> (k));
                 l[i] += w * fromLeft[i];
                 r[i] += w * fromRight[i];
             }

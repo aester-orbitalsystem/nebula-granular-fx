@@ -3,6 +3,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 // The look of the interface: every colour and font is here. Sizes are in design pixels, on a 1440 x 720 window.
+// The window opens at 1080 x 540, so text needs at least 15 design pixels to stay readable.
 namespace nebula::ui
 {
 

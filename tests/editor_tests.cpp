@@ -154,20 +154,30 @@ TEST_CASE ("ADV reaches every LFO setting, and every parameter has a control")
     }
 }
 
+TEST_CASE ("a new window opens at 100 %, which is 1080 x 540")
+{
+    Window w;
+    CHECK (w.editor->getWidth() == 1080);
+    CHECK (w.editor->getHeight() == 540);
+    w.editor->setWindowPercent (150);
+    w.editor->setWindowPercent (100);
+    CHECK (w.editor->getWidth() == 1080);
+}
+
 TEST_CASE ("the window size and the nebula's quality are saved with the project")
 {
     juce::MemoryBlock data;
     {
         Window w;
-        w.editor->setWindowPercent (75);
+        w.editor->setWindowPercent (125);
         w.editor->setNebulaMode (NebulaMode::light);
         w.processor.getStateInformation (data);
     }
     NebulaProcessor restored;
     restored.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
     const std::unique_ptr<juce::AudioProcessorEditor> editor { restored.createEditor() };
-    CHECK (editor->getWidth() == 1080);
-    CHECK (editor->getHeight() == 540);
+    CHECK (editor->getWidth() == 1350);
+    CHECK (editor->getHeight() == 675);
     CHECK (restored.nebulaMode == static_cast<int> (NebulaMode::light));
 }
 
@@ -207,6 +217,7 @@ TEST_CASE ("the views draw")
     w.editor->showAdv (true);
     save ("adv");
     w.editor->setWindowPercent (75);
+    save ("adv-75");
     w.editor->showAdv (false);
     save ("main-75");
 }

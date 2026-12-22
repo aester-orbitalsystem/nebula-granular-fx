@@ -55,6 +55,6 @@ MenuLook::MenuLook()
     setColour (juce::PopupMenu::highlightedTextColourId, colour::ink);
 }
 
-juce::Font MenuLook::getPopupMenuFont() { return textFont (13.0f); }
+juce::Font MenuLook::getPopupMenuFont() { return textFont (17.0f); }
 
 } // namespace nebula::ui

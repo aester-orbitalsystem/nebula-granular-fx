@@ -20,7 +20,7 @@ juce::String inSignedPercent (float v) { return signedValue (v) + " %"; }
 juce::String inHz (float v) { return juce::String (v, v < 9.995f ? 2 : 1) + " Hz"; }
 juce::String inDegrees (float v) { return juce::String (juce::roundToInt (v)) + juce::String::fromUTF8 ("\xc2\xb0"); }
 
-constexpr Knob::Style lfoKnob { .diameter = 104.0f, .stroke = 3.6f, .valueSize = 15.0f, .gap = 14.0f, .nameSize = 13.0f, .valueAlwaysVisible = true };
+constexpr Knob::Style lfoKnob { .diameter = 104.0f, .stroke = 3.6f, .valueSize = 17.0f, .gap = 14.0f, .nameSize = 15.0f, .valueAlwaysVisible = true };
 
 Knob::Style centred (Knob::Style s)
 {
@@ -85,7 +85,7 @@ void Header::paint (juce::Graphics& g)
     for (const int x : { settings.getX() - 19, main.getX() - 19 })
         g.fillRect (static_cast<float> (x), middle - 16.0f, 1.0f, 32.0f);
 
-    drawText (g, hint, textFont (13.0f), colour::muted, getLocalBounds().toFloat().withRight (static_cast<float> (sync.getX()) - 16.0f).withLeft (440.0f),
+    drawText (g, hint, textFont (15.0f), colour::muted, getLocalBounds().toFloat().withRight (static_cast<float> (sync.getX()) - 16.0f).withLeft (440.0f),
               juce::Justification::centredRight);
 }
 
@@ -168,7 +168,7 @@ void LfoPanel::paint (juce::Graphics& g)
     drawText (g, getTitle(), mediumFont (16.0f, 0.16f), colour::ink, { 28.0f, 22.0f, 200.0f, 22.0f }, juce::Justification::centredLeft);
 
     for (const auto* box : { &target, &shape })
-        drawText (g, box->getTitle(), textFont (12.0f, 0.1f), colour::muted, box->getBounds().toFloat().translated (0.0f, -24.0f).withHeight (18.0f),
+        drawText (g, box->getTitle(), textFont (15.0f, 0.1f), colour::muted, box->getBounds().toFloat().translated (0.0f, -26.0f).withHeight (20.0f),
                   juce::Justification::centredLeft);
     drawCurve (g, area.reduced (28.0f, 0.0f).withTop (64.0f).withBottom (static_cast<float> (target.getY()) - 48.0f));
 }

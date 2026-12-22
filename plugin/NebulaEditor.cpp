@@ -7,6 +7,7 @@ namespace
 {
 constexpr int smallestWidth = designWidth / 2;
 constexpr int largestWidth = designWidth * 2;
+constexpr int fullWidth = 1080;   // the window at 100 %
 constexpr int windowPercents[] { 75, 100, 125, 150 };
 constexpr int nebulaItems = 1000;   // menu items from here on set the nebula's quality
 
@@ -14,8 +15,8 @@ constexpr int nebulaItems = 1000;   // menu items from here on set the nebula's 
 int firstWidth()
 {
     const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
-    const int available = display != nullptr ? display->userBounds.getWidth() : designWidth;
-    return available >= designWidth + 100 ? designWidth : designWidth * 3 / 4;
+    const int available = display != nullptr ? display->userBounds.getWidth() : fullWidth;
+    return available >= fullWidth + 100 ? fullWidth : fullWidth * 3 / 4;
 }
 }
 
@@ -75,7 +76,7 @@ void NebulaEditor::showAdv (bool shouldShowAdv)
 
 void NebulaEditor::setWindowPercent (int percent)
 {
-    const int width = designWidth * percent / 100;
+    const int width = fullWidth * percent / 100;
     setSize (width, width * designHeight / designWidth);
 }
 
@@ -91,7 +92,7 @@ void NebulaEditor::showSettings()
     menu.setLookAndFeel (&menuLook);
     menu.addSectionHeader ("Window size");
     for (const int percent : windowPercents)
-        menu.addItem (percent, juce::String (percent) + " %", true, getWidth() == designWidth * percent / 100);
+        menu.addItem (percent, juce::String (percent) + " %", true, getWidth() == fullWidth * percent / 100);
     const int rate = nebula.framesPerSecond();
     menu.addSectionHeader (rate > 0 ? "Nebula (" + juce::String (rate) + " frames/s)" : juce::String ("Nebula"));
     const char* const modes[] { "Full", "Light", "Off" };

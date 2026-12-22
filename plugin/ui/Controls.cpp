@@ -148,7 +148,7 @@ void ChoiceBox::paintButton (juce::Graphics& g, bool highlighted, bool)
     g.fillRoundedRectangle (area, 6.0f);
     g.setColour (highlighted ? colour::muted : colour::line);
     g.drawRoundedRectangle (area.reduced (0.5f), 6.0f, 1.0f);
-    drawText (g, parameter.getCurrentValueAsText().toUpperCase(), textFont (14.0f, 0.05f), colour::ink,
+    drawText (g, parameter.getCurrentValueAsText().toUpperCase(), textFont (16.0f, 0.05f), colour::ink,
               area.withTrimmedLeft (14.0f).withTrimmedRight (28.0f), juce::Justification::centredLeft);
     juce::Path arrow;
     arrow.startNewSubPath (area.getRight() - 22.0f, area.getCentreY() - 2.0f);
@@ -220,7 +220,7 @@ void FreezeButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     g.setColour (colour::ink);
     strokeIcon (g, "M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 3.5l3 3 3-3M9 20.5l3-3 3 3M2.9 10.6L7 9.5 5.9 5.4M21.1 13.4L17 14.5l1.1 4.1M5.9 18.6L7 14.5l-4.1-1.1M18.1 5.4L17 9.5l4.1 1.1",
                 box.withSizeKeepingCentre (27.0f, 27.0f), 1.5f, juce::PathStrokeType::rounded);
-    drawText (g, getName(), textFont (14.0f, 0.09f), colour::ink, area.withTrimmedLeft (box.getWidth() + 14.0f), juce::Justification::centredLeft);
+    drawText (g, getName(), textFont (16.0f, 0.09f), colour::ink, area.withTrimmedLeft (box.getWidth() + 14.0f), juce::Justification::centredLeft);
     drawFocus (g, *this, box, 9.0f);
 }
 

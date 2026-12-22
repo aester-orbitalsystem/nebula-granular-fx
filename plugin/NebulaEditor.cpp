@@ -222,6 +222,7 @@ void NebulaEditor::timerCallback()
     }
     showModulation();
     const double now = juce::Time::getMillisecondCounterHiRes();
+    header.about.twinkle (0.001 * now);
     const auto passed = static_cast<float> (0.001 * (now - std::exchange (lastTick, now)));
     if (links.carry.has_value() && juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::escapeKey))
         endCarry();

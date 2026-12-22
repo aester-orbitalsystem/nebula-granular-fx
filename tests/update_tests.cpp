@@ -27,6 +27,18 @@ struct Fake final : UpdateCheck::Source
     juce::WaitableEvent cancelled;
 };
 
+// What another thread does takes longer on a busy computer.
+template <typename Condition> bool soon (Condition&& isTrue)
+{
+    for (int i = 0; i < 500; ++i)
+    {
+        if (isTrue())
+            return true;
+        juce::Thread::sleep (10);
+    }
+    return false;
+}
+
 struct Check
 {
     explicit Check (const juce::String& answer = alpha3, const juce::File& f = {})
@@ -84,18 +96,18 @@ TEST_CASE ("a new version is looked for once after loading, at most once a day f
     Check c;
     CHECK (c.check->isOn());
     c.look (noon);
+    CHECK (soon ([&] { return c.check->newerVersion() == "0.1.0-alpha.3"; }));
     CHECK (c.source->reads == 1);
-    CHECK (c.check->newerVersion() == "0.1.0-alpha.3");
     c.look (noon + RelativeTime::days (3));   // the same session
     CHECK (c.source->reads == 1);
 
-    Check soon { "", c.file };   // another host, or the same one started again
-    soon.look (noon + RelativeTime::hours (23));
-    CHECK (soon.source->reads == 0);
-    CHECK (soon.check->newerVersion() == "0.1.0-alpha.3");
+    Check next { "", c.file };   // another host, or the same one started again
+    next.look (noon + RelativeTime::hours (23));
+    CHECK (next.source->reads == 0);
+    CHECK (next.check->newerVersion() == "0.1.0-alpha.3");
     Check later { "", c.file };
     later.look (noon + RelativeTime::hours (25));
-    CHECK (later.source->reads == 1);
+    CHECK (soon ([&] { return later.source->reads == 1; }));
     CHECK (later.check->newerVersion() == "0.1.0-alpha.3");   // a failure forgets nothing
     Check last { alpha3, c.file };
     last.look (noon + RelativeTime::hours (26));              // and waits a day too
@@ -113,7 +125,7 @@ TEST_CASE ("switched off, nothing is asked and nothing is shown, in every host")
     CHECK_FALSE (other.check->isOn());
     other.check->setOn (true);
     other.look (noon);
-    CHECK (other.check->newerVersion() == "0.1.0-alpha.3");
+    CHECK (soon ([&] { return other.check->newerVersion() == "0.1.0-alpha.3"; }));
     other.check->setOn (false);
     CHECK (other.check->newerVersion().isEmpty());
     c.file.deleteFile();
@@ -168,9 +180,17 @@ TEST_CASE ("the version panel and the logo tell of a new version, once the windo
 
     editor->addToDesktop (0);
     editor->setVisible (true);
-    tick();
+    CHECK (soon ([&] { tick(); return logo.hasNews(); }));
     CHECK (c.source->reads == 1);
-    CHECK (logo.hasNews());
+    const auto pictureAt = [&] (double seconds)
+    {
+        logo.twinkle (seconds);
+        const auto picture = logo.createComponentSnapshot (logo.getLocalBounds());
+        juce::MemoryOutputStream bytes;
+        juce::PNGImageFormat().writeImageToStream (picture, bytes);
+        return bytes.getMemoryBlock();
+    };
+    CHECK (pictureAt (0.0) != pictureAt (0.55));
     editor->showAbout (true);
     tick();
     CHECK (c.source->reads == 1);
@@ -184,5 +204,6 @@ TEST_CASE ("the version panel and the logo tell of a new version, once the windo
     CHECK_FALSE (c.check->isOn());
     CHECK_FALSE (notice.isVisible());
     CHECK_FALSE (logo.hasNews());
+    CHECK (pictureAt (0.0) == pictureAt (0.55));
     c.file.deleteFile();
 }

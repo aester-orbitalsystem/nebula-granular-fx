@@ -27,7 +27,7 @@ public:
     void showAdv (bool shouldShowAdv);
     void showBrowser (bool shouldShow, bool saving = false);   // the presets, in place of MAIN's controls
     void showAbout (bool shouldShow);   // the version panel
-    void useUpdates (UpdateCheck&);     // tells of new versions, there and beside the logo. In a host, the processor's
+    void useUpdates (UpdateCheck&);     // tells of new versions, there and beside the name. In a host, the processor's
     void followLogo (bool canHold);                // whether it is held
     void showStage (const visual::Stage&);         // what the window does meanwhile, see visual/README.md
     void stepPreset (int step);   // to the next or the previous one

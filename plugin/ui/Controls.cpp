@@ -402,6 +402,30 @@ void NavButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     drawFocus (g, *this, area, 4.0f);
 }
 
+namespace
+{
+const juce::Rectangle<int> newsPlace { 199, 10, 28, 36 };   // between the line and the name
+
+// Four thin points around the centre.
+juce::Path fourPoints (juce::Point<float> centre, float reach, float turn)
+{
+    juce::Path star;
+    star.addStar (centre, 4, 0.2f * reach, reach, turn);
+    return star;
+}
+
+void drawNews (juce::Graphics& g, juce::Point<float> centre, float glint)
+{
+    const float halo = 13.0f;
+    g.setGradientFill ({ colour::ink.withAlpha (0.08f + 0.4f * glint), centre, colour::ink.withAlpha (0.0f), centre.translated (halo, 0.0f), true });
+    g.fillEllipse (juce::Rectangle<float> { 2.0f * halo, 2.0f * halo }.withCentre (centre));
+    g.setColour (juce::Colours::white.withAlpha (0.75f * glint));
+    g.fillPath (fourPoints (centre, 6.0f * glint, 0.25f * juce::MathConstants<float>::pi));
+    g.setColour (juce::Colours::white.withAlpha (0.85f + 0.15f * glint));
+    g.fillPath (fourPoints (centre, 8.0f + 4.5f * glint, 0.0f));
+}
+}
+
 void AboutButton::press()
 {
     pressedAt = juce::Time::getMillisecondCounterHiRes();
@@ -468,6 +492,15 @@ void AboutButton::setNews (bool isNew)
         repaint();
 }
 
+void AboutButton::twinkle (double seconds)
+{
+    if (! news)
+        return;
+    const double wave = 0.5 + 0.5 * std::sin (juce::MathConstants<double>::twoPi * seconds / 2.2);
+    glint = static_cast<float> (wave * wave * wave);   // a short flash, then a longer rest
+    repaint (newsPlace);
+}
+
 void AboutButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
     const auto place = getLocalBounds().toFloat();
@@ -500,10 +533,7 @@ void AboutButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     g.setColour (highlighted || getToggleState() ? colour::ink : colour::muted);
     g.strokePath (chevron, juce::PathStrokeType { 1.6f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded });
     if (news)
-    {
-        g.setColour (colour::accent);
-        g.fillEllipse (juce::Rectangle<float> { 7.0f, 7.0f }.withCentre (centre.translated (10.0f, -11.0f)));
-    }
+        drawNews (g, { newsPlace.getCentreX(), middle - 4.0f }, glint);
     drawFocus (g, *this, place, 8.0f);
 }
 

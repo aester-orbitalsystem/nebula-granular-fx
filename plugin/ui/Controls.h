@@ -138,7 +138,8 @@ public:
     double secondsHeld() const;   // with the mouse, Space or Enter; 0 when it is not
     void ignoreRelease() { ignored = true; }
     void moveStar (juce::Point<float> away);   // from its place in the logo, in the units of its path
-    void setNews (bool);   // a dot: the panel has something new
+    void setNews (bool);   // a star that twinkles beside the name: the panel has something new
+    void twinkle (double seconds);   // the time now
     bool hasNews() const { return news; }
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
@@ -156,6 +157,7 @@ private:
     int key = 0;              // that holds it
     bool ignored = false;
     bool news = false;
+    float glint = 0.0f;       // of that star, from 0 to 1
     juce::Point<float> star;
 };
 

@@ -79,7 +79,7 @@ It prints how much louder each preset is than the dry sound. The Factory presets
 | Control | What it does now |
 | --- | --- |
 | SIZE | Grain length, 5 to 4000 ms |
-| DENSITY | Average number of overlapping grains, 0.1 to 256, with at most 128 sounding |
+| DENSITY | Average number of overlapping grains, 0.1 to 256, with at most 512 sounding |
 | POSITION | How far back in time grains start |
 | PITCH | Transposes the whole processed sound. Grains have no pitch of their own, and the dry signal is never transposed |
 | FREEZE | Holds the moment heard when it is pressed, or repeats what has just played. Three menus in ADV choose which, when it starts and how much it repeats. Recording continues, so release returns to the live input |

@@ -88,7 +88,7 @@ struct EngineConfig
 {
     double sampleRate = 48000.0;
     double bufferSeconds = 32.0;
-    int maxGrains = 128;
+    int maxGrains = 512;
     std::uint64_t seed = 1;
 };
 

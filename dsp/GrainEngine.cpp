@@ -14,9 +14,9 @@ constexpr double freezeSpreadSeconds = 0.08;
 // SYNC starts fewer grains than asked, still on the grid, before it goes over this overlap.
 constexpr double mostSyncedOverlap = 64.0;
 constexpr double mixRampSeconds = 0.02;
-// Grains that DRIFT places this far apart no longer add up like copies. Bass takes longer and noise less,
-// so this is a middle value, chosen on recordings of guitars and ambient sound.
-constexpr double unrelatedSeconds = 0.004;
+// Grains reading further apart than about this no longer add up like copies. Bass takes longer and noise
+// less, so this is a middle value, chosen on recordings of guitars and ambient sound.
+constexpr double relatedSeconds = 0.002;
 // DRIFT moves into the past more slowly than time passes, so the reading as a whole still goes forwards.
 // With REVERSE it may go backwards, up to normal speed.
 constexpr double fastestDrift = 0.9;
@@ -28,10 +28,9 @@ float limit (float value, float low, float high, float fallback)
 }
 
 // Grains reading the same moment add up in level; unrelated grains add up in power.
-float gainForOverlap (float overlap, float texture, bool frozen, double spreadSeconds = 0.0)
+float gainForOverlap (float overlap, double spreadSeconds, bool frozen)
 {
-    const float apart = static_cast<float> (spreadSeconds / unrelatedSeconds);
-    const float related = frozen ? 0.0f : std::max (0.0f, 1.0f - 4.0f * texture - apart);
+    const float related = frozen ? 0.0f : static_cast<float> (std::exp (-spreadSeconds / relatedSeconds));
     const float sumOfRelated = 0.5f * overlap;                  // mean of a Hann window
     const float sumOfUnrelated = std::sqrt (0.375f * overlap);  // mean square of a Hann window
     return 1.0f / std::max (1.0f, sumOfUnrelated + related * (sumOfRelated - sumOfUnrelated));
@@ -200,7 +199,7 @@ void GrainEngine::updateTiming()
     texture = std::clamp (params.texture + modulation.texture, 0.0f, 1.0f);
     wetAmount = std::clamp (params.mix + modulation.mix, 0.0f, 1.0f);
     mix.setTarget (wetAmount);
-    grainGain = gainForOverlap (static_cast<float> (overlap), texture, params.freeze);
+    grainGain = gainForOverlap (static_cast<float> (overlap), texture * textureSpreadSeconds, params.freeze);
     updateDrift();
 }
 
@@ -345,7 +344,7 @@ void GrainEngine::startGrain()
     // The end of its excerpt has to be recorded before a grain can start there, and its start must not be
     // overwritten before the grain gets to it.
     slot->backwards = shift.backwards && delay >= grainLength && (frozen || delay + grainLength <= longestDelay());
-    const float gain = shift.spreadSeconds > 0.0 ? gainForOverlap (static_cast<float> (overlap), texture, params.freeze, shift.spreadSeconds)
+    const float gain = shift.spreadSeconds > 0.0 ? gainForOverlap (static_cast<float> (overlap), texture * textureSpreadSeconds + shift.spreadSeconds, params.freeze)
                                                  : grainGain;
     slot->gainLeft = gain * std::sqrt (1.0f - pan);
     slot->gainRight = gain * std::sqrt (1.0f + pan);

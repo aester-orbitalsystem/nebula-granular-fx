@@ -336,3 +336,18 @@ TEST_CASE ("mono input, mono output and in-place processing")
     d.process (src, 1, one, 1, static_cast<int> (in.size()));
     CHECK (rms (m) > 0.05);
 }
+
+TEST_CASE ("a little TEXTURE does not make the sound drop")
+{
+    const auto in = tone (110, 10);
+    const auto level = [&] (float texture) {
+        auto e = makeEngine ({ .density = 8, .texture = texture });
+        return rms (render (e, in, in, 512).left, 96000);
+    };
+    const double regular = level (0);
+    for (float texture : { 0.01f, 0.03f, 0.06f, 0.12f, 0.25f })
+    {
+        CAPTURE (texture);
+        CHECK (std::abs (20.0 * std::log10 (level (texture) / regular)) < 3.0);
+    }
+}

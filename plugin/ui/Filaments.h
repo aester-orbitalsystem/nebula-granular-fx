@@ -39,6 +39,7 @@ private:
     std::array<fx::Bands, numShown + 4> past {};   // brightness, newest at `newest`
     std::size_t newest = 0;
     float untilNext = secondsPerValue;
+    float loudest = fx::silence;   // lately, in dB
     double time = 0.0, travelled = 0.0;
     Aurora aurora;
     int columns = 0, rows = 0;

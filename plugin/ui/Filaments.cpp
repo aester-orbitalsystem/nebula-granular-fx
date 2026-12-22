@@ -40,12 +40,17 @@ void Filaments::advance (const fx::Bands& levels, Aurora now, float seconds)
     time += seconds;
     aurora = now;
     travelled += seconds * 3.2f * std::pow (aurora.rate, 1.4f);
+    // A loud or dense sound must not turn many threads white at once, so it is dimmed until only its strongest is near that.
+    constexpr float brightest = -29.0f, riseSeconds = 0.15f, fallSeconds = 2.0f;
+    const float strongest = *std::max_element (levels.begin(), levels.end());
+    loudest += (1.0f - std::exp (-seconds / (strongest > loudest ? riseSeconds : fallSeconds))) * (strongest - loudest);
+    const float dimmed = std::min (0.0f, brightest - loudest);
     untilNext -= std::min (seconds, static_cast<float> (past.size()) * secondsPerValue);
     while (untilNext <= 0.0f)
     {
         untilNext += secondsPerValue;
         newest = (newest + 1) % past.size();
-        std::transform (levels.begin(), levels.end(), past[newest].begin(), brightnessOf);
+        std::transform (levels.begin(), levels.end(), past[newest].begin(), [&] (float level) { return brightnessOf (level + dimmed); });
     }
 }
 

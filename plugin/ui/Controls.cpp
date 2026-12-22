@@ -545,7 +545,7 @@ void AboutButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     g.setColour (highlighted || getToggleState() ? colour::ink : colour::muted);
     g.strokePath (chevron, juce::PathStrokeType { 1.6f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded });
     if (news)
-        drawNews (g, { newsPlace.getCentreX(), middle - 4.0f }, glint);
+        drawNews (g, { static_cast<float> (newsPlace.getCentreX()), middle - 4.0f }, glint);
     drawFocus (g, *this, place, 8.0f);
 }
 

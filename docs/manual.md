@@ -100,7 +100,7 @@ Two controls set a minimum delay, and `effectivePositionMs()` reports the value 
 - PITCH needs about 125 ms, unless it is at 0. The transposer switches off two seconds after returning to 0.
 - FREEZE needs one grain length, because a frozen grain must end before the freeze point.
 
-Frozen grains all read the same short moment. Each one is moved by up to 20 ms so that it continues the wave of the one before it. Otherwise they cancel each other, and a held chord turns rough. With SYNC, grains 60 ms or more apart move only where they would clearly cancel, so their rhythm stays exact.
+Frozen grains all read the same short moment. Each one is moved by up to 20 ms so that it continues the wave of those already playing. STRETCH and ROAM move theirs by up to 25 ms for the same reason, and the level follows how well the grains then fit. Otherwise they cancel each other, and a held chord turns rough. With SYNC, grains 60 ms or more apart move only where they would clearly cancel, so their rhythm stays exact.
 
 START sets when FREEZE takes effect: at once with FREE, or on the next line of the song, from 1/16 to 1 BAR. The release waits in the same way. It works with SYNC on or off, and also while the song is stopped. A press up to 30 ms after a line counts as on the line. A press and a release between two lines do nothing.
 

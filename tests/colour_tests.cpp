@@ -458,3 +458,22 @@ TEST_CASE ("SPREAD and JITTER keep the level, at every buffer size and with bad 
     for (float v : play (p, in).left)
         CHECK_UNARY (std::isfinite (v));
 }
+
+TEST_CASE ("STRETCH keeps the level of a chord with long, overlapping grains")
+{
+    Mono in (8 * 48000);
+    for (std::size_t i = 0; i < in.size(); ++i)
+        for (double hz : { 110.0, 164.8, 220.0, 277.2, 329.6, 440.0, 554.4, 659.3 })
+            in[i] += static_cast<float> (0.06 * std::sin (2.0 * std::numbers::pi * hz * static_cast<double> (i) / 48000.0 + hz));
+    for (float amount : { 0.5f, 0.7f, 0.9f })
+        for (float sizeMs : { 60.0f, 200.0f, 400.0f })
+        {
+            CAPTURE (amount);
+            CAPTURE (sizeMs);
+            nebula::GrainEngine e;
+            e.prepare ({});
+            e.setParams ({ .sizeMs = sizeMs, .density = 6, .stretch = amount });
+            const auto out = render (e, in, in, 512).left;
+            CHECK (std::abs (20.0 * std::log10 (rms (out, 2 * 48000) / rms (in, 2 * 48000))) < 1.0);
+        }
+}

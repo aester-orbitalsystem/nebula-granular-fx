@@ -179,6 +179,7 @@ private:
         int offset = 0;               // samples a satellite is moved by, to stay in phase with the inner one
         float alike = 0.0f;           // how well it then matches the inner one, 0 to 1
         float continues = 0.0f;       // how well frozen grains go on from each other, 0 to 1
+        float flows = 1.0f;           // the same for grains that STRETCH or ROAM moves
         std::int64_t searched = -1;   // when that was last worked out, or -1
     };
 
@@ -190,7 +191,7 @@ private:
     double orbitCycles (double samplesAhead) const;
     void moveSatellites();
     float gainFor (const Shift&) const;
-    float frozenLikeness() const;
+    float likenessOfGrains() const;
     double grainDelay() const;
     double longestDelay() const;
     double spreadSeconds (bool frozen) const;
@@ -202,8 +203,16 @@ private:
     float lengthJitter() const;
     int longestLength() const;
     double stretchDelay() const;
-    std::int64_t alignedStart (const Lane&, std::int64_t wanted, int length) const;
-    std::int64_t alignedFrozenStart (Lane&, std::int64_t wanted, int length) const;
+    // Where a new grain goes on from the ones already playing.
+    struct Continuation
+    {
+        std::int64_t start = 0;
+        float alike = 0.0f, unmoved = 0.0f;   // how well it goes on from there, and from where it was wanted
+        bool found = false;                   // false if there was nothing to go on from
+    };
+    Continuation continuation (std::int64_t wanted, std::int64_t earliest, std::int64_t latest, int length, int satellite, double spanSeconds) const;
+    std::int64_t alignedStart (Lane&, std::int64_t wanted, int length, int satellite) const;
+    std::int64_t alignedFrozenStart (Lane&, std::int64_t wanted, int length, int satellite) const;
     void alignSatellite (Lane&, std::int64_t inner, std::int64_t wanted) const;
     void reportGrain (double delay, float pan, int length, float level, bool backwards, bool isPlain = true);
     void reportValues();
@@ -242,7 +251,6 @@ private:
     int orbitTail = 0;              // samples until the satellites have died away
     Modulation modulation;
     int untilModulation = 0;
-    float grainGain = 1.0f;
     FreezeRecorder recorder;
     GrainScheduler scheduler;
     GridClock clock;

@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 10: the grain engine with SHAPE, REVERSE, MEMORY and STRETCH, SYNC, two LFOs, four ORBITAL algorithms (DRIFT, ORBIT, HALO and TIDE), and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
+This is stage 11: the grain engine with SHAPE, REVERSE, MEMORY and STRETCH, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and VOID), and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
 
 ## Build and test
 
@@ -60,7 +60,7 @@ The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed
 | DENSITY | Average number of overlapping grains, 0.1 to 256, with at most 128 sounding |
 | POSITION | How far back in time grains start |
 | PITCH | Transposes the whole processed sound. Grains have no pitch of their own, and the dry signal is never transposed |
-| FREEZE | Holds the moment heard when it is pressed and keeps playing its grains. Recording continues, so release returns to the live input |
+| FREEZE | Holds the moment heard when it is pressed, or repeats the last bar. A menu in ADV chooses. Recording continues, so release returns to the live input |
 | TEXTURE | Irregular timing, up to 1.5 s of extra delay, varied grain lengths and levels, and stereo spread |
 | SHAPE | The window of each grain, from a swell (-100 %) through even (0) to a sharp attack (100 %) |
 | REVERSE | Share of the grains that read their excerpt from its end to its start |
@@ -74,7 +74,9 @@ Two controls set a minimum delay, and `effectivePositionMs()` reports the value 
 - PITCH needs about 150 ms, unless it is at 0. The transposer switches off two seconds after returning to 0.
 - FREEZE needs one grain length, because a frozen grain must end before the freeze point.
 
-Frozen grains all read the same short moment. Each one is moved by up to 20 ms so that it continues the wave of the one before it. Otherwise they cancel each other, and a held chord turns rough. With SYNC, grains 60 ms or more apart are not moved.
+Frozen grains all read the same short moment. Each one is moved by up to 20 ms so that it continues the wave of the one before it. Otherwise they cancel each other, and a held chord turns rough. With SYNC, grains 60 ms or more apart move only where they would clearly cancel, so their rhythm stays exact.
+
+With LOOP BAR, FREEZE repeats the last bar before the press, with a 20 ms crossfade. A second recording writes that bar again and again, and grains read it as they read the live input. So the sound is the same as if the bar were played again, with every setting and algorithm. The length comes from the song's tempo and time signature when FREEZE is pressed, or 120 BPM in 4/4 without a host tempo. MEMORY's return pauses. The menu can change while frozen: from HOLD it repeats the bar before the held moment, and from LOOP BAR it holds the moment reached.
 
 ### SYNC
 
@@ -85,7 +87,7 @@ SIZE, DENSITY and POSITION each have a second value in notes, from 1/64 to 4 BAR
 - When the song is stopped, the grid continues at the last tempo. Without a tempo from the host, it uses 120 BPM in 4/4.
 - TEXTURE goes back by up to four whole steps of DENSITY and changes level and stereo place, but not when grains start or how long they are.
 - With PITCH in use, grains start early to make up for the transposer's delay. The first grain after pressing play can be late by up to 150 ms.
-- With FREEZE, grains 60 ms or more apart repeat the same frozen moment exactly.
+- With FREEZE on HOLD, grains 60 ms or more apart repeat the same frozen moment.
 - A SIZE or POSITION too long for the buffer is halved until it fits. If more than 64 grains would overlap, grains start on every second line, or every fourth, and so on.
 
 ### DRIFT
@@ -154,17 +156,33 @@ Choose TIDE in ADV. The engine keeps up to eight seconds of the spectrum of the 
 - MEMORY records the grains before the wave, so the wave is never fed back.
 - `dsp/spectrum` holds the Fourier transform and the work splitting that HALO and TIDE share.
 
+### VOID
+
+Choose VOID in ADV. An empty zone wanders through the stereo field, and grains that would play there are pushed to its edges. The further behind the edge a grain ends up, the softer, darker and older it is.
+
+| Control | FREE | SYNC |
+| --- | --- | --- |
+| HOLLOW, the width of the empty zone | 0 to 100 % | The same |
+| RIM, how tightly the grains gather at its edges | 0 to 100 % | The same |
+| RATE, how fast the zone moves | 0.02 to 2 Hz | Two destinations in this length, in notes |
+| FALL, how much further back the furthest grains read | 0 to 2000 ms | 0, or a note length. Grains fall back by whole steps |
+
+- At HOLLOW 0 the sound is exactly the engine's own. From about 50 % the zone can cover a whole side, and the grains cross from one side to the other.
+- The path is unpredictable but not random: each destination comes from its number. In SYNC that number follows the song, so a loop in the DAW always gives the same path.
+- `voids::evenGain()` keeps the level even while the zone moves. On the test recordings the mean stays within 2 dB.
+- In mono, only the changes in level, brightness and age remain.
+
 A new algorithm changes what `GrainEngine::nextShift()` returns when a grain starts. `OrbitMixer`, `HaloMixer` and `TideMixer` are examples that also change the sound afterwards.
 
 ### Modulation
 
-Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GAP, GLOW, DIFFUSE, TINT, FLOW, SWELL or WAVES. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
+Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GAP, GLOW, DIFFUSE, TINT, FLOW, SWELL, WAVES, HOLLOW, RIM or FALL. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
 
 | Target | At 100% depth, in FREE | In SYNC |
 | --- | --- | --- |
 | SIZE, DENSITY | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25% depth nothing moves |
-| POSITION, REACH, GAP, FLOW, WAVES | From 0 to twice the value, within the control's range | The same. POSITION, GAP and FLOW move in steps of a quarter of their value |
-| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL | Up to 100 points up and down | The same |
+| POSITION, REACH, GAP, FLOW, WAVES, FALL | From 0 to twice the value, within the control's range | The same. POSITION, GAP, FLOW and FALL move in steps of a quarter of their value |
+| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL, HOLLOW, RIM | Up to 100 points up and down | The same |
 
 RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation. PITCH is not a target yet.
 

@@ -4,6 +4,7 @@
 #include "algorithms/Halo.h"
 #include "algorithms/Orbit.h"
 #include "algorithms/Tide.h"
+#include "algorithms/Void.h"
 #include "core/FreezeRecorder.h"
 #include "core/Grain.h"
 #include "modulation/Lfo.h"
@@ -24,7 +25,7 @@ namespace nebula
 {
 
 // The ORBITAL algorithms. Projects store the index, so add new ones at the end.
-enum class Algorithm { off, drift, orbit, halo, tide };
+enum class Algorithm { off, drift, orbit, halo, tide, voids };   // "void" is a word of C++
 
 struct EngineParams
 {
@@ -58,6 +59,9 @@ struct EngineParams
     OrbitParams orbit {};
     HaloParams halo {};
     TideParams tide {};
+    VoidParams voids {};
+
+    bool freezeLoops = false;   // FREEZE repeats the last bar instead of holding one moment
 };
 
 struct EngineConfig
@@ -116,10 +120,18 @@ private:
     void updateHalo();
     void updateTide();
     double tideCycles() const;
+    void updateVoid();
+    void moveVoid();
+    double voidCycles() const;
     // How late the grains are heard. They start early by the same amount.
     double wetDelay() const;
     double halvedToFit (double quarters, double longestSamples) const;
     void updateFreeze();
+    // FREEZE is on and keeps to one moment. While it repeats the last bar, grains start as they do live.
+    bool holds() const { return params.freeze && (recorder.isFrozen() ? ! recorder.isLooping() : ! params.freezeLoops); }
+    std::int64_t barLength() const;
+    // The present for the grains: a repeated bar has its own.
+    std::int64_t grainTime() const { return recorder.isFrozen() ? recorder.heldTime() : recorder.now(); }
     void updateLookahead();
     // What the algorithm in use does to one grain.
     struct Shift
@@ -128,6 +140,8 @@ private:
         double spreadSeconds = 0.0;   // roughly how far apart the grains sounding together read
         bool backwards = false;
         int satellite = -1;
+        bool placed = false;          // by VOID, at this spot
+        voids::Spot spot {};
     };
 
     // The random values of one grain, from 0 to 1.
@@ -164,6 +178,7 @@ private:
     std::int64_t alignedFrozenStart (Lane&, std::int64_t wanted, int length) const;
     void alignSatellite (Lane&, std::int64_t inner, std::int64_t wanted) const;
     void reportGrain (double delay, float pan);
+    void placeGrain (Grain&, const voids::Spot&, float gain, float texturePan) const;
     void reportValues();
     void processSegment (const float* const* input, int numInputs,
                          float* const* output, int numOutputs, int offset, int numSamples);
@@ -192,6 +207,12 @@ private:
     HaloMixer haloMixer;
     TideMixer tideMixer;
     FreePhase tidePhase;
+    float hollow = 0.0f, rim = 0.0f;   // VOID's, after modulation
+    double fall = 0.0;                 // samples
+    double fallStep = 0.0;             // samples, or 0 to glide
+    FreePhase voidPhase;
+    float voidGain = 1.0f;
+    float voidCentre = 0.0f;
     int orbitTail = 0;              // samples until the satellites have died away
     Modulation modulation;
     int untilModulation = 0;

@@ -136,3 +136,36 @@ TEST_CASE ("SYNC settings are saved, and a project from before SYNC opens in FRE
         if (auto* named = dynamic_cast<juce::AudioProcessorParameterWithID*> (parameter); named != nullptr && named->paramID == "sync")
             CHECK (named->getCurrentValueAsText() == "Off");
 }
+
+TEST_CASE ("the FREEZE menu makes the plugin repeat the last bar")
+{
+    const auto firstOutput = [] (const char* mode)
+    {
+        NebulaProcessor p;
+        set (p, "mix", "100");
+        set (p, "texture", "0");
+        set (p, "position", "0");
+        set (p, "freezeMode", mode);
+        p.setPlayConfigDetails (2, 2, 48000, 480);
+        p.prepareToPlay (48000, 480);
+        juce::MidiBuffer midi;
+        // One burst in a bar of two seconds, then FREEZE one second later.
+        double late = 0.0;
+        for (int block = 0; block < 500; ++block)
+        {
+            if (block == 250)
+                set (p, "freeze", "On");
+            juce::AudioBuffer<float> audio (2, 480);
+            audio.clear();
+            if (block >= 150 && block < 160)
+                for (int c = 0; c < 2; ++c)
+                    juce::FloatVectorOperations::fill (audio.getWritePointer (c), 0.5f, 480);
+            p.processBlock (audio, midi);
+            if (block >= 300)
+                late += static_cast<double> (audio.getMagnitude (0, 480));
+        }
+        return late;
+    };
+    CHECK (firstOutput ("Hold") < 1.0e-3);
+    CHECK (firstOutput ("Loop bar") > 0.5);
+}

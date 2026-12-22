@@ -59,7 +59,12 @@ const char* usage =
     "  --tide-rate Hz     (0.15), or with --bpm: --tide-rate-note n (2 BARS)\n"
     "  --tide-swell 0..1  (0.4)\n"
     "  --tide-waves 0.5..4  (1)\n"
+    "  --void-hollow 0..1 turns VOID on (off)\n"
+    "  --void-rim 0..1    (0.6)\n"
+    "  --void-rate Hz     (0.25), or with --bpm: --void-rate-note n (2 BARS)\n"
+    "  --void-fall ms     (400), or with --bpm: --void-fall-note n (1/8), or 0\n"
     "  --freeze-at s      when FREEZE turns on, in seconds\n"
+    "  --freeze-loops     1 = repeat the last bar instead of holding one moment\n"
     "  --release-at s     when it turns off again\n"
     "  --seed n           random sequence (1)\n"
     "  --block samples    buffer size to simulate (512)\n"
@@ -82,7 +87,8 @@ int main (int argc, char** argv)
         { "--orbit-radius", -1 }, { "--orbit-rate", 0.1 }, { "--orbit-gap", 250 }, { "--orbit-resonance", 1 }, { "--orbit-together", 0 },
         { "--halo-glow", -1 }, { "--halo-diffuse", 0.15 }, { "--halo-bloom", 2000 }, { "--halo-tint", 0 },
         { "--tide-flow", -1 }, { "--tide-rate", 0.15 }, { "--tide-swell", 0.4 }, { "--tide-waves", 1 },
-        { "--lfo-target", 0 }, { "--lfo-shape", 0 }, { "--lfo-rate", 0.5 }, { "--lfo-depth", 0.5 }, { "--freeze-at", never }, { "--release-at", never }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
+        { "--void-hollow", -1 }, { "--void-rim", 0.6 }, { "--void-rate", 0.25 }, { "--void-fall", 400 },
+        { "--lfo-target", 0 }, { "--lfo-shape", 0 }, { "--lfo-rate", 0.5 }, { "--lfo-depth", 0.5 }, { "--freeze-at", never }, { "--release-at", never }, { "--freeze-loops", 0 }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
     };
     nebula::EngineParams params;
     const std::map<std::string, nebula::NoteLength*> notes {
@@ -90,7 +96,8 @@ int main (int argc, char** argv)
         { "--lfo-note", &params.lfos[0].rateNote }, { "--stretch-note", &params.stretchNote }, { "--drift-reach-note", &params.drift.reachNote }, { "--drift-rate-note", &params.drift.rateNote },
         { "--orbit-rate-note", &params.orbit.rateNote }, { "--orbit-gap-note", &params.orbit.gapNote },
         { "--halo-bloom-note", &params.halo.bloomNote },
-        { "--tide-flow-note", &params.tide.flowNote }, { "--tide-rate-note", &params.tide.rateNote }
+        { "--tide-flow-note", &params.tide.flowNote }, { "--tide-rate-note", &params.tide.rateNote },
+        { "--void-rate-note", &params.voids.rateNote }, { "--void-fall-note", &params.voids.fallNote }
     };
     if (argc < 3)
         return fail ("An input and an output file are needed.");
@@ -103,7 +110,7 @@ int main (int argc, char** argv)
                                                 [&] (const auto& d) { return wanted == d.name; });
             if (division != nebula::noteDivisions.end())
                 *note->second = division->length;
-            else if (wanted == "0" && (note->first == "--position-note" || note->first == "--orbit-gap-note" || note->first == "--tide-flow-note"))
+            else if (wanted == "0" && (note->first == "--position-note" || note->first == "--orbit-gap-note" || note->first == "--tide-flow-note" || note->first == "--void-fall-note"))
                 *note->second = {};
             else
                 return fail ("Not a note length: " + wanted);
@@ -173,6 +180,12 @@ int main (int argc, char** argv)
     params.tide.rateHz = static_cast<float> (options["--tide-rate"]);
     params.tide.swell = static_cast<float> (options["--tide-swell"]);
     params.tide.waves = static_cast<float> (options["--tide-waves"]);
+    if (options["--void-hollow"] >= 0)
+        params.algorithm = nebula::Algorithm::voids;
+    params.voids.hollow = static_cast<float> (std::max (0.0, options["--void-hollow"]));
+    params.voids.rim = static_cast<float> (options["--void-rim"]);
+    params.voids.rateHz = static_cast<float> (options["--void-rate"]);
+    params.voids.fallMs = static_cast<float> (options["--void-fall"]);
     params.lfos[0].target = static_cast<nebula::ModTarget> (std::clamp (static_cast<int> (options["--lfo-target"]), 0, static_cast<int> (nebula::numModTargets) - 1));
     params.lfos[0].shape = static_cast<nebula::LfoShape> (std::clamp (static_cast<int> (options["--lfo-shape"]), 0, 4));
     params.lfos[0].rateHz = static_cast<float> (options["--lfo-rate"]);
@@ -187,6 +200,7 @@ int main (int argc, char** argv)
     for (std::size_t pos = 0; pos < total; pos += block)
     {
         const double time = static_cast<double> (pos) / sampleRate;
+        params.freezeLoops = options["--freeze-loops"] > 0.5;
         params.freeze = time >= options["--freeze-at"] && time < options["--release-at"];
         engine.setParams (params);
         engine.setTransport ({ .bpm = options["--bpm"], .playing = params.sync, .position = time * options["--bpm"] / 60.0 });

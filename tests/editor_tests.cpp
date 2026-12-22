@@ -332,6 +332,17 @@ TEST_CASE ("closing the window during a drag ends the gesture")
 }
 
 // Set NEBULA_SNAPSHOTS to a folder to look at the views.
+TEST_CASE ("a menu in ADV chooses what FREEZE does")
+{
+    Window w;
+    w.editor->showAdv (true);
+    CHECK (w.control ("freezeMode").getParentComponent() == w.control ("shape").getParentComponent());
+    CHECK (w.shown (nebula::id::freezeMode) == "Hold");
+    auto& p = w.processor.parameter (nebula::id::freezeMode);
+    p.setValueNotifyingHost (p.getValueForText ("Loop bar"));
+    CHECK (w.shown (nebula::id::freezeMode) == "Loop bar");
+}
+
 TEST_CASE ("the views draw")
 {
     Window w;
@@ -361,6 +372,8 @@ TEST_CASE ("the views draw")
     save ("adv-halo");
     choose (w, "Tide");
     save ("adv-tide");
+    choose (w, "Void");
+    save ("adv-void");
     w.processor.parameter (nebula::id::sync).setValueNotifyingHost (1.0f);
     w.processor.parameter (nebula::id::orbitPlay).setValueNotifyingHost (1.0f);
     w.editor->setWindowPercent (75);

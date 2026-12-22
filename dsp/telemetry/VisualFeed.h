@@ -100,6 +100,10 @@ public:
         return std::bit_cast<Modulation> (values);
     }
 
+    // The middle of VOID's empty zone now, from -1 = left to 1.
+    float voidCentre() const { return centre.load (relaxed); }
+    void setVoidCentre (float pan) { centre.store (pan, relaxed); }
+
     // Where ORBIT's satellites are now.
     orbit::Places satellites() const
     {
@@ -150,6 +154,7 @@ private:
     std::atomic<bool> freeze { false };
     std::array<std::atomic<float>, numShifts> shifts {};
     std::array<std::atomic<float>, orbit::numSatellites> pans {}, distances {};
+    std::atomic<float> centre { 0.0f };
 };
 
 } // namespace nebula

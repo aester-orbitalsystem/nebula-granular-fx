@@ -231,12 +231,13 @@ void LfoPanel::drawCurve (juce::Graphics& g, juce::Rectangle<float> area) const
     g.strokePath (curve, juce::PathStrokeType { 2.0f, juce::PathStrokeType::curved });
 }
 
-GrainPanel::GrainPanel (NebulaProcessor& p)
+GrainPanel::GrainPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
     : shape ("SHAPE", p.parameter (id::shape), inSignedPercent, centred (panelKnob)),
       reverse ("REVERSE", p.parameter (id::reverse), inPercent, panelKnob),
       memory ("MEMORY", p.parameter (id::memory), inPercent, panelKnob),
       stretch ("STRETCH", p.parameter (id::stretch), inPercent, panelKnob),
-      stretchTime ("RETURN", p.parameter (id::stretchTime), inMs, panelKnob)
+      stretchTime ("RETURN", p.parameter (id::stretchTime), inMs, panelKnob),
+      freeze ("FREEZE", p.parameter (id::freezeMode), menuLook)
 {
     setTitle ("GRAIN");
     shape.setModTarget (ModTarget::shape);
@@ -246,6 +247,7 @@ GrainPanel::GrainPanel (NebulaProcessor& p)
     stretchTime.setSyncedParameter (p.parameter (id::stretchTimeNote));
     for (auto* knob : { &shape, &reverse, &memory, &stretch, &stretchTime })
         addAndMakeVisible (knob);
+    addAndMakeVisible (freeze);
     shape.onChange = [this] { repaint(); };
 }
 
@@ -259,6 +261,8 @@ void GrainPanel::resized()
 {
     auto row = getLocalBounds().withTrimmedLeft (300).withTrimmedRight (28).withSizeKeepingCentre (getWidth() - 328, shape.height());
     row.setX (300);
+    freeze.setBounds (row.removeFromRight (150).withHeight (36).withY (getHeight() / 2 - 8));
+    row.removeFromRight (16);
     const int width = row.getWidth() / 5;
     for (auto* knob : { &shape, &reverse, &memory, &stretch, &stretchTime })
         knob->setBounds (row.removeFromLeft (width));
@@ -268,6 +272,7 @@ void GrainPanel::resized()
 void GrainPanel::paint (juce::Graphics& g)
 {
     drawPanel (g, *this);
+    drawBoxName (g, freeze);
     const juce::Rectangle<float> area { 28.0f, 62.0f, 240.0f, static_cast<float> (getHeight()) - 90.0f };
     g.setColour (colour::line);
     g.fillRect (area.withTop (area.getBottom() - 1.0f));
@@ -299,7 +304,11 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
       flow ("FLOW", p.parameter (id::tideFlow), inMs, smallKnob),
       tideRate ("RATE", p.parameter (id::tideRate), inHz, smallKnob),
       swell ("SWELL", p.parameter (id::tideSwell), inPercent, smallKnob),
-      waves ("WAVES", p.parameter (id::tideWaves), inWaves, smallKnob)
+      waves ("WAVES", p.parameter (id::tideWaves), inWaves, smallKnob),
+      hollow ("HOLLOW", p.parameter (id::voidHollow), inPercent, smallKnob),
+      voidRate ("RATE", p.parameter (id::voidRate), inHz, smallKnob),
+      rim ("RIM", p.parameter (id::voidRim), inPercent, smallKnob),
+      fall ("FALL", p.parameter (id::voidFall), inMs, smallKnob)
 {
     setTitle ("ALGORITHM");
     reach.setSyncedParameter (p.parameter (id::driftReachNote));
@@ -319,10 +328,15 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
     flow.setModTarget (ModTarget::flow);
     swell.setModTarget (ModTarget::swell);
     waves.setModTarget (ModTarget::waves);
+    voidRate.setSyncedParameter (p.parameter (id::voidRateNote));
+    fall.setSyncedParameter (p.parameter (id::voidFallNote));
+    hollow.setModTarget (ModTarget::hollow);
+    rim.setModTarget (ModTarget::rim);
+    fall.setModTarget (ModTarget::fall);
     addAndMakeVisible (type);
-    for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander, &resonance, &play, &radius, &orbitRate, &gap, &glow, &diffuse, &bloom, &tint, &flow, &tideRate, &swell, &waves })
+    for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander, &resonance, &play, &radius, &orbitRate, &gap, &glow, &diffuse, &bloom, &tint, &flow, &tideRate, &swell, &waves, &hollow, &rim, &voidRate, &fall })
         addChildComponent (c);
-    wander.onChange = reach.onChange = radius.onChange = glow.onChange = diffuse.onChange = tint.onChange = flow.onChange = swell.onChange = waves.onChange = [this] { repaint(); };
+    wander.onChange = reach.onChange = radius.onChange = glow.onChange = diffuse.onChange = tint.onChange = flow.onChange = swell.onChange = waves.onChange = hollow.onChange = rim.onChange = [this] { repaint(); };
     type.onChange = [this]
     {
         for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander })
@@ -333,6 +347,8 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
             knob->setVisible (chosen() == Algorithm::halo);
         for (auto* knob : { &flow, &tideRate, &swell, &waves })
             knob->setVisible (chosen() == Algorithm::tide);
+        for (auto* knob : { &hollow, &rim, &voidRate, &fall })
+            knob->setVisible (chosen() == Algorithm::voids);
         resized();
         repaint();
     };
@@ -343,7 +359,7 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
 void AlgorithmPanel::setSynced (bool shouldBeSynced)
 {
     synced = shouldBeSynced;
-    for (auto* knob : { &reach, &rate, &orbitRate, &gap, &bloom, &flow, &tideRate })
+    for (auto* knob : { &reach, &rate, &orbitRate, &gap, &bloom, &flow, &tideRate, &voidRate, &fall })
         knob->setSynced (synced);
     // PLAY is about the lines of the grid, so it does nothing in FREE.
     play.setEnabled (synced);
@@ -353,7 +369,7 @@ void AlgorithmPanel::setSynced (bool shouldBeSynced)
 
 void AlgorithmPanel::showModulation (const Modulation& modulation, const MovedTargets& moved)
 {
-    for (auto* knob : { &reach, &wander, &radius, &gap, &glow, &diffuse, &tint, &flow, &swell, &waves })
+    for (auto* knob : { &reach, &wander, &radius, &gap, &glow, &diffuse, &tint, &flow, &swell, &waves, &hollow, &rim, &fall })
         knob->showModulation (modulation, moved);
 }
 
@@ -369,6 +385,15 @@ void AlgorithmPanel::showSatellites (const orbit::Places& places)
         repaint (pictureArea (*this, type).expanded (8.0f).getSmallestIntegerContainer());
 }
 
+void AlgorithmPanel::showVoid (float centre)
+{
+    if (std::abs (centre - voidCentre) < 0.003f)
+        return;
+    voidCentre = centre;
+    if (chosen() == Algorithm::voids)
+        repaint (pictureArea (*this, type).expanded (8.0f).getSmallestIntegerContainer());
+}
+
 void AlgorithmPanel::resized()
 {
     if (chosen() == Algorithm::orbit)
@@ -377,6 +402,8 @@ void AlgorithmPanel::resized()
         layOutPanel (getLocalBounds(), { &type }, { &glow, &diffuse, &bloom, &tint });
     else if (chosen() == Algorithm::tide)
         layOutPanel (getLocalBounds(), { &type }, { &flow, &tideRate, &swell, &waves });
+    else if (chosen() == Algorithm::voids)
+        layOutPanel (getLocalBounds(), { &type }, { &hollow, &rim, &voidRate, &fall });
     else
         layOutPanel (getLocalBounds(), { &type, &reverse }, { &reach, &rate, &wander });
 }
@@ -395,6 +422,7 @@ void AlgorithmPanel::paint (juce::Graphics& g)
             return drawOrbits (g, area);
         case Algorithm::halo: return drawHalo (g, area);
         case Algorithm::tide: return drawWaves (g, area);
+        case Algorithm::voids: return drawVoid (g, area);
         case Algorithm::off: break;
     }
     drawText (g, "The granulator plays alone", textFont (15.0f), colour::muted, area);
@@ -473,6 +501,29 @@ void AlgorithmPanel::drawWaves (juce::Graphics& g, juce::Rectangle<float> area) 
     }
 }
 
+// The grains between left and right, with the empty zone where it is now. Those further behind its edge sit
+// lower and fainter.
+void AlgorithmPanel::drawVoid (juce::Graphics& g, juce::Rectangle<float> area) const
+{
+    g.setColour (colour::line);
+    g.fillRect (area.withTop (area.getBottom() - 1.0f));
+
+    const auto field = voids::Field::at (voidCentre, hollow.proportion(), rim.proportion());
+    constexpr int shown = 90;
+    for (int i = 0; i < shown; ++i)
+    {
+        const auto spot = field.spot (voids::turnOf (i));
+        // Each has its own height, so grains at the same place can be told apart.
+        const float height = voids::randomAt (i, 1) * (1.0f - 0.55f * spot.distance);
+        const float scatter = 0.03f * (voids::randomAt (i, 2) - 0.5f);
+        const float x = area.getCentreX() + 0.48f * area.getWidth() * juce::jlimit (-1.0f, 1.0f, spot.pan + scatter);
+        const float y = area.getBottom() - 5.0f - height * (area.getHeight() - 10.0f);
+        const float diameter = 5.0f - 2.0f * spot.distance;
+        g.setColour (colour::accent.withAlpha (0.95f - 0.7f * spot.distance));
+        g.fillEllipse (juce::Rectangle<float> { diameter, diameter }.withCentre ({ x, y }));
+    }
+}
+
 // Where the four currents read, over two cycles. The line at the top is POSITION, and lower is further back.
 void AlgorithmPanel::drawCurrents (juce::Graphics& g, juce::Rectangle<float> area) const
 {
@@ -497,7 +548,7 @@ void AlgorithmPanel::drawCurrents (juce::Graphics& g, juce::Rectangle<float> are
     }
 }
 
-AdvView::AdvView (NebulaProcessor& p, juce::LookAndFeel& menuLook) : grain (p), algorithm (p, menuLook), first (p, 1, menuLook), second (p, 2, menuLook)
+AdvView::AdvView (NebulaProcessor& p, juce::LookAndFeel& menuLook) : grain (p, menuLook), algorithm (p, menuLook), first (p, 1, menuLook), second (p, 2, menuLook)
 {
     addAndMakeVisible (grain);
     addAndMakeVisible (algorithm);

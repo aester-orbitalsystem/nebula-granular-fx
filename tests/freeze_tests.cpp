@@ -245,6 +245,31 @@ TEST_CASE ("a frozen chord stays clear, at the level it had")
     }
 }
 
+TEST_CASE ("in SYNC, slow frozen grains that overlap do not cancel a held chord")
+{
+    const auto in = chord (10);
+    for (double density : { 0.125, 0.25 })
+    {
+        CAPTURE (density);
+        EngineParams p { .sync = true, .sizeNote = { .quarters = 1.0 }, .densityNote = { .quarters = density } };
+        auto e = makeEngine (p);
+        const auto out = render (e, in, in, 512, [&] (GrainEngine& g, std::size_t at) {
+            p.freeze = at >= 4 * second;
+            g.setTransport ({ .bpm = 97 });
+            g.setParams (p);
+        }).left;
+        CHECK (std::abs (20.0 * std::log10 (rms (slice (out, 6, 10)) / rms (slice (out, 2, 4)))) < 1.5);
+        double low = 1.0e9, high = 0.0;
+        for (double t = 6; t < 9.9; t += 0.04)
+        {
+            const double now = rms (slice (out, t, t + 0.04));
+            low = std::min (low, now);
+            high = std::max (high, now);
+        }
+        CHECK (20.0 * std::log10 (high / low) < 4.0);
+    }
+}
+
 TEST_CASE ("FREEZE holds the moment that STRETCH had reached")
 {
     // The pitch rises all the time, so it tells which moment is heard.
@@ -270,4 +295,161 @@ TEST_CASE ("FREEZE holds the moment that STRETCH had reached")
         return 2.0 * crossings;
     };
     CHECK (std::abs (pitch (5.0) - pitch (3.5)) < 30.0);
+}
+
+namespace
+{
+constexpr std::size_t bar = 2 * second;   // at 120 BPM in 4/4, which is used without a host
+
+// Notes that change all the time, so every moment can be told from the others.
+Mono melody (double seconds, std::uint64_t seed = 5)
+{
+    Mono out (static_cast<std::size_t> (seconds * 48000));
+    Random random;
+    random.seed (seed);
+    double phase = 0.0, hz = 200.0;
+    for (std::size_t i = 0; i < out.size(); ++i)
+    {
+        if (i % 6000 == 0)
+            hz = 150.0 + 500.0 * static_cast<double> (random.next());
+        phase += 2.0 * std::numbers::pi * hz / 48000.0;
+        out[i] = 0.3f * static_cast<float> (std::sin (phase) + 0.4 * std::sin (2.0 * phase));
+    }
+    return out;
+}
+
+float furthestApart (const Mono& a, const Mono& b, double from = 0.0)
+{
+    float worst = 0.0f;
+    for (auto i = static_cast<std::size_t> (from * second); i < std::min (a.size(), b.size()); ++i)
+        worst = std::max (worst, std::abs (a[i] - b[i]));
+    return worst;
+}
+}
+
+TEST_CASE ("FREEZE can repeat the last bar")
+{
+    // Even grains at a steady overlap give back the recording, POSITION later.
+    const float ms = 1000.0f / 48000.0f;
+    const auto in = melody (12);
+    const auto out = renderFrozen ({ .sizeMs = 4096 * ms, .density = 4, .positionMs = 500, .freezeLoops = true }, in, { { 4, 12 } });
+    float worst = 0.0f;
+    for (std::size_t i = 4 * second; i < in.size() - second / 2; ++i)
+        if (const auto place = (i - 4 * second) % bar; place > second / 40)   // after the short crossfade
+            worst = std::max (worst, std::abs (out.left[i + second / 2] - in[4 * second - bar + place]));
+    CHECK (worst < 0.001f);
+}
+
+TEST_CASE ("a repeated bar sounds exactly like the same bar played live, with every setting")
+{
+    const auto once = melody (2);
+    Mono in;
+    for (int i = 0; i < 6; ++i)
+        in.insert (in.end(), once.begin(), once.end());
+    const auto check = [&] (EngineParams p, const std::string& name)
+    {
+        CAPTURE (name);
+        const auto live = renderFrozen (p, in, {}).left;
+        p.freezeLoops = true;
+        const auto looped = renderFrozen (p, in, { { 5.3, 12 } }).left;
+        CHECK (rms (slice (live, 6, 12)) > 0.02);
+        // HALO's phases wander on their own, so there only the level can be compared.
+        if (p.algorithm == Algorithm::halo)
+            CHECK (levelDifference (live, looped) < 1.5);
+        else
+            CHECK (furthestApart (live, looped) < 0.002f);
+    };
+    check ({}, "plain");
+    check ({ .texture = 0.8f }, "texture");
+    check ({ .positionMs = 0, .shape = 0.6f, .reverse = 0.5f }, "shape and reverse");
+    check ({ .stretch = 0.5f }, "stretch");
+    check ({ .pitchSemitones = 5 }, "pitch");
+    check ({ .sync = true }, "sync");
+    check ({ .texture = 0.5f, .sync = true, .algorithm = Algorithm::drift }, "drift in sync");
+    check ({ .algorithm = Algorithm::drift }, "drift");
+    check ({ .algorithm = Algorithm::orbit }, "orbit");
+    check ({ .algorithm = Algorithm::halo }, "halo");
+    check ({ .algorithm = Algorithm::tide }, "tide");
+}
+
+TEST_CASE ("a repeated bar follows the tempo, lets no new input in and ends at release")
+{
+    const auto in = sequence ({ { 300, 4 }, { 1000, 4 } });
+    EngineParams p { .texture = 0.3f, .freeze = false, .freezeLoops = true };
+    auto e = makeEngine (p);
+    const auto out = render (e, in, in, 480, [&] (GrainEngine& g, std::size_t pos)
+    {
+        g.setTransport ({ .bpm = 60.0, .quartersPerBar = 3.0 });   // a bar lasts 3 seconds
+        p.freeze = pos >= 4 * second && pos < 7 * second;
+        g.setParams (p);
+    }).left;
+    CHECK (share (slice (out, 4.7, 7), 300) > 0.95);
+    CHECK (share (slice (out, 4.7, 7), 1000) < 0.001);
+    CHECK (share (slice (out, 7.5, 8), 1000) > 0.95);
+}
+
+TEST_CASE ("after a repeated bar the sound is as if it had never been frozen")
+{
+    const float ms = 1000.0f / 48000.0f;
+    const auto in = melody (12);
+    const auto out = renderFrozen ({ .sizeMs = 4096 * ms, .density = 4, .positionMs = 2000, .freezeLoops = true }, in, { { 4, 9 } });
+    float worst = 0.0f;
+    for (std::size_t i = static_cast<std::size_t> (9.3 * second); i < in.size(); ++i)
+        worst = std::max (worst, std::abs (out.left[i] - in[i - 2 * second]));
+    CHECK (worst < 0.001f);
+}
+
+TEST_CASE ("the kind of FREEZE can change while frozen")
+{
+    const auto in = sequence ({ { 300, 3 }, { 500, 1 }, { 1000, 8 } });
+    // Holds 500 Hz, then repeats the bar with 300 and 500 Hz, then holds what the bar has reached.
+    EngineParams p;
+    auto e = makeEngine (p);
+    const auto out = render (e, in, in, 480, [&] (GrainEngine& g, std::size_t pos)
+    {
+        p.freeze = pos >= 4 * second;
+        p.freezeLoops = pos >= 6 * second && pos < static_cast<std::size_t> (10.7 * second);
+        g.setParams (p);
+    }).left;
+    CHECK (share (slice (out, 4.5, 6), 500) > 0.95);
+    CHECK (share (slice (out, 6.5, 7), 300) > 0.95);
+    CHECK (share (slice (out, 7.5, 8), 500) > 0.95);
+    CHECK (share (slice (out, 8.5, 9), 300) > 0.95);
+    CHECK (share (slice (out, 11, 12), 300) > 0.95);
+}
+
+TEST_CASE ("no clicks from repeating a bar, however it is switched")
+{
+    const auto in = sine (100, 14);
+    for (double buffer : { 1.0, 32.0 })
+        for (float position : { 0.0f, 700.0f })
+            for (float size : { 60.0f, 600.0f })
+            {
+                CAPTURE (buffer);
+                CAPTURE (position);
+                CAPTURE (size);
+                EngineParams p { .sizeMs = size, .density = 3, .positionMs = position };
+                auto e = makeEngine (p, { .bufferSeconds = buffer });
+                Random random;
+                random.seed (9);
+                const auto out = render (e, in, in, 480, [&] (GrainEngine& g, std::size_t pos)
+                {
+                    // Quick changes first, then slow ones.
+                    if (pos >= 2 * second && random.next() < (pos < 6 * second ? 0.3f : 0.02f))
+                        (random.next() < 0.5f ? p.freeze : p.freezeLoops) ^= true;
+                    g.setParams (p);
+                }).left;
+                CHECK (rms (out) > 0.1);
+                CHECK (largestStep (out) < 0.04f);
+            }
+}
+
+TEST_CASE ("a repeated bar is bit-identical at every buffer size")
+{
+    const auto in = melody (8);
+    const std::vector<Range> pattern { { 3, 6.5 }, { 7, 7.5 } };
+    const EngineParams p { .sizeMs = 90, .density = 9, .texture = 0.6f, .freezeLoops = true };
+    const auto reference = renderFrozen (p, in, pattern, {}, 480);
+    for (int block : { 32, 96, 4800 })
+        CHECK (renderFrozen (p, in, pattern, {}, block).left == reference.left);
 }

@@ -57,11 +57,11 @@ private:
     Knob rate, depth, phase;
 };
 
-// What the grains are made of: their window, direction, memory and stretch. One row across ADV.
+// What the grains are made of: their window, direction, memory and stretch, and what FREEZE does with them. One row across ADV.
 class GrainPanel final : public juce::Component
 {
 public:
-    explicit GrainPanel (NebulaProcessor&);
+    GrainPanel (NebulaProcessor&, juce::LookAndFeel& menuLook);
     void setSynced (bool synced) { stretchTime.setSynced (synced); }
     void showModulation (const Modulation&, const MovedTargets&);
     void resized() override;
@@ -69,6 +69,7 @@ public:
 
 private:
     Knob shape, reverse, memory, stretch, stretchTime;
+    ChoiceBox freeze;
 };
 
 // The ORBITAL algorithm in use and its settings.
@@ -79,6 +80,7 @@ public:
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);
     void showSatellites (const orbit::Places&);
+    void showVoid (float centre);
     void resized() override;
     void paint (juce::Graphics&) override;
 
@@ -87,6 +89,7 @@ private:
     void drawOrbits (juce::Graphics&, juce::Rectangle<float>) const;
     void drawHalo (juce::Graphics&, juce::Rectangle<float>) const;
     void drawWaves (juce::Graphics&, juce::Rectangle<float>) const;
+    void drawVoid (juce::Graphics&, juce::Rectangle<float>) const;
     Algorithm chosen() const { return static_cast<Algorithm> (juce::roundToInt (type.value())); }
 
     ChoiceBox type;
@@ -96,6 +99,8 @@ private:
     Knob radius, orbitRate, gap;
     Knob glow, diffuse, bloom, tint;          // HALO
     Knob flow, tideRate, swell, waves;        // TIDE
+    Knob hollow, voidRate, rim, fall;         // VOID
+    float voidCentre = 0.0f;
     orbit::Places satellites {};
     bool synced = false;
 };
@@ -108,6 +113,7 @@ public:
     void setSynced (bool);
     void showModulation (const Modulation& m, const MovedTargets& moved) { grain.showModulation (m, moved); algorithm.showModulation (m, moved); }
     void showSatellites (const orbit::Places& places) { algorithm.showSatellites (places); }
+    void showVoid (float centre) { algorithm.showVoid (centre); }
     void resized() override;
 
 private:

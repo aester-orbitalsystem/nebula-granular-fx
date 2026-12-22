@@ -92,8 +92,8 @@ float indexOfNote (double quarters, int from = 0)
 namespace
 {
 // In the order of ModTarget and LfoShape. Add new ones at the end, because projects store the index.
-const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap", "Glow", "Diffuse", "Tint", "Flow", "Swell", "Waves" };
-const juce::StringArray algorithmNames { "Off", "Drift", "Orbit", "Halo", "Tide" };   // in the order of Algorithm
+const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap", "Glow", "Diffuse", "Tint", "Flow", "Swell", "Waves", "Hollow", "Rim", "Fall" };
+const juce::StringArray algorithmNames { "Off", "Drift", "Orbit", "Halo", "Tide", "Void" };   // in the order of Algorithm
 const juce::StringArray resonanceNames { "1:1:1", "1:2:4", "2:3:4" };   // in the order of Resonance
 const juce::StringArray shapeNames { "Sine", "Triangle", "Ramp up", "Ramp down", "Square" };
 
@@ -157,6 +157,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         notes (id::tideRateNote, "Tide Rate (Sync)", "2 BARS", quarterNote),
         number (id::tideSwell, "Tide Swell", { 0.0f, 100.0f, 0.1f }, 40.0f, "%"),
         number (id::tideWaves, "Tide Waves", range (tide::fewestWaves, tide::mostWaves, 1.5f, 0.01f), 1.0f, "", 2),
+        std::make_unique<juce::AudioParameterChoice> (id::freezeMode, "Freeze Mode", juce::StringArray { "Hold", "Loop bar" }, 0),
+        number (id::voidHollow, "Void Hollow", { 0.0f, 100.0f, 0.1f }, 65.0f, "%"),
+        number (id::voidRim, "Void Rim", { 0.0f, 100.0f, 0.1f }, 60.0f, "%"),
+        number (id::voidRate, "Void Rate", range (0.02f, 2.0f, 0.2f, 0.001f), 0.25f, "Hz", 2),
+        notes (id::voidRateNote, "Void Rate (Sync)", "2 BARS", quarterNote),
+        number (id::voidFall, "Void Fall", range (0.0f, 2000.0f, 300.0f, 0.1f), 400.0f, "ms"),
+        notes (id::voidFallNote, "Void Fall (Sync)", "1/8", withZero),
     };
     addLfo (layout, 1);
     addLfo (layout, 2);
@@ -194,6 +201,9 @@ float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool s
         case ModTarget::flow:     return synced ? placeOfNote (quarters (withZero) * std::round (4.0f * scale (m.flow)) / 4.0, withZero) : place (value * scale (m.flow));
         case ModTarget::swell:    return place (value + 100.0f * m.swell);
         case ModTarget::waves:    return place (value * scale (m.waves));
+        case ModTarget::hollow:   return place (value + 100.0f * m.hollow);
+        case ModTarget::rim:      return place (value + 100.0f * m.rim);
+        case ModTarget::fall:     return synced ? placeOfNote (quarters (withZero) * std::round (4.0f * scale (m.fall)) / 4.0, withZero) : place (value * scale (m.fall));
         case ModTarget::off:      break;
     }
     return p.getValue();
@@ -262,6 +272,13 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
       tideRateNote (*state.getRawParameterValue (id::tideRateNote.getParamID())),
       tideSwell (*state.getRawParameterValue (id::tideSwell.getParamID())),
       tideWaves (*state.getRawParameterValue (id::tideWaves.getParamID())),
+      freezeMode (*state.getRawParameterValue (id::freezeMode.getParamID())),
+      voidHollow (*state.getRawParameterValue (id::voidHollow.getParamID())),
+      voidRim (*state.getRawParameterValue (id::voidRim.getParamID())),
+      voidRate (*state.getRawParameterValue (id::voidRate.getParamID())),
+      voidRateNote (*state.getRawParameterValue (id::voidRateNote.getParamID())),
+      voidFall (*state.getRawParameterValue (id::voidFall.getParamID())),
+      voidFallNote (*state.getRawParameterValue (id::voidFallNote.getParamID())),
       lfos { LfoReader { state, 1 }, LfoReader { state, 2 } }
 {
 }
@@ -310,7 +327,14 @@ EngineParams ParameterReader::read() const
                        .flowNote = noteAt (tideFlowNote, withZero),
                        .rateNote = noteAt (tideRateNote, quarterNote),
                        .swell = tideSwell / 100.0f,
-                       .waves = tideWaves } };
+                       .waves = tideWaves },
+             .voids = { .hollow = voidHollow / 100.0f,
+                        .rim = voidRim / 100.0f,
+                        .rateHz = voidRate,
+                        .fallMs = voidFall,
+                        .rateNote = noteAt (voidRateNote, quarterNote),
+                        .fallNote = noteAt (voidFallNote, withZero) },
+             .freezeLoops = freezeMode > 0.5f };
 }
 
 } // namespace nebula

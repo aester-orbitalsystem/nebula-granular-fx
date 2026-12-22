@@ -71,6 +71,7 @@ void NebulaEditor::showModulation()
     main.showModulation (modulation, moved);
     adv.showModulation (modulation, moved);
     adv.showSatellites (processor.visualFeed().satellites());
+    adv.showVoid (processor.visualFeed().voidCentre());
 }
 
 void NebulaEditor::resized()

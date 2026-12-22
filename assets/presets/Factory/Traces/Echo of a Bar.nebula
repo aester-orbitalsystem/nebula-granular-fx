@@ -7,11 +7,11 @@
     "densityNote": "1/8",
     "positionNote": "1 BAR",
     "texture": 10,
-    "mix": 45,
+    "mix": 50,
     "shape": -20,
     "memory": 45,
     "freezeMode": "Loop bar",
     "width": 120,
-    "outLevel": 1.0
+    "outLevel": 0.6
   }
 }

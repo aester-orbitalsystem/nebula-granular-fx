@@ -14,12 +14,12 @@
     "density": 16,
     "position": 700,
     "texture": 25,
-    "mix": 80,
+    "mix": 100,
     "reverse": 50,
     "stretch": 45,
     "stretchTime": 3500,
     "memory": 40,
     "spread": 45,
-    "outLevel": 0.3
+    "outLevel": -1.9
   }
 }

@@ -12,11 +12,11 @@
     "positionNote": "1/8",
     "rangeNote": "1/4",
     "texture": 0,
-    "mix": 70,
+    "mix": 100,
     "shape": 75,
     "reverse": 30,
     "spread": 70,
     "jitter": 35,
-    "outLevel": 4.5
+    "outLevel": 3.0
   }
 }

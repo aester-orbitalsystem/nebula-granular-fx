@@ -7,7 +7,7 @@
     "densityNote": "1/8T",
     "positionNote": "1/8",
     "texture": 0,
-    "mix": 65,
+    "mix": 100,
     "shape": 30,
     "spread": 30,
     "algorithm": "Tide",
@@ -15,6 +15,6 @@
     "tideRateNote": "1 BAR",
     "tideSwell": 85,
     "tideWaves": 3,
-    "outLevel": 3.5
+    "outLevel": 1.7
   }
 }

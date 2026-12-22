@@ -10,7 +10,7 @@
     "density": 14,
     "position": 200,
     "texture": 30,
-    "mix": 70,
+    "mix": 100,
     "shape": -40,
     "algorithm": "Afterimage",
     "afterExpose": 100,
@@ -19,6 +19,6 @@
     "afterBlur": 35,
     "width": 130,
     "monoLow": 120,
-    "outLevel": -1.1
+    "outLevel": -4.1
   }
 }

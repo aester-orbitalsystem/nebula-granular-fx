@@ -10,12 +10,12 @@
     "density": 10,
     "position": 900,
     "texture": 35,
-    "mix": 60,
+    "mix": 100,
     "shape": -80,
     "stretch": 45,
     "stretchTime": 5000,
     "spread": 45,
     "width": 120,
-    "outLevel": 0.6
+    "outLevel": -2.8
   }
 }

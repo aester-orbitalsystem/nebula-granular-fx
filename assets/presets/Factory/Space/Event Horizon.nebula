@@ -10,7 +10,7 @@
     "density": 24,
     "position": 300,
     "texture": 45,
-    "mix": 62,
+    "mix": 100,
     "algorithm": "Halo",
     "haloGlow": 78,
     "haloDiffuse": 48,
@@ -18,6 +18,6 @@
     "haloTint": -25,
     "width": 130,
     "monoLow": 140,
-    "outLevel": 1.4
+    "outLevel": -1.6
   }
 }

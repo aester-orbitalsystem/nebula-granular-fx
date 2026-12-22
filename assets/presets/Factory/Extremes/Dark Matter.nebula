@@ -6,7 +6,7 @@
     "density": 40,
     "position": 500,
     "texture": 60,
-    "mix": 75,
+    "mix": 100,
     "pitch": -12,
     "algorithm": "Halo",
     "haloGlow": 92,
@@ -15,6 +15,6 @@
     "haloTint": -60,
     "width": 150,
     "monoLow": 150,
-    "outLevel": 3.3
+    "outLevel": 1.4
   }
 }

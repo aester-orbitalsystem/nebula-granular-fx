@@ -10,11 +10,11 @@
     "density": 10,
     "position": 2600,
     "texture": 30,
-    "mix": 48,
+    "mix": 60,
     "shape": -55,
     "range": 1200,
     "roam": 60,
     "spread": 35,
-    "outLevel": 1.5
+    "outLevel": 1.1
   }
 }

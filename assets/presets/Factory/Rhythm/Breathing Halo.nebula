@@ -6,21 +6,17 @@
     "lfo1Shape": "Ramp up",
     "lfo1Depth": 40,
     "lfo1RateNote": "1/4",
-    "lfo2Target": "Mix",
-    "lfo2Shape": "Ramp up",
-    "lfo2Depth": 25,
-    "lfo2RateNote": "1/4",
     "sync": true,
     "sizeNote": "1/8",
     "densityNote": "1/16",
     "positionNote": "1/16",
     "texture": 10,
-    "mix": 62,
+    "mix": 100,
     "algorithm": "Halo",
     "haloGlow": 55,
     "haloDiffuse": 20,
     "haloBloomNote": "1/2",
     "haloTint": 10,
-    "outLevel": 1.6
+    "outLevel": -1.1
   }
 }

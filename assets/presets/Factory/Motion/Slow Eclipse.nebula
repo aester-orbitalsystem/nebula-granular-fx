@@ -14,13 +14,13 @@
     "density": 16,
     "position": 300,
     "texture": 25,
-    "mix": 65,
+    "mix": 100,
     "algorithm": "Orbit",
     "orbitRadius": 70,
     "orbitRate": 0.04,
     "orbitGap": 900,
     "orbitResonance": "2:3:4",
     "monoLow": 120,
-    "outLevel": 1.8
+    "outLevel": -1.0
   }
 }

@@ -10,13 +10,13 @@
     "density": 16,
     "position": 150,
     "texture": 30,
-    "mix": 68,
+    "mix": 100,
     "algorithm": "Tide",
     "tideFlow": 600,
     "tideRate": 0.35,
     "tideSwell": 70,
     "tideWaves": 2.5,
     "width": 130,
-    "outLevel": -0.1
+    "outLevel": -3.2
   }
 }

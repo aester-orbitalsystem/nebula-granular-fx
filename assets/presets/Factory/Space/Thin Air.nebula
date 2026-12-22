@@ -6,11 +6,11 @@
     "density": 10,
     "position": 60,
     "texture": 12,
-    "mix": 32,
+    "mix": 50,
     "spread": 60,
     "jitter": 20,
     "width": 130,
     "monoLow": 200,
-    "outLevel": 0.3
+    "outLevel": 0.1
   }
 }

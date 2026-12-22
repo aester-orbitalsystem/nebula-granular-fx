@@ -7,13 +7,13 @@
     "densityNote": "1/8",
     "positionNote": "1/4",
     "texture": 0,
-    "mix": 62,
+    "mix": 100,
     "shape": 45,
     "algorithm": "Orbit",
     "orbitRadius": 90,
     "orbitRateNote": "1 BAR",
     "orbitGapNote": "1/8",
     "orbitPlay": "3-3-2",
-    "outLevel": 3.3
+    "outLevel": 2.3
   }
 }

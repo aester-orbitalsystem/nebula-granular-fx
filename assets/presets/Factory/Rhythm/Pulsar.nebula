@@ -15,9 +15,9 @@
     "densityNote": "1/16",
     "positionNote": "1/8",
     "texture": 0,
-    "mix": 70,
+    "mix": 100,
     "shape": 40,
     "spread": 35,
-    "outLevel": 2.1
+    "outLevel": -0.4
   }
 }

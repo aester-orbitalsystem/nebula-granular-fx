@@ -6,13 +6,13 @@
     "density": 12,
     "position": 80,
     "texture": 8,
-    "mix": 55,
+    "mix": 100,
     "roam": 15,
     "algorithm": "Drift",
     "driftReach": 160,
     "driftRate": 0.6,
     "driftWander": 30,
     "width": 110,
-    "outLevel": 0.8
+    "outLevel": -2.7
   }
 }

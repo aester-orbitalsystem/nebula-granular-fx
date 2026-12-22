@@ -10,7 +10,7 @@
     "density": 28,
     "position": 400,
     "texture": 30,
-    "mix": 85,
+    "mix": 100,
     "stretch": 70,
     "stretchTime": 8000,
     "algorithm": "Drift",
@@ -18,6 +18,6 @@
     "driftRate": 0.07,
     "driftWander": 60,
     "driftReverse": true,
-    "outLevel": 1.3
+    "outLevel": -0.4
   }
 }

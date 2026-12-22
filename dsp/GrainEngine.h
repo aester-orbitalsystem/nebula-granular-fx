@@ -280,6 +280,7 @@ private:
     struct Waiting { float left = 0.0f, right = 0.0f, wet = 0.0f, gain = 1.0f; };
     std::vector<Waiting> waiting;   // the dry sound on its way, with MIX and OUT of its moment
     std::size_t nextWaiting = 0;
+    int boostLeft = 0;              // samples until nothing boosted is left on its way
     float peak = 0.0f, wetPeak = 0.0f, peakDecay = 0.0f;   // for the picture
     int untilPeak = 0;
     double stretchTime = 0.0;       // samples since the reading point last returned, in FREE

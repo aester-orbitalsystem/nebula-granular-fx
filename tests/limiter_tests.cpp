@@ -83,3 +83,23 @@ TEST_CASE ("the whole engine is late by the latency it reports, also the dry sou
         CHECK (most < 1.0e-5);
     }
 }
+
+TEST_CASE ("the limiter still holds the boosted sound that is on its way when IN or OUT comes back to 0 dB")
+{
+    auto in = sine (440, 1, 48000.0, 0.9f);
+    std::fill (in.begin(), in.begin() + 23990, 0.0f);
+    for (bool boostsInput : { true, false })
+    {
+        GrainEngine e;
+        EngineParams p { .mix = 0.0f };
+        (boostsInput ? p.inGain : p.outGain) = 4.0f;
+        e.setParams (p);
+        e.prepare ({});
+        const auto out = renderLate (e, in, in, 64, [&] (GrainEngine& engine, std::size_t pos)
+        {
+            if (pos == 24000)
+                engine.setParams ({ .mix = 0.0f });
+        }).left;
+        CHECK (peak (out) <= 1.0f);
+    }
+}

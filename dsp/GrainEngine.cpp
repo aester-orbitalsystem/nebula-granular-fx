@@ -155,6 +155,7 @@ void GrainEngine::reset()
     outLimiter.reset();
     std::fill (waiting.begin(), waiting.end(), Waiting { 0.0f, 0.0f, wetAmount, params.outGain });
     nextWaiting = 0;
+    boostLeft = 0;
     field.reset();
     roamPhase.reset();
     peak = wetPeak = 0.0f;
@@ -1206,9 +1207,12 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
     transpose.process (wetLeft, wetRight, numSamples);
     field.process (wetLeft, wetRight, numSamples);
 
-    const bool boosts = params.inGain > 1.0f || params.outGain > 1.0f;
+    if (params.inGain > 1.0f || params.outGain > 1.0f)
+        boostLeft = static_cast<int> (mixRampSeconds * config.sampleRate) + 1 + limiter.latency();
     for (int i = 0; i < numSamples; ++i)
     {
+        const bool boosts = boostLeft > 0;
+        boostLeft = std::max (0, boostLeft - 1);
         limiter.process (wetLeft[i], wetRight[i]);
         wetPeak = std::max ({ wetPeak * peakDecay, std::abs (wetLeft[i]), std::abs (wetRight[i]) });
         // The dry sound waits for the limiter of the processed one, and MIX and OUT wait with it, so they stay in

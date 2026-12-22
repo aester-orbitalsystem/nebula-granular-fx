@@ -53,9 +53,14 @@ TEST_CASE ("no memory allocation while processing")
     watching = true;
     for (int i = 0; i < 20; ++i)
     {
-        e.setParams ({ .sizeMs = 20.0f + 30.0f * static_cast<float> (i), .density = 60, .pitchSemitones = i % 4 < 2 ? 3.0f : 0.0f, .texture = 1, .freeze = i % 3 == 1, .sync = i % 2 == 1, .algorithm = i % 12 < 4 ? nebula::Algorithm::drift : i % 12 < 8 ? nebula::Algorithm::orbit : i % 3 == 0 ? nebula::Algorithm::halo : i % 3 == 1 ? nebula::Algorithm::tide : nebula::Algorithm::afterimage, .drift = { .reachMs = 900, .wander = 1, .reverse = i % 2 == 0 },
+        nebula::EngineParams p { .sizeMs = 20.0f + 30.0f * static_cast<float> (i), .density = 60, .pitchSemitones = i % 4 < 2 ? 3.0f : 0.0f, .texture = 1, .freeze = i % 3 == 1, .sync = i % 2 == 1, .algorithm = i % 12 < 4 ? nebula::Algorithm::drift : i % 12 < 8 ? nebula::Algorithm::orbit : i % 3 == 0 ? nebula::Algorithm::halo : i % 3 == 1 ? nebula::Algorithm::tide : nebula::Algorithm::afterimage, .drift = { .reachMs = 900, .wander = 1, .reverse = i % 2 == 0 },
                         .lfos = { { { .target = nebula::ModTarget::size, .rateHz = 9, .depth = 1 }, { .target = nebula::ModTarget::mix, .depth = 1 } } } ,
-                        .shape = 0.8f, .reverse = 0.5f, .memory = i % 4 == 0 ? 0.0f : 1.0f, .stretch = i % 4 == 1 ? 0.0f : 0.5f, .orbit = { .radius = 1, .together = i % 8 == 5 }, .rangeMs = 300, .roam = 1, .width = i % 2 == 0 ? 2.0f : 1.0f, .pan = 0.3f, .monoLowHz = 100, .inGain = 2 });
+                        .shape = 0.8f, .reverse = 0.5f, .memory = i % 4 == 0 ? 0.0f : 1.0f, .stretch = i % 4 == 1 ? 0.0f : 0.5f, .orbit = { .radius = 1, .together = i % 8 == 5 }, .rangeMs = 300, .roam = 1, .width = i % 2 == 0 ? 2.0f : 1.0f, .pan = 0.3f, .monoLowHz = 100, .inGain = 2 };
+        p.sift = { .on = i % 3 != 0, .size = 512 << (i % 4) };
+        p.smear.on = i % 4 == 1;
+        p.comb.on = i % 5 > 1;
+        p.sink.on = i % 2 == 0;
+        e.setParams (p);
         e.setTransport ({ .bpm = 100.0 + i, .playing = i % 5 != 0, .position = i * 0.7 });
         e.process (io, 2, io, 2, 4800);
     }

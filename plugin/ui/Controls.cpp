@@ -6,6 +6,7 @@ namespace nebula::ui
 namespace
 {
 constexpr float startAngle = -0.75f * juce::MathConstants<float>::pi;
+constexpr float ringThickness = 0.087f;   // of the diameter, as in the reference picture
 constexpr float sweep = 1.5f * juce::MathConstants<float>::pi;
 
 // Icons are drawn as SVG paths in a 24 x 24 box.
@@ -40,25 +41,28 @@ void Knob::paint (juce::Graphics& g)
 {
     const auto area = ring();
     const auto centre = area.getCentre();
-    const float unit = style.diameter / 100.0f, radius = 46.0f * unit;
-    const auto arc = [&] (float from, float to, juce::Colour c, float thickness)
+    const float unit = style.diameter / 100.0f, stroke = ringThickness * style.diameter, radius = 0.5f * (style.diameter - stroke);
+    const auto arc = [&] (float from, float to, juce::Colour c)
     {
         juce::Path path;
         path.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, startAngle + sweep * from, startAngle + sweep * to, true);
         g.setColour (c);
-        g.strokePath (path, juce::PathStrokeType { thickness * unit });
+        g.strokePath (path, juce::PathStrokeType { stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded });
     };
     const float value = proportion();
-    arc (0.0f, 1.0f, colour::track, style.stroke);
+    g.setColour (colour::ring);
+    g.drawEllipse (juce::Rectangle<float> { 2.0f * radius, 2.0f * radius }.withCentre (centre), stroke);
     const float origin = style.fromCentre ? 0.5f : 0.0f;
     if (std::abs (value - origin) > 0.002f)
-        arc (juce::jmin (origin, value), juce::jmax (origin, value), colour::accent, style.stroke);
-    const float tip = juce::jlimit (0.0f, 0.982f, value < origin || value == 0.0f ? value : value - 0.018f);
-    arc (tip, tip + 0.018f, colour::accentTip, style.stroke + 0.6f);
+    {
+        // From white to violet along its travel.
+        const float travelled = std::abs (value - origin) / (style.fromCentre ? 0.5f : 1.0f);
+        arc (juce::jmin (origin, value), juce::jmax (origin, value), colour::ringLow.interpolatedWith (colour::accent, travelled));
+    }
 
     if (live() >= 0.0f)
     {
-        const auto mark = centre.getPointOnCircumference (37.0f * unit, startAngle + sweep * live());
+        const auto mark = centre.getPointOnCircumference (34.0f * unit, startAngle + sweep * live());
         g.setColour (colour::focus);
         g.fillEllipse (juce::Rectangle<float> { 8.0f, 8.0f }.withCentre (mark));
     }
@@ -70,7 +74,7 @@ void Knob::paint (juce::Graphics& g)
     if (hasKeyboardFocus (false))
     {
         g.setColour (colour::focus);
-        g.drawEllipse (area.reduced (9.0f * unit), 1.5f);
+        g.drawEllipse (area.reduced (12.5f * unit), 1.5f);
     }
 }
 

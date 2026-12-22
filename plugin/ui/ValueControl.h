@@ -49,7 +49,7 @@ public:
 
 protected:
     // How far a drag moved the value, for a change in position since the last call.
-    virtual float dragged (juce::Point<float> distance) const { return -distance.y / 200.0f; }
+    virtual float dragged (juce::Point<float> distance) const { return -distance.y / 600.0f; }
     // Where a click puts the value. Negative leaves it alone.
     virtual float clicked (juce::Point<float>) const { return -1.0f; }
 
@@ -68,6 +68,7 @@ private:
     void changed();
     void setProportion (float);        // inside a gesture
     void setInOneStep (float);
+    float wholeSteps() const;
     void endDrag();
 
     std::unique_ptr<Binding> first, second;

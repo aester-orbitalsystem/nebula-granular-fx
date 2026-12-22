@@ -23,6 +23,8 @@ inline const juce::Colour track { 0xff3a3448 };
 inline const juce::Colour accent { 0xffb47cf5 };
 inline const juce::Colour accentFill { 0xff33214f };
 inline const juce::Colour accentTip { 0xfff4eeff };
+inline const juce::Colour ring { 0xff2a2536 };        // of a knob
+inline const juce::Colour ringLow { 0xfff4eeff };     // its arc near zero, which turns into accent
 inline const juce::Colour thumb { 0xffe9ddfb };
 inline const juce::Colour focus { 0xffd9bdff };
 }

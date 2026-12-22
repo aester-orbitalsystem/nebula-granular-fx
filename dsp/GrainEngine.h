@@ -1,10 +1,10 @@
 #pragma once
 
+#include "algorithms/Afterimage.h"
 #include "algorithms/Drift.h"
 #include "algorithms/Halo.h"
 #include "algorithms/Orbit.h"
 #include "algorithms/Tide.h"
-#include "algorithms/Void.h"
 #include "core/FreezeRecorder.h"
 #include "core/Grain.h"
 #include "modulation/Lfo.h"
@@ -25,7 +25,7 @@ namespace nebula
 {
 
 // The ORBITAL algorithms. Projects store the index, so add new ones at the end.
-enum class Algorithm { off, drift, orbit, halo, tide, voids };   // "void" is a word of C++
+enum class Algorithm { off, drift, orbit, halo, tide, afterimage };
 
 struct EngineParams
 {
@@ -59,7 +59,7 @@ struct EngineParams
     OrbitParams orbit {};
     HaloParams halo {};
     TideParams tide {};
-    VoidParams voids {};
+    AfterimageParams afterimage {};
 
     bool freezeLoops = false;   // FREEZE repeats the last bar instead of holding one moment
 };
@@ -120,9 +120,8 @@ private:
     void updateHalo();
     void updateTide();
     double tideCycles() const;
-    void updateVoid();
-    void moveVoid();
-    double voidCycles() const;
+    void updateAfterimage();
+    void moveAfterimage();
     // How late the grains are heard. They start early by the same amount.
     double wetDelay() const;
     double halvedToFit (double quarters, double longestSamples) const;
@@ -140,8 +139,6 @@ private:
         double spreadSeconds = 0.0;   // roughly how far apart the grains sounding together read
         bool backwards = false;
         int satellite = -1;
-        bool placed = false;          // by VOID, at this spot
-        voids::Spot spot {};
     };
 
     // The random values of one grain, from 0 to 1.
@@ -178,7 +175,6 @@ private:
     std::int64_t alignedFrozenStart (Lane&, std::int64_t wanted, int length) const;
     void alignSatellite (Lane&, std::int64_t inner, std::int64_t wanted) const;
     void reportGrain (double delay, float pan);
-    void placeGrain (Grain&, const voids::Spot&, float gain, float texturePan) const;
     void reportValues();
     void processSegment (const float* const* input, int numInputs,
                          float* const* output, int numOutputs, int offset, int numSamples);
@@ -207,12 +203,8 @@ private:
     HaloMixer haloMixer;
     TideMixer tideMixer;
     FreePhase tidePhase;
-    float hollow = 0.0f, rim = 0.0f;   // VOID's, after modulation
-    double fall = 0.0;                 // samples
-    double fallStep = 0.0;             // samples, or 0 to glide
-    FreePhase voidPhase;
-    float voidGain = 1.0f;
-    float voidCentre = 0.0f;
+    AfterimageMixer afterimageMixer;
+    FreePhase afterimagePhase;
     int orbitTail = 0;              // samples until the satellites have died away
     Modulation modulation;
     int untilModulation = 0;

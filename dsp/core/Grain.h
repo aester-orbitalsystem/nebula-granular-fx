@@ -59,13 +59,8 @@ struct Grain
     float gainLeft = 1.0f;
     float gainRight = 1.0f;
     bool readsHeld = false;
-    bool placed = false;     // uses the values below for VOID
     bool backwards = false;  // reads the same excerpt from its end to its start
     int satellite = -1;      // which of ORBIT's satellites carries it, or none
-    // VOID places a grain: some of each channel goes to the other one, and distance makes it duller.
-    float crossLeft = 0.0f, crossRight = 0.0f;
-    float brightness = 1.0f;
-    float lowLeft = 0.0f, lowRight = 0.0f;
     float peak = 0.5f;       // where the window is loudest: 0 = at the start, 1 = at the end
 
     // Two halves of a Hann window, one squeezed and one stretched. Mean and energy stay the same.
@@ -101,18 +96,8 @@ struct Grain
                     return;
                 }
             }
-            const float l = source.readLeft (first + step * age) * w;
-            const float r = source.readRight (first + step * age) * w;
-            if (! placed)
-            {
-                left[i] += l * gainLeft;
-                right[i] += r * gainRight;
-                continue;
-            }
-            lowLeft += brightness * (l * gainLeft + r * crossLeft - lowLeft);
-            lowRight += brightness * (r * gainRight + l * crossRight - lowRight);
-            left[i] += lowLeft;
-            right[i] += lowRight;
+            left[i] += source.readLeft (first + step * age) * w * gainLeft;
+            right[i] += source.readRight (first + step * age) * w * gainRight;
         }
     }
 };

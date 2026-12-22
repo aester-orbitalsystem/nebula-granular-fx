@@ -59,10 +59,10 @@ const char* usage =
     "  --tide-rate Hz     (0.15), or with --bpm: --tide-rate-note n (2 BARS)\n"
     "  --tide-swell 0..1  (0.4)\n"
     "  --tide-waves 0.5..4  (1)\n"
-    "  --void-hollow 0..1 turns VOID on (off)\n"
-    "  --void-rim 0..1    (0.6)\n"
-    "  --void-rate Hz     (0.25), or with --bpm: --void-rate-note n (2 BARS)\n"
-    "  --void-fall ms     (400), or with --bpm: --void-fall-note n (1/8), or 0\n"
+    "  --after-expose 0..1  turns AFTERIMAGE on (off)\n"
+    "  --after-rate Hz    (1.1), or with --bpm: --after-rate-note n (1/4D)\n"
+    "  --after-linger ms  (10000), or with --bpm: --after-linger-note n (4 BARS)\n"
+    "  --after-blur 0..1  (0.6)\n"
     "  --freeze-at s      when FREEZE turns on, in seconds\n"
     "  --freeze-loops     1 = repeat the last bar instead of holding one moment\n"
     "  --release-at s     when it turns off again\n"
@@ -87,7 +87,7 @@ int main (int argc, char** argv)
         { "--orbit-radius", -1 }, { "--orbit-rate", 0.1 }, { "--orbit-gap", 250 }, { "--orbit-resonance", 1 }, { "--orbit-together", 0 },
         { "--halo-glow", -1 }, { "--halo-diffuse", 0.15 }, { "--halo-bloom", 2000 }, { "--halo-tint", 0 },
         { "--tide-flow", -1 }, { "--tide-rate", 0.15 }, { "--tide-swell", 0.4 }, { "--tide-waves", 1 },
-        { "--void-hollow", -1 }, { "--void-rim", 0.6 }, { "--void-rate", 0.25 }, { "--void-fall", 400 },
+        { "--after-expose", -1 }, { "--after-rate", 1.1 }, { "--after-linger", 10000 }, { "--after-blur", 0.6 },
         { "--lfo-target", 0 }, { "--lfo-shape", 0 }, { "--lfo-rate", 0.5 }, { "--lfo-depth", 0.5 }, { "--freeze-at", never }, { "--release-at", never }, { "--freeze-loops", 0 }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
     };
     nebula::EngineParams params;
@@ -97,7 +97,7 @@ int main (int argc, char** argv)
         { "--orbit-rate-note", &params.orbit.rateNote }, { "--orbit-gap-note", &params.orbit.gapNote },
         { "--halo-bloom-note", &params.halo.bloomNote },
         { "--tide-flow-note", &params.tide.flowNote }, { "--tide-rate-note", &params.tide.rateNote },
-        { "--void-rate-note", &params.voids.rateNote }, { "--void-fall-note", &params.voids.fallNote }
+        { "--after-rate-note", &params.afterimage.rateNote }, { "--after-linger-note", &params.afterimage.lingerNote }
     };
     if (argc < 3)
         return fail ("An input and an output file are needed.");
@@ -110,7 +110,7 @@ int main (int argc, char** argv)
                                                 [&] (const auto& d) { return wanted == d.name; });
             if (division != nebula::noteDivisions.end())
                 *note->second = division->length;
-            else if (wanted == "0" && (note->first == "--position-note" || note->first == "--orbit-gap-note" || note->first == "--tide-flow-note" || note->first == "--void-fall-note"))
+            else if (wanted == "0" && (note->first == "--position-note" || note->first == "--orbit-gap-note" || note->first == "--tide-flow-note"))
                 *note->second = {};
             else
                 return fail ("Not a note length: " + wanted);
@@ -180,12 +180,12 @@ int main (int argc, char** argv)
     params.tide.rateHz = static_cast<float> (options["--tide-rate"]);
     params.tide.swell = static_cast<float> (options["--tide-swell"]);
     params.tide.waves = static_cast<float> (options["--tide-waves"]);
-    if (options["--void-hollow"] >= 0)
-        params.algorithm = nebula::Algorithm::voids;
-    params.voids.hollow = static_cast<float> (std::max (0.0, options["--void-hollow"]));
-    params.voids.rim = static_cast<float> (options["--void-rim"]);
-    params.voids.rateHz = static_cast<float> (options["--void-rate"]);
-    params.voids.fallMs = static_cast<float> (options["--void-fall"]);
+    if (options["--after-expose"] >= 0)
+        params.algorithm = nebula::Algorithm::afterimage;
+    params.afterimage.expose = static_cast<float> (std::max (0.0, options["--after-expose"]));
+    params.afterimage.rateHz = static_cast<float> (options["--after-rate"]);
+    params.afterimage.lingerMs = static_cast<float> (options["--after-linger"]);
+    params.afterimage.blur = static_cast<float> (options["--after-blur"]);
     params.lfos[0].target = static_cast<nebula::ModTarget> (std::clamp (static_cast<int> (options["--lfo-target"]), 0, static_cast<int> (nebula::numModTargets) - 1));
     params.lfos[0].shape = static_cast<nebula::LfoShape> (std::clamp (static_cast<int> (options["--lfo-shape"]), 0, 4));
     params.lfos[0].rateHz = static_cast<float> (options["--lfo-rate"]);

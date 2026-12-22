@@ -21,9 +21,9 @@ juce::String inHz (float v) { return juce::String (v, v < 9.995f ? 2 : 1) + " Hz
 juce::String inDegrees (float v) { return juce::String (juce::roundToInt (v)) + juce::String::fromUTF8 ("\xc2\xb0"); }
 juce::String inWaves (float v) { return juce::String (v, 1); }
 
-constexpr Knob::Style panelKnob { .diameter = 104.0f, .stroke = 3.6f, .valueSize = 17.0f, .gap = 14.0f, .nameSize = 15.0f, .valueAlwaysVisible = true };
+constexpr Knob::Style panelKnob { .diameter = 104.0f, .valueSize = 17.0f, .gap = 14.0f, .nameSize = 15.0f, .valueAlwaysVisible = true };
 // For four in a row.
-constexpr Knob::Style smallKnob { .diameter = 82.0f, .stroke = 3.2f, .valueSize = 15.0f, .gap = 14.0f, .nameSize = 14.0f, .valueAlwaysVisible = true };
+constexpr Knob::Style smallKnob { .diameter = 82.0f, .valueSize = 15.0f, .gap = 14.0f, .nameSize = 14.0f, .valueAlwaysVisible = true };
 
 Knob::Style centred (Knob::Style s)
 {
@@ -305,10 +305,10 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
       tideRate ("RATE", p.parameter (id::tideRate), inHz, smallKnob),
       swell ("SWELL", p.parameter (id::tideSwell), inPercent, smallKnob),
       waves ("WAVES", p.parameter (id::tideWaves), inWaves, smallKnob),
-      hollow ("HOLLOW", p.parameter (id::voidHollow), inPercent, smallKnob),
-      voidRate ("RATE", p.parameter (id::voidRate), inHz, smallKnob),
-      rim ("RIM", p.parameter (id::voidRim), inPercent, smallKnob),
-      fall ("FALL", p.parameter (id::voidFall), inMs, smallKnob)
+      expose ("EXPOSE", p.parameter (id::afterExpose), inPercent, smallKnob),
+      afterRate ("RATE", p.parameter (id::afterRate), inHz, smallKnob),
+      linger ("LINGER", p.parameter (id::afterLinger), inMs, smallKnob),
+      blur ("BLUR", p.parameter (id::afterBlur), inPercent, smallKnob)
 {
     setTitle ("ALGORITHM");
     reach.setSyncedParameter (p.parameter (id::driftReachNote));
@@ -328,15 +328,14 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
     flow.setModTarget (ModTarget::flow);
     swell.setModTarget (ModTarget::swell);
     waves.setModTarget (ModTarget::waves);
-    voidRate.setSyncedParameter (p.parameter (id::voidRateNote));
-    fall.setSyncedParameter (p.parameter (id::voidFallNote));
-    hollow.setModTarget (ModTarget::hollow);
-    rim.setModTarget (ModTarget::rim);
-    fall.setModTarget (ModTarget::fall);
+    afterRate.setSyncedParameter (p.parameter (id::afterRateNote));
+    linger.setSyncedParameter (p.parameter (id::afterLingerNote));
+    expose.setModTarget (ModTarget::expose);
+    blur.setModTarget (ModTarget::blur);
     addAndMakeVisible (type);
-    for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander, &resonance, &play, &radius, &orbitRate, &gap, &glow, &diffuse, &bloom, &tint, &flow, &tideRate, &swell, &waves, &hollow, &rim, &voidRate, &fall })
+    for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander, &resonance, &play, &radius, &orbitRate, &gap, &glow, &diffuse, &bloom, &tint, &flow, &tideRate, &swell, &waves, &expose, &afterRate, &linger, &blur })
         addChildComponent (c);
-    wander.onChange = reach.onChange = radius.onChange = glow.onChange = diffuse.onChange = tint.onChange = flow.onChange = swell.onChange = waves.onChange = hollow.onChange = rim.onChange = [this] { repaint(); };
+    wander.onChange = reach.onChange = radius.onChange = glow.onChange = diffuse.onChange = tint.onChange = flow.onChange = swell.onChange = waves.onChange = expose.onChange = blur.onChange = [this] { repaint(); };
     type.onChange = [this]
     {
         for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander })
@@ -347,8 +346,8 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
             knob->setVisible (chosen() == Algorithm::halo);
         for (auto* knob : { &flow, &tideRate, &swell, &waves })
             knob->setVisible (chosen() == Algorithm::tide);
-        for (auto* knob : { &hollow, &rim, &voidRate, &fall })
-            knob->setVisible (chosen() == Algorithm::voids);
+        for (auto* knob : { &expose, &afterRate, &linger, &blur })
+            knob->setVisible (chosen() == Algorithm::afterimage);
         resized();
         repaint();
     };
@@ -359,7 +358,7 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
 void AlgorithmPanel::setSynced (bool shouldBeSynced)
 {
     synced = shouldBeSynced;
-    for (auto* knob : { &reach, &rate, &orbitRate, &gap, &bloom, &flow, &tideRate, &voidRate, &fall })
+    for (auto* knob : { &reach, &rate, &orbitRate, &gap, &bloom, &flow, &tideRate, &afterRate, &linger })
         knob->setSynced (synced);
     // PLAY is about the lines of the grid, so it does nothing in FREE.
     play.setEnabled (synced);
@@ -369,7 +368,7 @@ void AlgorithmPanel::setSynced (bool shouldBeSynced)
 
 void AlgorithmPanel::showModulation (const Modulation& modulation, const MovedTargets& moved)
 {
-    for (auto* knob : { &reach, &wander, &radius, &gap, &glow, &diffuse, &tint, &flow, &swell, &waves, &hollow, &rim, &fall })
+    for (auto* knob : { &reach, &wander, &radius, &gap, &glow, &diffuse, &tint, &flow, &swell, &waves, &expose, &blur })
         knob->showModulation (modulation, moved);
 }
 
@@ -385,12 +384,15 @@ void AlgorithmPanel::showSatellites (const orbit::Places& places)
         repaint (pictureArea (*this, type).expanded (8.0f).getSmallestIntegerContainer());
 }
 
-void AlgorithmPanel::showVoid (float centre)
+void AlgorithmPanel::showImages (const afterimage::Pictures& pictures)
 {
-    if (std::abs (centre - voidCentre) < 0.003f)
+    const auto same = [] (const auto& a, const auto& b) {
+        return std::abs (a.level - b.level) < 0.004f && std::abs (a.pan - b.pan) < 0.004f && std::abs (a.blur - b.blur) < 0.004f;
+    };
+    if (std::equal (pictures.begin(), pictures.end(), images.begin(), same))
         return;
-    voidCentre = centre;
-    if (chosen() == Algorithm::voids)
+    images = pictures;
+    if (chosen() == Algorithm::afterimage)
         repaint (pictureArea (*this, type).expanded (8.0f).getSmallestIntegerContainer());
 }
 
@@ -402,8 +404,8 @@ void AlgorithmPanel::resized()
         layOutPanel (getLocalBounds(), { &type }, { &glow, &diffuse, &bloom, &tint });
     else if (chosen() == Algorithm::tide)
         layOutPanel (getLocalBounds(), { &type }, { &flow, &tideRate, &swell, &waves });
-    else if (chosen() == Algorithm::voids)
-        layOutPanel (getLocalBounds(), { &type }, { &hollow, &rim, &voidRate, &fall });
+    else if (chosen() == Algorithm::afterimage)
+        layOutPanel (getLocalBounds(), { &type }, { &expose, &afterRate, &linger, &blur });
     else
         layOutPanel (getLocalBounds(), { &type, &reverse }, { &reach, &rate, &wander });
 }
@@ -422,7 +424,7 @@ void AlgorithmPanel::paint (juce::Graphics& g)
             return drawOrbits (g, area);
         case Algorithm::halo: return drawHalo (g, area);
         case Algorithm::tide: return drawWaves (g, area);
-        case Algorithm::voids: return drawVoid (g, area);
+        case Algorithm::afterimage: return drawImages (g, area);
         case Algorithm::off: break;
     }
     drawText (g, "The granulator plays alone", textFont (15.0f), colour::muted, area);
@@ -501,26 +503,40 @@ void AlgorithmPanel::drawWaves (juce::Graphics& g, juce::Rectangle<float> area) 
     }
 }
 
-// The grains between left and right, with the empty zone where it is now. Those further behind its edge sit
-// lower and fainter.
-void AlgorithmPanel::drawVoid (juce::Graphics& g, juce::Rectangle<float> area) const
+// Each image at its place between left and right: a tall line when it is new, then lower, wider and fainter.
+void AlgorithmPanel::drawImages (juce::Graphics& g, juce::Rectangle<float> area) const
 {
     g.setColour (colour::line);
     g.fillRect (area.withTop (area.getBottom() - 1.0f));
 
-    const auto field = voids::Field::at (voidCentre, hollow.proportion(), rim.proportion());
-    constexpr int shown = 90;
-    for (int i = 0; i < shown; ++i)
+    // Before any sound has been processed, it shows what to expect.
+    auto shown = images;
+    if (std::none_of (shown.begin(), shown.end(), [] (const auto& i) { return i.level > 0.0f; }))
+        for (std::size_t i = 0; i < shown.size(); ++i)
+        {
+            const float age = static_cast<float> (i) / static_cast<float> (shown.size());
+            const float turns = 0.618034f * static_cast<float> (i) + 0.55f;
+            shown[i] = { 1.7f * (turns - std::floor (turns)) - 0.85f, std::exp (-3.0f * age), age * blur.proportion() };
+        }
+
+    const float strength = std::sqrt (expose.proportion());
+    for (const auto& image : shown)
     {
-        const auto spot = field.spot (voids::turnOf (i));
-        // Each has its own height, so grains at the same place can be told apart.
-        const float height = voids::randomAt (i, 1) * (1.0f - 0.55f * spot.distance);
-        const float scatter = 0.03f * (voids::randomAt (i, 2) - 0.5f);
-        const float x = area.getCentreX() + 0.48f * area.getWidth() * juce::jlimit (-1.0f, 1.0f, spot.pan + scatter);
-        const float y = area.getBottom() - 5.0f - height * (area.getHeight() - 10.0f);
-        const float diameter = 5.0f - 2.0f * spot.distance;
-        g.setColour (colour::accent.withAlpha (0.95f - 0.7f * spot.distance));
-        g.fillEllipse (juce::Rectangle<float> { diameter, diameter }.withCentre ({ x, y }));
+        if (image.level <= 0.0f)
+            continue;
+        // 40 dB from top to bottom.
+        const float height = juce::jlimit (0.0f, 1.0f, 1.0f + std::log10 (image.level) / 2.0f);
+        const float x = area.getCentreX() + 0.5f * area.getWidth() * image.pan;
+        const float wide = 3.0f + 34.0f * image.blur, tall = juce::jmax (3.0f, height * (area.getHeight() - 4.0f));
+        // A few layers make a soft edge.
+        constexpr int layers = 5;
+        for (int i = 0; i < layers; ++i)
+        {
+            const float part = static_cast<float> (i + 1) / layers;
+            const float width = 2.0f + (wide - 2.0f) * part;
+            g.setColour (colour::accent.withAlpha (strength * (0.25f + 0.75f * height) * (1.0f - 0.6f * image.blur) / layers * 1.6f));
+            g.fillRoundedRectangle (x - 0.5f * width, area.getBottom() - tall, width, tall, 0.5f * width);
+        }
     }
 }
 

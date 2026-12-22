@@ -80,7 +80,7 @@ public:
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);
     void showSatellites (const orbit::Places&);
-    void showVoid (float centre);
+    void showImages (const afterimage::Pictures&);
     void resized() override;
     void paint (juce::Graphics&) override;
 
@@ -89,7 +89,7 @@ private:
     void drawOrbits (juce::Graphics&, juce::Rectangle<float>) const;
     void drawHalo (juce::Graphics&, juce::Rectangle<float>) const;
     void drawWaves (juce::Graphics&, juce::Rectangle<float>) const;
-    void drawVoid (juce::Graphics&, juce::Rectangle<float>) const;
+    void drawImages (juce::Graphics&, juce::Rectangle<float>) const;
     Algorithm chosen() const { return static_cast<Algorithm> (juce::roundToInt (type.value())); }
 
     ChoiceBox type;
@@ -99,8 +99,8 @@ private:
     Knob radius, orbitRate, gap;
     Knob glow, diffuse, bloom, tint;          // HALO
     Knob flow, tideRate, swell, waves;        // TIDE
-    Knob hollow, voidRate, rim, fall;         // VOID
-    float voidCentre = 0.0f;
+    Knob expose, afterRate, linger, blur;     // AFTERIMAGE
+    afterimage::Pictures images {};
     orbit::Places satellites {};
     bool synced = false;
 };
@@ -113,7 +113,7 @@ public:
     void setSynced (bool);
     void showModulation (const Modulation& m, const MovedTargets& moved) { grain.showModulation (m, moved); algorithm.showModulation (m, moved); }
     void showSatellites (const orbit::Places& places) { algorithm.showSatellites (places); }
-    void showVoid (float centre) { algorithm.showVoid (centre); }
+    void showImages (const afterimage::Pictures& images) { algorithm.showImages (images); }
     void resized() override;
 
 private:

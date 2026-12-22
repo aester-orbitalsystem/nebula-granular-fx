@@ -7,7 +7,8 @@ namespace
 {
 constexpr float keyStep = 0.02f;
 constexpr float fineRatio = 200.0f / 900.0f;   // with Shift
-constexpr float wheelRatio = 0.2f;
+constexpr float wheelRatio = 0.065f;         // a notch of a usual wheel is 0.23, so it moves 1.5 %
+constexpr float wheelStepRatio = 3.2f;        // for a few whole steps: a notch moves one
 constexpr juce::uint32 wheelPauseMs = 600;
 
 class AccessibleValue final : public juce::AccessibilityValueInterface
@@ -162,6 +163,12 @@ void ValueControl::mouseDoubleClick (const juce::MouseEvent& e)
     setInOneStep (parameter().getDefaultValue());
 }
 
+float ValueControl::wholeSteps() const
+{
+    const auto& range = parameter().getNormalisableRange();
+    return range.interval > 0.0f ? range.getRange().getLength() / range.interval : 1.0e6f;
+}
+
 void ValueControl::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
     if (dragging != nullptr)
@@ -171,8 +178,10 @@ void ValueControl::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseW
     if (now - lastWheel > wheelPauseMs)
         exact = proportion();
     lastWheel = now;
+    const float steps = wholeSteps();
+    const float ratio = juce::jmax (wheelRatio, steps < 50.0f ? wheelStepRatio / steps : 0.0f);
     const float delta = (wheel.isReversed ? -1.0f : 1.0f) * (std::abs (wheel.deltaX) > std::abs (wheel.deltaY) ? -wheel.deltaX : wheel.deltaY);
-    setInOneStep (exact + delta * wheelRatio * (e.mods.isShiftDown() ? fineRatio : 1.0f));
+    setInOneStep (exact + delta * ratio * (e.mods.isShiftDown() ? fineRatio : 1.0f));
 }
 
 bool ValueControl::keyPressed (const juce::KeyPress& key)
@@ -184,8 +193,7 @@ bool ValueControl::keyPressed (const juce::KeyPress& key)
     if (direction == 0.0f)
         return false;
     // Whole semitones and notes move one at a time.
-    const auto& range = parameter().getNormalisableRange();
-    const float steps = range.interval > 0.0f ? range.getRange().getLength() / range.interval : 1.0e6f;
+    const float steps = wholeSteps();
     setInOneStep (proportion() + direction * juce::jmax (keyStep, steps < 50.0f ? 1.0f / steps : 0.0f));
     return true;
 }

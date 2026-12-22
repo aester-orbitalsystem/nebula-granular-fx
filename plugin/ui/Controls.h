@@ -11,7 +11,7 @@ class Knob final : public ValueControl
 public:
     struct Style
     {
-        float diameter = 104.0f, stroke = 3.4f, valueSize = 17.0f, gap = 22.0f, nameSize = 16.0f;
+        float diameter = 104.0f, valueSize = 17.0f, gap = 22.0f, nameSize = 16.0f;
         bool valueAlwaysVisible = false;
         bool fromCentre = false;   // the arc starts at the middle, for values below and above zero
     };

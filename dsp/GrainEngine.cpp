@@ -103,6 +103,7 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     orbitMixer.prepare (config.sampleRate);
     haloMixer.prepare (config.sampleRate);
     tideMixer.prepare (config.sampleRate);
+    afterimageMixer.prepare (config.sampleRate);
     mix.prepare (std::max (1, static_cast<int> (mixRampSeconds * config.sampleRate)));
     setParams (params);
     reset();
@@ -119,7 +120,7 @@ void GrainEngine::reset()
     driftPhase.reset();
     orbitPhase.reset();
     tidePhase.reset();
-    voidPhase.reset();
+    afterimagePhase.reset();
     orbitMixer.reset();
     orbitTail = 0;
     turn = 0;
@@ -135,6 +136,7 @@ void GrainEngine::reset()
     memory.reset();
     haloMixer.reset();
     tideMixer.reset();
+    afterimageMixer.reset();
     stretchTime = 0.0;
     lanes.fill ({});
 }
@@ -182,12 +184,12 @@ void GrainEngine::setParams (const EngineParams& p)
     params.tide.swell = limit (p.tide.swell, 0.0f, 1.0f, defaults.tide.swell);
     params.tide.waves = limit (p.tide.waves, tide::fewestWaves, tide::mostWaves, defaults.tide.waves);
     tidePhase.setCyclesPerSample (params.tide.rateHz / config.sampleRate);
-    params.voids = p.voids;
-    params.voids.hollow = limit (p.voids.hollow, 0.0f, 1.0f, defaults.voids.hollow);
-    params.voids.rim = limit (p.voids.rim, 0.0f, 1.0f, defaults.voids.rim);
-    params.voids.rateHz = limit (p.voids.rateHz, 0.001f, 20.0f, defaults.voids.rateHz);
-    params.voids.fallMs = limit (p.voids.fallMs, 0.0f, 120000.0f, defaults.voids.fallMs);
-    voidPhase.setCyclesPerSample (params.voids.rateHz / config.sampleRate);
+    params.afterimage = p.afterimage;
+    params.afterimage.expose = limit (p.afterimage.expose, 0.0f, 1.0f, defaults.afterimage.expose);
+    params.afterimage.rateHz = limit (p.afterimage.rateHz, 0.001f, 20.0f, defaults.afterimage.rateHz);
+    params.afterimage.lingerMs = limit (p.afterimage.lingerMs, 50.0f, 600000.0f, defaults.afterimage.lingerMs);
+    params.afterimage.blur = limit (p.afterimage.blur, 0.0f, 1.0f, defaults.afterimage.blur);
+    afterimagePhase.setCyclesPerSample (params.afterimage.rateHz / config.sampleRate);
     const bool syncStarts = p.sync && ! params.sync;
     params.sync = p.sync;
 
@@ -308,7 +310,7 @@ void GrainEngine::updateTiming()
     memory.set (returned, params.freeze);
     grainGain = gainForOverlap (static_cast<float> (overlap), levelSpread (texture, params.sync), reverse, holds());
     updateDrift();
-    updateVoid();
+    updateAfterimage();
 }
 
 void GrainEngine::updateDrift()
@@ -340,42 +342,32 @@ void GrainEngine::updateDrift()
         reachStep *= 0.5;
 }
 
-void GrainEngine::updateVoid()
+void GrainEngine::updateAfterimage()
 {
-    hollow = 0.0f;
-    if (params.algorithm != Algorithm::voids)
-        return;
-    const auto& v = params.voids;
-    hollow = std::clamp (v.hollow + modulation.hollow, 0.0f, 1.0f);
-    rim = std::clamp (v.rim + modulation.rim, 0.0f, 1.0f);
-    const double scale = std::max (0.0, 1.0 + static_cast<double> (modulation.fall));
-    const double longest = static_cast<double> (std::max<std::int64_t> (recorder.capacity(), 4)) / 4.0;
-    fall = params.sync ? halvedToFit (v.fallNote.inQuarters (clock.quartersPerBar()) * std::round (4.0 * scale) / 4.0, longest)
-                       : std::min (v.fallMs * scale * config.sampleRate / 1000.0, longest);
-    // Like DRIFT: whole steps in SYNC, halved until one fits.
-    fallStep = params.sync ? grainInterval : 0.0;
-    while (fall >= 1.0 && fallStep > fall * (1.0 + 1.0e-6))
-        fallStep *= 0.5;
-}
-
-double GrainEngine::voidCycles() const
-{
-    if (! params.sync)
-        return voidPhase.cyclesSinceReset();
-    return clock.songPosition (wetDelay() + 1.0) / std::max (0.01, params.voids.rateNote.inQuarters (clock.quartersPerBar()));
+    const auto& a = params.afterimage;
+    const double secondsPerQuarter = 1.0 / (clock.quartersPerSample() * config.sampleRate);
+    const double between = params.sync ? a.rateNote.inQuarters (clock.quartersPerBar()) * secondsPerQuarter : 1.0 / a.rateHz;
+    const double linger = params.sync ? a.lingerNote.inQuarters (clock.quartersPerBar()) * secondsPerQuarter : a.lingerMs / 1000.0;
+    afterimageMixer.set ({ .on = params.algorithm == Algorithm::afterimage,
+                           .expose = std::clamp (a.expose + modulation.expose, 0.0f, 1.0f),
+                           .blur = std::clamp (a.blur + modulation.blur, 0.0f, 1.0f),
+                           .secondsBetween = between,
+                           .lingerSeconds = linger,
+                           .grainSeconds = grainLength / config.sampleRate });
 }
 
 // Runs at fixed samples, so the result does not depend on the host's buffer size.
-void GrainEngine::moveVoid()
+void GrainEngine::moveAfterimage()
 {
-    if (hollow <= 0.0f)
-        return;
-    voidCentre = voids::centreAt (voidCycles());
-    const bool held = recorder.isFrozen() && holds();
-    const float related = (1.0f - reverse) * (held ? frozenLikeness() : static_cast<float> (std::exp (-levelSpread (texture, params.sync) / relatedSeconds)));
-    // Frozen grains are moved into phase with each other, so FALL does not make them less alike.
-    voidGain = voids::evenGain (voids::Field::at (voidCentre, hollow, rim), static_cast<float> (overlap), related,
-                                held ? 0.0 : fall / config.sampleRate, relatedSeconds);
+    // The number comes from the place in the song in SYNC, so a loop repeats the same images.
+    const double cycles = params.sync ? clock.songPosition (wetDelay() + 1.0) / std::max (0.01, params.afterimage.rateNote.inQuarters (clock.quartersPerBar()))
+                                      : afterimagePhase.cyclesSinceReset();
+    const auto now = grainTime();
+    // An image never shows what the grains have not played yet.
+    const auto heard = now - static_cast<std::int64_t> (std::min (grainDelay(), 0.5 * static_cast<double> (recorder.capacity())));
+    afterimageMixer.advance (recorder.source (recorder.isFrozen()), now, heard, static_cast<std::int64_t> (std::floor (cycles)), recorder.isFrozen() && holds());
+    if (const auto* grain = afterimageMixer.startedGrain(); grain != nullptr)
+        reportGrain (std::min (static_cast<double> (now - grain->start), longestDelay()), grain->pan);
 }
 
 void GrainEngine::updateOrbit()
@@ -468,18 +460,6 @@ GrainEngine::Shift GrainEngine::nextShift()
     }
 
     const auto number = params.sync ? clock.playedLine() : turn++;
-    if (hollow > 0.0f)
-    {
-        // In SYNC everything comes from the line's place in the song, so loops repeat exactly.
-        const double cycles = params.sync ? clock.playedPosition() / std::max (0.01, params.voids.rateNote.inQuarters (clock.quartersPerBar())) : voidCycles();
-        const auto spot = voids::Field::at (voids::centreAt (cycles), hollow, rim).spot (voids::turnOf (number));
-        double delay = spot.distance * fall;
-        if (fallStep > 0.0)
-            delay = fallStep * std::min (std::round (delay / fallStep), std::floor (fall / fallStep + 1.0e-6));
-        else   // evenly spaced delays would ring at some pitches
-            delay -= voids::randomAt (number, 0x33) * std::min (delay, 0.02 * config.sampleRate);
-        return { .delay = delay, .placed = true, .spot = spot };
-    }
     if (reach < 1.0)
         return {};
 
@@ -790,8 +770,6 @@ float GrainEngine::frozenLikeness() const
 
 float GrainEngine::gainFor (const Shift& shift) const
 {
-    if (shift.placed)
-        return voidGain;
     const auto density = static_cast<float> (overlap);
     if (shift.satellite >= 0)
     {
@@ -895,26 +873,8 @@ void GrainEngine::playGrain (const Draw& draw, const Shift& shift)
     const float gain = variedLevel (texture, draw.loudness) * gainFor (shift);
     slot->gainLeft = gain * std::sqrt (1.0f - pan);
     slot->gainRight = gain * std::sqrt (1.0f + pan);
-    if (shift.placed)
-        placeGrain (*slot, shift.spot, gain, pan);
     ++started;
-    reportGrain (delay, std::clamp (shift.spot.pan + pan + (shift.satellite >= 0 ? satellites[static_cast<std::size_t> (shift.satellite)].pan : 0.0f), -1.0f, 1.0f));
-}
-
-// The middle of the grain goes to its spot, and its own stereo image narrows towards the sides.
-void GrainEngine::placeGrain (Grain& grain, const voids::Spot& spot, float gain, float texturePan) const
-{
-    const float room = 1.0f - std::abs (spot.pan);
-    const float pan = spot.pan + room * texturePan;
-    const float level = gain * voids::levelAt (spot.distance);
-    const float side = 0.5f * level * room;
-    const float left = 0.5f * level * std::sqrt (std::max (0.0f, 1.0f - pan)), right = 0.5f * level * std::sqrt (std::max (0.0f, 1.0f + pan));
-    grain.placed = true;
-    grain.gainLeft = left + side;
-    grain.crossLeft = left - side;
-    grain.gainRight = right + side;
-    grain.crossRight = right - side;
-    grain.brightness = static_cast<float> (1.0 - std::exp (-2.0 * std::numbers::pi * voids::cutoffAt (spot.distance) / config.sampleRate));
+    reportGrain (delay, std::clamp (pan + (shift.satellite >= 0 ? satellites[static_cast<std::size_t> (shift.satellite)].pan : 0.0f), -1.0f, 1.0f));
 }
 
 void GrainEngine::reportGrain (double delay, float pan)
@@ -946,7 +906,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
         {
             untilModulation = modulationInterval;
             moveSatellites();
-            moveVoid();
+            moveAfterimage();
             haloMixer.advance();
             tideMixer.advance (tideCycles());
         }
@@ -971,7 +931,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
         driftPhase.advance (n);
         orbitPhase.advance (n);
         tidePhase.advance (n);
-        voidPhase.advance (n);
+        afterimagePhase.advance (n);
         untilModulation -= n;
         stretchTime = std::fmod (stretchTime + n, static_cast<double> (params.stretchMs) * config.sampleRate / 1000.0);
         processSegment (input, numInputs, output, numOutputs, offset, n);
@@ -982,7 +942,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
     {
         feed->setModulation (modulation);
         feed->setSatellites (satellites);
-        feed->setVoidCentre (voidCentre);
+        feed->setImages (afterimageMixer.pictures());
     }
 }
 
@@ -1040,6 +1000,7 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
     }
     haloMixer.process (wetLeft, wetRight, numSamples);
     tideMixer.process (wetLeft, wetRight, numSamples);
+    afterimageMixer.process (wetLeft, wetRight, numSamples);
     transpose.process (wetLeft, wetRight, numSamples);
 
     for (int i = 0; i < numSamples; ++i)
@@ -1081,11 +1042,11 @@ double GrainEngine::tailSeconds() const
     const double window = params.sync ? params.stretchNote.inQuarters (clock.quartersPerBar()) / clock.quartersPerSample() / config.sampleRate
                                       : params.stretchMs / 1000.0;
     const double spread = params.sync ? textureSteps * texture * grainInterval / config.sampleRate : textureSpread (texture);
-    const double furthest = std::min ((effectivePositionMs() + effectiveReachMs()) / 1000.0 + (orbit::numSatellites - 1) * gap / config.sampleRate + (hollow > 0.0f ? fall / config.sampleRate : 0.0) + stretch * window + spread, longestDelay() / config.sampleRate);
+    const double furthest = std::min ((effectivePositionMs() + effectiveReachMs()) / 1000.0 + (orbit::numSatellites - 1) * gap / config.sampleRate + stretch * window + spread, longestDelay() / config.sampleRate);
     // Enough passes through MEMORY to fall by 60 dB. Every pass takes one delay and one grain.
     const double once = furthest + longestLength() / config.sampleRate;
     const double passes = std::max (1.0, std::log (0.001) / std::log (static_cast<double> (std::clamp (MemoryLoop::mostReturned * returned, 1.0e-6f, 0.99f))));
-    return std::min (once * passes, std::max (once, longestTailSeconds)) + 0.5 + (haloMixer.isWorking() ? haloMixer.tailSeconds() : 0.0) + tideMixer.tailSeconds();
+    return std::min (once * passes, std::max (once, longestTailSeconds)) + 0.5 + (haloMixer.isWorking() ? haloMixer.tailSeconds() : 0.0) + tideMixer.tailSeconds() + std::min (afterimageMixer.tailSeconds(), longestTailSeconds);
 }
 
 float GrainEngine::effectiveReachMs() const { return static_cast<float> (reach * 1000.0 / config.sampleRate); }

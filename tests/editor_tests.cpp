@@ -74,12 +74,12 @@ TEST_CASE ("dragging a ring up moves its parameter in one gesture, and Shift is 
     auto& p = w.processor.parameter (nebula::id::texture);
     Gestures gestures;
     p.addListener (&gestures);
-    Window::drag (w.control ("texture"), { 70, 50 }, { 0, -100 });
+    Window::drag (w.control ("texture"), { 70, 50 }, { 0, -300 });
     CHECK (w.actual (nebula::id::texture) == doctest::Approx (75).epsilon (0.01));
     CHECK (gestures.begins == 1);
     CHECK (gestures.ends == 1);
     CHECK (gestures.values > 1);
-    Window::drag (w.control ("texture"), { 70, 50 }, { 0, 90 }, juce::ModifierKeys::shiftModifier);
+    Window::drag (w.control ("texture"), { 70, 50 }, { 0, 270 }, juce::ModifierKeys::shiftModifier);
     CHECK (w.actual (nebula::id::texture) == doctest::Approx (65).epsilon (0.01));
     p.removeListener (&gestures);
 }
@@ -148,7 +148,7 @@ TEST_CASE ("ADV reaches every LFO setting, and every parameter has a control")
     w.editor->showAdv (true);
     CHECK_FALSE (w.control ("size").getParentComponent()->isVisible());
     CHECK (w.control ("lfo1Depth").getParentComponent()->getParentComponent()->isVisible());
-    Window::drag (w.control ("lfo2Depth"), { 70, 50 }, { 0, 100 });
+    Window::drag (w.control ("lfo2Depth"), { 70, 50 }, { 0, 300 });
     CHECK (w.actual (nebula::id::lfo (2, "Depth")) == doctest::Approx (-50).epsilon (0.02));
     CHECK (w.actual (nebula::id::lfo (1, "Depth")) == doctest::Approx (50));
 
@@ -276,6 +276,39 @@ TEST_CASE ("choosing TIDE shows its four settings, and FLOW and RATE are in note
     CHECK (w.value ("tideRate").text() == "2 BARS");
 }
 
+TEST_CASE ("choosing AFTERIMAGE shows its four settings, and RATE and LINGER are in notes in SYNC")
+{
+    Window w;
+    choose (w, "Afterimage");
+    CHECK_FALSE (w.control ("tideFlow").isVisible());
+    for (const char* id : { "afterExpose", "afterRate", "afterLinger", "afterBlur" })
+        CHECK (w.control (id).isVisible());
+    CHECK (w.value ("afterExpose").text() == "68 %");
+    CHECK (w.value ("afterRate").text() == "1.10 Hz");
+    dynamic_cast<juce::Button&> (w.control ("sync")).setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.value ("afterRate").text() == "1/4D");
+    CHECK (w.value ("afterLinger").text() == "4 BARS");
+    auto& longest = w.processor.parameter (nebula::id::afterLingerNote);
+    longest.setValueNotifyingHost (1.0f);
+    CHECK (w.value ("afterLinger").text() == "8 BARS");
+}
+
+TEST_CASE ("a notch of the wheel moves a ring a little, and a note by one")
+{
+    Window w;
+    juce::MouseWheelDetails notch {};
+    notch.deltaY = 0.234f;
+    auto& texture = w.control ("texture");
+    const float before = w.actual (nebula::id::texture);
+    texture.mouseWheelMove (Window::mouse (texture, { 70, 50 }, {}), notch);
+    CHECK (w.actual (nebula::id::texture) - before == doctest::Approx (1.5).epsilon (0.1));
+    dynamic_cast<juce::Button&> (w.control ("sync")).setToggleState (true, juce::sendNotificationSync);
+    auto& size = w.control ("size");
+    const float note = w.actual (nebula::id::sizeNote);
+    size.mouseWheelMove (Window::mouse (size, { 70, 50 }, {}), notch);
+    CHECK (w.actual (nebula::id::sizeNote) == doctest::Approx (note + 1.0f));
+}
+
 TEST_CASE ("a project saved with DRIFT still opens with DRIFT")
 {
     // Adding algorithms changes the scale of the parameter, but projects store its index.
@@ -372,12 +405,18 @@ TEST_CASE ("the views draw")
     save ("adv-halo");
     choose (w, "Tide");
     save ("adv-tide");
-    choose (w, "Void");
-    save ("adv-void");
+    choose (w, "Afterimage");
+    w.value ("afterExpose").showModulation ({ .expose = 0.2f }, [] { std::array<bool, nebula::numModTargets> moved {}; moved[static_cast<std::size_t> (nebula::ModTarget::expose)] = true; return moved; }());
+    save ("adv-afterimage");
     w.processor.parameter (nebula::id::sync).setValueNotifyingHost (1.0f);
     w.processor.parameter (nebula::id::orbitPlay).setValueNotifyingHost (1.0f);
     w.editor->setWindowPercent (75);
     save ("adv-75");
     w.editor->showAdv (false);
     save ("main-75");
+    w.processor.parameter (nebula::id::sync).setValueNotifyingHost (0.0f);
+    for (const auto& [id, place] : { std::pair { &nebula::id::size, 0.02f }, std::pair { &nebula::id::density, 0.45f }, std::pair { &nebula::id::texture, 1.0f } })
+        w.processor.parameter (*id).setValueNotifyingHost (place);
+    w.editor->setWindowPercent (100);
+    save ("main-range");
 }

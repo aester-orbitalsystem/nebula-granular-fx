@@ -11,8 +11,8 @@ namespace nebula
 {
 
 enum class LfoShape { sine, triangle, rampUp, rampDown, square };
-enum class ModTarget { off, size, density, position, texture, mix, reach, wander, shape, reverse, memory, stretch, radius, gap, glow, diffuse, tint, flow, swell, waves, hollow, rim, fall };
-inline constexpr std::size_t numModTargets = 23;
+enum class ModTarget { off, size, density, position, texture, mix, reach, wander, shape, reverse, memory, stretch, radius, gap, glow, diffuse, tint, flow, swell, waves, expose, blur };
+inline constexpr std::size_t numModTargets = 22;
 
 struct LfoParams
 {
@@ -68,7 +68,7 @@ private:
     std::int64_t elapsed = 0;
 };
 
-// What the LFOs add up to at one moment. SIZE and DENSITY are in octaves, POSITION, REACH, GAP, FLOW, WAVES and FALL are
+// What the LFOs add up to at one moment. SIZE and DENSITY are in octaves, POSITION, REACH, GAP, FLOW and WAVES are
 // relative to their own value, and the others are offsets.
 struct Modulation
 {
@@ -91,9 +91,8 @@ struct Modulation
     float flow = 0.0f;
     float swell = 0.0f;
     float waves = 0.0f;
-    float hollow = 0.0f;
-    float rim = 0.0f;
-    float fall = 0.0f;
+    float expose = 0.0f;
+    float blur = 0.0f;
 
     static constexpr float octavesAtFullDepth = 2.0f;
 
@@ -120,9 +119,8 @@ struct Modulation
             case ModTarget::flow:     flow += amount; break;
             case ModTarget::swell:    swell += amount; break;
             case ModTarget::waves:    waves += amount; break;
-            case ModTarget::hollow:   hollow += amount; break;
-            case ModTarget::rim:      rim += amount; break;
-            case ModTarget::fall:     fall += amount; break;
+            case ModTarget::expose:   expose += amount; break;
+            case ModTarget::blur:     blur += amount; break;
             case ModTarget::off:      break;
         }
     }

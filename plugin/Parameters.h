@@ -58,12 +58,12 @@ inline const juce::ParameterID tideRateNote { "tideRateNote", 1 };
 inline const juce::ParameterID tideSwell { "tideSwell", 1 };
 inline const juce::ParameterID tideWaves { "tideWaves", 1 };
 
-inline const juce::ParameterID voidHollow { "voidHollow", 1 };
-inline const juce::ParameterID voidRim { "voidRim", 1 };
-inline const juce::ParameterID voidRate { "voidRate", 1 };
-inline const juce::ParameterID voidRateNote { "voidRateNote", 1 };
-inline const juce::ParameterID voidFall { "voidFall", 1 };
-inline const juce::ParameterID voidFallNote { "voidFallNote", 1 };
+inline const juce::ParameterID afterExpose { "afterExpose", 1 };
+inline const juce::ParameterID afterRate { "afterRate", 1 };
+inline const juce::ParameterID afterRateNote { "afterRateNote", 1 };
+inline const juce::ParameterID afterLinger { "afterLinger", 1 };
+inline const juce::ParameterID afterLingerNote { "afterLingerNote", 1 };
+inline const juce::ParameterID afterBlur { "afterBlur", 1 };
 
 inline const juce::ParameterID freezeMode { "freezeMode", 1 };
 
@@ -141,12 +141,12 @@ private:
     const std::atomic<float>& tideSwell;
     const std::atomic<float>& tideWaves;
     const std::atomic<float>& freezeMode;
-    const std::atomic<float>& voidHollow;
-    const std::atomic<float>& voidRim;
-    const std::atomic<float>& voidRate;
-    const std::atomic<float>& voidRateNote;
-    const std::atomic<float>& voidFall;
-    const std::atomic<float>& voidFallNote;
+    const std::atomic<float>& afterExpose;
+    const std::atomic<float>& afterRate;
+    const std::atomic<float>& afterRateNote;
+    const std::atomic<float>& afterLinger;
+    const std::atomic<float>& afterLingerNote;
+    const std::atomic<float>& afterBlur;
     std::array<LfoReader, 2> lfos;
 };
 

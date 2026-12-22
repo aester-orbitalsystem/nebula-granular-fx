@@ -73,6 +73,22 @@ NoteLength noteAt (float index, int from = 0)
     return i < 0 ? NoteLength {} : noteDivisions[std::min (static_cast<std::size_t> (i), noteDivisions.size() - 1)].length;
 }
 
+// LINGER goes one step further than the note divisions, from 1/4 to 8 BARS.
+std::unique_ptr<juce::AudioParameterChoice> lingerNotes (const juce::ParameterID& parameter, const juce::String& name, const juce::String& initial)
+{
+    juce::StringArray names;
+    for (std::size_t i = quarterNote; i < noteDivisions.size(); ++i)
+        names.add (noteDivisions[i].name);
+    names.add ("8 BARS");
+    return std::make_unique<juce::AudioParameterChoice> (parameter, name, names, names.indexOf (initial));
+}
+
+NoteLength lingerAt (float index)
+{
+    const int i = juce::roundToInt (index) + quarterNote;
+    return i < static_cast<int> (noteDivisions.size()) ? noteAt (index, quarterNote) : NoteLength { .bars = 8.0 };
+}
+
 // The opposite of noteAt, for any length. Between two notes it gives a fraction.
 float indexOfNote (double quarters, int from = 0)
 {
@@ -92,8 +108,8 @@ float indexOfNote (double quarters, int from = 0)
 namespace
 {
 // In the order of ModTarget and LfoShape. Add new ones at the end, because projects store the index.
-const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap", "Glow", "Diffuse", "Tint", "Flow", "Swell", "Waves", "Hollow", "Rim", "Fall" };
-const juce::StringArray algorithmNames { "Off", "Drift", "Orbit", "Halo", "Tide", "Void" };   // in the order of Algorithm
+const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap", "Glow", "Diffuse", "Tint", "Flow", "Swell", "Waves", "Expose", "Blur" };
+const juce::StringArray algorithmNames { "Off", "Drift", "Orbit", "Halo", "Tide", "Afterimage" };   // in the order of Algorithm
 const juce::StringArray resonanceNames { "1:1:1", "1:2:4", "2:3:4" };   // in the order of Resonance
 const juce::StringArray shapeNames { "Sine", "Triangle", "Ramp up", "Ramp down", "Square" };
 
@@ -158,12 +174,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         number (id::tideSwell, "Tide Swell", { 0.0f, 100.0f, 0.1f }, 40.0f, "%"),
         number (id::tideWaves, "Tide Waves", range (tide::fewestWaves, tide::mostWaves, 1.5f, 0.01f), 1.0f, "", 2),
         std::make_unique<juce::AudioParameterChoice> (id::freezeMode, "Freeze Mode", juce::StringArray { "Hold", "Loop bar" }, 0),
-        number (id::voidHollow, "Void Hollow", { 0.0f, 100.0f, 0.1f }, 65.0f, "%"),
-        number (id::voidRim, "Void Rim", { 0.0f, 100.0f, 0.1f }, 60.0f, "%"),
-        number (id::voidRate, "Void Rate", range (0.02f, 2.0f, 0.2f, 0.001f), 0.25f, "Hz", 2),
-        notes (id::voidRateNote, "Void Rate (Sync)", "2 BARS", quarterNote),
-        number (id::voidFall, "Void Fall", range (0.0f, 2000.0f, 300.0f, 0.1f), 400.0f, "ms"),
-        notes (id::voidFallNote, "Void Fall (Sync)", "1/8", withZero),
+        number (id::afterExpose, "Afterimage Expose", { 0.0f, 100.0f, 0.1f }, 68.0f, "%"),
+        number (id::afterRate, "Afterimage Rate", range (0.1f, 4.0f, 1.0f, 0.001f), 1.1f, "Hz", 2),
+        notes (id::afterRateNote, "Afterimage Rate (Sync)", "1/4D", eighthNote),
+        number (id::afterLinger, "Afterimage Linger", range (500.0f, 30000.0f, 5000.0f, 1.0f), 10000.0f, "ms"),
+        lingerNotes (id::afterLingerNote, "Afterimage Linger (Sync)", "4 BARS"),
+        number (id::afterBlur, "Afterimage Blur", { 0.0f, 100.0f, 0.1f }, 60.0f, "%"),
     };
     addLfo (layout, 1);
     addLfo (layout, 2);
@@ -201,9 +217,8 @@ float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool s
         case ModTarget::flow:     return synced ? placeOfNote (quarters (withZero) * std::round (4.0f * scale (m.flow)) / 4.0, withZero) : place (value * scale (m.flow));
         case ModTarget::swell:    return place (value + 100.0f * m.swell);
         case ModTarget::waves:    return place (value * scale (m.waves));
-        case ModTarget::hollow:   return place (value + 100.0f * m.hollow);
-        case ModTarget::rim:      return place (value + 100.0f * m.rim);
-        case ModTarget::fall:     return synced ? placeOfNote (quarters (withZero) * std::round (4.0f * scale (m.fall)) / 4.0, withZero) : place (value * scale (m.fall));
+        case ModTarget::expose:   return place (value + 100.0f * m.expose);
+        case ModTarget::blur:     return place (value + 100.0f * m.blur);
         case ModTarget::off:      break;
     }
     return p.getValue();
@@ -273,12 +288,12 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
       tideSwell (*state.getRawParameterValue (id::tideSwell.getParamID())),
       tideWaves (*state.getRawParameterValue (id::tideWaves.getParamID())),
       freezeMode (*state.getRawParameterValue (id::freezeMode.getParamID())),
-      voidHollow (*state.getRawParameterValue (id::voidHollow.getParamID())),
-      voidRim (*state.getRawParameterValue (id::voidRim.getParamID())),
-      voidRate (*state.getRawParameterValue (id::voidRate.getParamID())),
-      voidRateNote (*state.getRawParameterValue (id::voidRateNote.getParamID())),
-      voidFall (*state.getRawParameterValue (id::voidFall.getParamID())),
-      voidFallNote (*state.getRawParameterValue (id::voidFallNote.getParamID())),
+      afterExpose (*state.getRawParameterValue (id::afterExpose.getParamID())),
+      afterRate (*state.getRawParameterValue (id::afterRate.getParamID())),
+      afterRateNote (*state.getRawParameterValue (id::afterRateNote.getParamID())),
+      afterLinger (*state.getRawParameterValue (id::afterLinger.getParamID())),
+      afterLingerNote (*state.getRawParameterValue (id::afterLingerNote.getParamID())),
+      afterBlur (*state.getRawParameterValue (id::afterBlur.getParamID())),
       lfos { LfoReader { state, 1 }, LfoReader { state, 2 } }
 {
 }
@@ -328,12 +343,12 @@ EngineParams ParameterReader::read() const
                        .rateNote = noteAt (tideRateNote, quarterNote),
                        .swell = tideSwell / 100.0f,
                        .waves = tideWaves },
-             .voids = { .hollow = voidHollow / 100.0f,
-                        .rim = voidRim / 100.0f,
-                        .rateHz = voidRate,
-                        .fallMs = voidFall,
-                        .rateNote = noteAt (voidRateNote, quarterNote),
-                        .fallNote = noteAt (voidFallNote, withZero) },
+             .afterimage = { .expose = afterExpose / 100.0f,
+                             .rateHz = afterRate,
+                             .lingerMs = afterLinger,
+                             .blur = afterBlur / 100.0f,
+                             .rateNote = noteAt (afterRateNote, eighthNote),
+                             .lingerNote = lingerAt (afterLingerNote) },
              .freezeLoops = freezeMode > 0.5f };
 }
 

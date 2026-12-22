@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 11: the grain engine with SHAPE, REVERSE, MEMORY and STRETCH, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and VOID), and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
+This is stage 12: the grain engine with SHAPE, REVERSE, MEMORY and STRETCH, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE), and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
 
 ## Build and test
 
@@ -48,7 +48,7 @@ build/nebula-render guitar.wav out.wav --size 180 --density 10 --position 150 --
 build/nebula-preview guitar.wav size=500 freeze=On
 ```
 
-In the window, dragging up or down turns a ring, Shift makes it finer, and double-click resets. Right-click opens the host's own menu for that parameter, if it has one. The gear sets the window size and the nebula's quality, both saved with the project, and its menu shows how many pictures a second the nebula draws. The nebula draws in its own OpenGL 3.2 area. If the computer cannot offer that, the area stays plain and everything else works.
+In the window, dragging up or down turns a ring, 600 design pixels for its whole range, Shift makes it 4.5 times finer, a notch of the wheel moves it by 1.5 % or by one note, and double-click resets. Right-click opens the host's own menu for that parameter, if it has one. The gear sets the window size and the nebula's quality, both saved with the project, and its menu shows how many pictures a second the nebula draws. The nebula draws in its own OpenGL 3.2 area. If the computer cannot offer that, the area stays plain and everything else works.
 
 The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed.h`: the finished sound, every grain that starts, and the current values after modulation. It never waits, and it sends nothing while the nebula is hidden.
 
@@ -156,33 +156,36 @@ Choose TIDE in ADV. The engine keeps up to eight seconds of the spectrum of the 
 - MEMORY records the grains before the wave, so the wave is never fed back.
 - `dsp/spectrum` holds the Fourier transform and the work splitting that HALO and TIDE share.
 
-### VOID
+### AFTERIMAGE
 
-Choose VOID in ADV. An empty zone wanders through the stereo field, and grains that would play there are pushed to its edges. The further behind the edge a grain ends up, the softer, darker and older it is.
+Choose AFTERIMAGE in ADV. At a steady pace the engine takes an image of the sound: the loudest 200 ms since the last one, which small grains then keep playing. Up to eight images pile up, each at its own place in the stereo field and fading at its own pace. They step back while there is playing and come forward in the gaps.
 
 | Control | FREE | SYNC |
 | --- | --- | --- |
-| HOLLOW, the width of the empty zone | 0 to 100 % | The same |
-| RIM, how tightly the grains gather at its edges | 0 to 100 % | The same |
-| RATE, how fast the zone moves | 0.02 to 2 Hz | Two destinations in this length, in notes |
-| FALL, how much further back the furthest grains read | 0 to 2000 ms | 0, or a note length. Grains fall back by whole steps |
+| EXPOSE, the strength of the images | 0 to 100 % | The same |
+| RATE, how often an image is taken | 0.1 to 4 Hz | A note length, from 1/8 |
+| LINGER, how long an image is clearly heard | 0.5 to 30 s | 1/4 to 8 BARS |
+| BLUR, how much an image darkens and dissolves with age | 0 to 100 % | The same |
 
-- At HOLLOW 0 the sound is exactly the engine's own. From about 50 % the zone can cover a whole side, and the grains cross from one side to the other.
-- The path is unpredictable but not random: each destination comes from its number. In SYNC that number follows the song, so a loop in the DAW always gives the same path.
-- `voids::evenGain()` keeps the level even while the zone moves. On the test recordings the mean stays within 2 dB.
-- In mono, only the changes in level, brightness and age remain.
+- With EXPOSE at 0, the sound is exactly the engine's own.
+- After LINGER an image is 30 dB down, times a pace between half and double. When a ninth image comes, the faintest one leaves.
+- An image is a copy, so it outlives the recording. Near silence leaves no image.
+- Its grains last as long as SIZE, between 100 and 250 ms. Each is moved by up to 20 ms to continue the wave of the last one, until the image is half dissolved.
+- The place and the pace come from the image's number. In SYNC that number follows the song, so a loop in the DAW repeats them.
+- FREEZE on HOLD takes no image and lets none fade. On LOOP BAR they go on.
+- MEMORY does not record the images.
 
-A new algorithm changes what `GrainEngine::nextShift()` returns when a grain starts. `OrbitMixer`, `HaloMixer` and `TideMixer` are examples that also change the sound afterwards.
+A new algorithm changes what `GrainEngine::nextShift()` returns when a grain starts. `OrbitMixer`, `HaloMixer`, `TideMixer` and `AfterimageMixer` are examples that also change the sound afterwards.
 
 ### Modulation
 
-Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GAP, GLOW, DIFFUSE, TINT, FLOW, SWELL, WAVES, HOLLOW, RIM or FALL. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
+Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GAP, GLOW, DIFFUSE, TINT, FLOW, SWELL, WAVES, EXPOSE or BLUR. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
 
 | Target | At 100% depth, in FREE | In SYNC |
 | --- | --- | --- |
 | SIZE, DENSITY | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25% depth nothing moves |
-| POSITION, REACH, GAP, FLOW, WAVES, FALL | From 0 to twice the value, within the control's range | The same. POSITION, GAP, FLOW and FALL move in steps of a quarter of their value |
-| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL, HOLLOW, RIM | Up to 100 points up and down | The same |
+| POSITION, REACH, GAP, FLOW, WAVES | From 0 to twice the value, within the control's range | The same. POSITION, GAP and FLOW move in steps of a quarter of their value |
+| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL, EXPOSE, BLUR | Up to 100 points up and down | The same |
 
 RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation. PITCH is not a target yet.
 

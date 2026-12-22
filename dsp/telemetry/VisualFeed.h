@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../algorithms/Afterimage.h"
 #include "../algorithms/Orbit.h"
 #include "../modulation/Lfo.h"
 
@@ -100,9 +101,14 @@ public:
         return std::bit_cast<Modulation> (values);
     }
 
-    // The middle of VOID's empty zone now, from -1 = left to 1.
-    float voidCentre() const { return centre.load (relaxed); }
-    void setVoidCentre (float pan) { centre.store (pan, relaxed); }
+    // AFTERIMAGE's images now. Those at level 0 are not there.
+    afterimage::Pictures images() const
+    {
+        afterimage::Pictures out;
+        for (std::size_t i = 0; i < out.size(); ++i)
+            out[i] = { pictures[i][0].load (relaxed), pictures[i][1].load (relaxed), pictures[i][2].load (relaxed) };
+        return out;
+    }
 
     // Where ORBIT's satellites are now.
     orbit::Places satellites() const
@@ -120,6 +126,15 @@ public:
         {
             pans[i].store (places[i].pan, relaxed);
             distances[i].store (places[i].distance, relaxed);
+        }
+    }
+    void setImages (const afterimage::Pictures& shown)
+    {
+        for (std::size_t i = 0; i < shown.size(); ++i)
+        {
+            pictures[i][0].store (shown[i].pan, relaxed);
+            pictures[i][1].store (shown[i].level, relaxed);
+            pictures[i][2].store (shown[i].blur, relaxed);
         }
     }
     void setModulation (const Modulation& m)
@@ -154,7 +169,7 @@ private:
     std::atomic<bool> freeze { false };
     std::array<std::atomic<float>, numShifts> shifts {};
     std::array<std::atomic<float>, orbit::numSatellites> pans {}, distances {};
-    std::atomic<float> centre { 0.0f };
+    std::array<std::array<std::atomic<float>, 3>, afterimage::mostImages> pictures {};
 };
 
 } // namespace nebula

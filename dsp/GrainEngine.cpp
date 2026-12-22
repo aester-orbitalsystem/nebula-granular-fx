@@ -24,6 +24,9 @@ constexpr float textureLevels = 0.7f;    // how much quieter some grains get
 constexpr double reverseSpreadSeconds = 0.02;
 constexpr double alignReachSeconds = 0.012;
 constexpr double alignSpanSeconds = 0.02;
+constexpr double frozenReachSeconds = 0.02;
+constexpr double frozenSpanSeconds = 0.03;
+constexpr double shortestSpanSeconds = 0.008;
 constexpr double alignIntervalSeconds = 0.005;   // grains closer than this are not aligned, to save CPU
 constexpr float mostStretch = 0.9f;
 constexpr double longestTailSeconds = 60.0;
@@ -57,9 +60,9 @@ float limit (float value, float low, float high, float fallback)
 
 // Grains reading the same moment in the same direction add up in level; unrelated grains add up in power.
 // SHAPE does not matter here, because it keeps the mean and the energy of the window.
-float gainForOverlap (float overlap, double spreadSeconds, float reverse, bool frozen)
+float gainForOverlap (float overlap, double spreadSeconds, float reverse, bool frozen, float continues = 0.0f)
 {
-    const float related = frozen ? 0.0f : (1.0f - reverse) * static_cast<float> (std::exp (-spreadSeconds / relatedSeconds));
+    const float related = frozen ? (1.0f - reverse) * continues : (1.0f - reverse) * static_cast<float> (std::exp (-spreadSeconds / relatedSeconds));
     const float sumOfRelated = 0.5f * overlap;                  // mean of a Hann window
     const float sumOfUnrelated = std::sqrt (0.375f * overlap);  // mean square of a Hann window
     return 1.0f / std::max (1.0f, sumOfUnrelated + related * (sumOfRelated - sumOfUnrelated));
@@ -67,10 +70,10 @@ float gainForOverlap (float overlap, double spreadSeconds, float reverse, bool f
 
 // Three satellites, each reading at its own moment. Those that read far apart add up in power, unless the
 // sound is alike there, as in a held note. The grains of one satellite may be related in any case.
-float gainForSatellites (float overlap, double gapSeconds, float alike, double spreadSeconds, float reverse, bool frozen)
+float gainForSatellites (float overlap, double gapSeconds, float alike, double spreadSeconds, float reverse, bool frozen, float continues)
 {
-    const float related = frozen ? 0.0f : (1.0f - reverse) * static_cast<float> (std::exp (-spreadSeconds / relatedSeconds));
-    const float sameMoment = std::max (alike, static_cast<float> (std::exp (-gapSeconds / relatedSeconds)));
+    const float related = frozen ? (1.0f - reverse) * continues : (1.0f - reverse) * static_cast<float> (std::exp (-spreadSeconds / relatedSeconds));
+    const float sameMoment = frozen ? 0.0f : std::max (alike, static_cast<float> (std::exp (-gapSeconds / relatedSeconds)));
     const float sumOfRelated = 0.5f * overlap;
     const float sumOfUnrelated = std::sqrt (0.375f * overlap);
     const float sumOfSatellites = std::max (sumOfUnrelated, sumOfRelated / std::numbers::sqrt3_v<float>);
@@ -499,7 +502,10 @@ void GrainEngine::updateFreeze()
     }
 
     if (params.freeze && recorder.canFreeze (std::max (static_cast<std::int64_t> (grainDelay()), static_cast<std::int64_t> (longestLength()))))
+    {
+        frozenStretch = stretchDelay();
         recorder.freeze();
+    }
 }
 
 // TEXTURE makes some grains longer, up to twice.
@@ -512,10 +518,12 @@ int GrainEngine::longestLength() const
 }
 
 // How far STRETCH has fallen behind the present, in samples. A frozen sound does not move, so
-// there STRETCH does nothing.
+// it stays where STRETCH had brought it.
 double GrainEngine::stretchDelay() const
 {
-    if (stretch <= 0.0f || recorder.isFrozen())
+    if (recorder.isFrozen())
+        return frozenStretch;
+    if (stretch <= 0.0f)
         return 0.0;
     const double amount = static_cast<double> (stretch);
     if (! params.sync)
@@ -535,7 +543,7 @@ std::int64_t GrainEngine::alignedStart (const Lane& lane, std::int64_t wanted, i
     const int span = static_cast<int> (alignSpanSeconds * config.sampleRate);
     const auto now = recorder.now();
     const auto reference = lane.start + (now - lane.began);
-    if (lane.began < 0 || now - lane.began > length || grainInterval < alignIntervalSeconds * config.sampleRate
+    if (lane.began < 0 || lane.readsHeld || now - lane.began > length || grainInterval < alignIntervalSeconds * config.sampleRate
         || reference + span > now || wanted + reach + span > now
         || wanted - reach < now - static_cast<std::int64_t> (longestDelay()))
         return wanted;
@@ -572,6 +580,61 @@ std::int64_t GrainEngine::alignedStart (const Lane& lane, std::int64_t wanted, i
     for (int offset = std::max (-reach, centre - coarse + 1); offset <= std::min (reach, centre + coarse - 1); offset += fine)
         consider (offset);
     return wanted + best;
+}
+
+// Frozen grains read the same short moment again and again. Started just anywhere they would cancel each
+// other and blur the sound. This moves each one, so it goes on where the wave of the last one is.
+std::int64_t GrainEngine::alignedFrozenStart (Lane& lane, std::int64_t wanted, int length) const
+{
+    const auto now = recorder.now();
+    const auto end = recorder.heldTime();
+    const int reach = static_cast<int> (frozenReachSeconds * config.sampleRate);
+    const int span = static_cast<int> (std::min (frozenSpanSeconds * config.sampleRate, static_cast<double> (length - (now - lane.began))));
+    const auto reference = lane.start + (now - lane.began);
+    if (lane.began < 0 || ! lane.readsHeld || span < static_cast<int> (shortestSpanSeconds * config.sampleRate)
+        || grainInterval < alignIntervalSeconds * config.sampleRate || reference < end - recorder.heldHistory() || reference + span > end)
+    {
+        lane.continues = 0.0f;
+        return wanted;
+    }
+    const auto earliest = std::max (wanted - reach, end - recorder.heldHistory());
+    const auto latest = std::min (wanted + reach, end - length);
+    if (earliest > latest)
+        return wanted;
+
+    const int coarse = std::max (1, static_cast<int> (config.sampleRate / 11025.0));
+    const auto& source = recorder.source (true);
+    const auto likeness = [&] (std::int64_t start)
+    {
+        float product = 0.0f, energy = 1.0e-9f, other = 1.0e-9f;
+        for (int i = 0; i < span; i += coarse)
+        {
+            const float before = source.readLeft (reference + i) + source.readRight (reference + i);
+            const float after = source.readLeft (start + i) + source.readRight (start + i);
+            product += before * after;
+            energy += before * before;
+            other += after * after;
+        }
+        return product / std::sqrt (energy * other);
+    };
+    auto best = std::clamp (wanted, earliest, latest);
+    float most = likeness (best);
+    const auto consider = [&] (std::int64_t start)
+    {
+        if (const float value = likeness (start); value > most)
+        {
+            most = value;
+            best = start;
+        }
+    };
+    for (auto start = earliest; start <= latest; start += coarse)
+        consider (start);
+    const auto centre = best;
+    const int fine = std::max (1, coarse / 4);
+    for (auto start = std::max (earliest, centre - coarse + 1); start <= std::min (latest, centre + coarse - 1); start += fine)
+        consider (start);
+    lane.continues += 0.3f * (std::clamp (most, 0.0f, 1.0f) - lane.continues);
+    return best;
 }
 
 // Two satellites that play the same held note can cancel each other for seconds, because GAP sets their
@@ -619,6 +682,14 @@ void GrainEngine::alignSatellite (Lane& lane, std::int64_t inner, std::int64_t w
     lane.alike = std::clamp (moves ? most : current, 0.0f, 1.0f);
 }
 
+// How well frozen grains go on from each other, over all lanes in use.
+float GrainEngine::frozenLikeness() const
+{
+    if (texture >= alignedTexture || ! recorder.isFrozen())
+        return 0.0f;
+    return isOrbiting() ? (lanes[0].continues + lanes[1].continues + lanes[2].continues) / 3.0f : lanes[0].continues;
+}
+
 float GrainEngine::gainFor (const Shift& shift) const
 {
     const auto density = static_cast<float> (overlap);
@@ -626,10 +697,12 @@ float GrainEngine::gainFor (const Shift& shift) const
     {
         const bool together = playsTogether();
         const float gain = gainForSatellites (together ? orbit::numSatellites * density : density, gap / config.sampleRate,
-                                              0.5f * (lanes[1].alike + lanes[2].alike), levelSpread (texture, params.sync), reverse, params.freeze);
+                                              0.5f * (lanes[1].alike + lanes[2].alike), levelSpread (texture, params.sync), reverse, params.freeze, frozenLikeness());
         // Three grains at once are no louder than one at a time.
         return together ? std::min (gain, 1.0f / std::numbers::sqrt3_v<float>) : gain;
     }
+    if (recorder.isFrozen())
+        return gainForOverlap (density, 0.0, reverse, true, frozenLikeness());
     return shift.spreadSeconds > 0.0 ? gainForOverlap (density, levelSpread (texture, params.sync) + shift.spreadSeconds, reverse, params.freeze) : grainGain;
 }
 
@@ -696,7 +769,13 @@ void GrainEngine::playGrain (const Draw& draw, const Shift& shift)
     // The end of its excerpt has to be recorded before a grain can start there, and its start must not be
     // overwritten before the grain gets to it.
     slot->backwards = (reversed || shift.backwards) && delay >= length && (frozen || delay + length <= longestDelay());
-    if (texture < alignedTexture && ! slot->backwards)
+    if (texture < alignedTexture && ! slot->backwards && frozen)
+    {
+        // Grains that repeat one moment exactly are left alone.
+        if (spreadSeconds (true) > 0.0 && reach < 1.0)
+            slot->startTime = alignedFrozenStart (lane, slot->startTime, length);
+    }
+    else if (texture < alignedTexture && ! slot->backwards)
     {
         // The four readings of DRIFT are separate, so there is no one wave to continue.
         if (stretched > lane.stretch && reach < 1.0)
@@ -708,8 +787,12 @@ void GrainEngine::playGrain (const Draw& draw, const Shift& shift)
         }
     }
     lane.stretch = stretched;
-    lane.start = slot->startTime;
-    lane.began = frozen || slot->backwards ? -1 : recorder.now();
+    if (! (frozen && slot->backwards))
+    {
+        lane.start = slot->startTime;
+        lane.began = slot->backwards ? -1 : recorder.now();
+        lane.readsHeld = frozen;
+    }
     const float gain = variedLevel (texture, draw.loudness) * gainFor (shift);
     slot->gainLeft = gain * std::sqrt (1.0f - pan);
     slot->gainRight = gain * std::sqrt (1.0f + pan);

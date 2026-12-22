@@ -200,3 +200,74 @@ TEST_CASE ("a project that opens with FREEZE on captures sound instead of silenc
     const auto out = renderFrozen ({ .positionMs = 500 }, in, { { 0, 4 } });
     CHECK (rms (slice (out.left, 2, 4)) > 0.05);
 }
+
+namespace
+{
+// A held chord with overtones. Its level hardly moves over a grain or more.
+Mono chord (double seconds)
+{
+    Mono out (static_cast<std::size_t> (seconds * 48000));
+    for (double hz : { 110.0, 164.8, 220.0, 277.2 })
+        for (int h = 1; h <= 5; ++h)
+            for (std::size_t i = 0; i < out.size(); ++i)
+                out[i] += static_cast<float> (0.08 / h * std::sin (2.0 * std::numbers::pi * hz * h * static_cast<double> (i) / 48000.0 + h));
+    return out;
+}
+}
+
+TEST_CASE ("a frozen chord stays clear, at the level it had")
+{
+    const auto in = chord (8);
+    for (float sizeMs : { 60.0f, 120.0f, 500.0f })
+    {
+        EngineParams p;
+        p.sizeMs = sizeMs;
+        GrainEngine e;
+        e.prepare ({});
+        e.setParams (p);
+        const auto out = render (e, in, in, 512, [&] (GrainEngine& g, std::size_t at) {
+            p.freeze = at >= 3 * 48000;
+            g.setParams (p);
+        }).left;
+        const Mono before (out.begin() + 48000, out.begin() + 3 * 48000), after (out.begin() + 4 * 48000, out.end());
+        CAPTURE (sizeMs);
+        CHECK (std::abs (20.0 * std::log10 (rms (after) / rms (before))) < 1.0);
+
+        // Grains that cancel each other show as fast changes of level.
+        double low = 1.0e9, high = 0.0;
+        for (std::size_t i = 0; i + 1920 <= after.size(); i += 1920)
+        {
+            const double level = rms (Mono (after.begin() + static_cast<std::ptrdiff_t> (i), after.begin() + static_cast<std::ptrdiff_t> (i + 1920)));
+            low = std::min (low, level);
+            high = std::max (high, level);
+        }
+        CHECK (20.0 * std::log10 (high / low) < 4.0);
+    }
+}
+
+TEST_CASE ("FREEZE holds the moment that STRETCH had reached")
+{
+    // The pitch rises all the time, so it tells which moment is heard.
+    Mono in (6 * 48000);
+    double phase = 0.0;
+    for (std::size_t i = 0; i < in.size(); ++i)
+        in[i] = 0.4f * static_cast<float> (std::sin (phase += 2.0 * std::numbers::pi * (200.0 + 100.0 * static_cast<double> (i) / 48000.0) / 48000.0));
+    EngineParams p;
+    p.stretch = 0.5f;
+    p.stretchMs = 8000;
+    p.density = 8;
+    GrainEngine e;
+    e.prepare ({});
+    e.setParams (p);
+    const auto out = render (e, in, in, 512, [&] (GrainEngine& g, std::size_t at) {
+        p.freeze = at >= 4 * 48000;
+        g.setParams (p);
+    }).left;
+    const auto pitch = [&] (double from) {
+        int crossings = 0;
+        for (auto i = static_cast<std::size_t> (from * 48000); i < static_cast<std::size_t> ((from + 0.5) * 48000); ++i)
+            crossings += out[i - 1] < 0.0f && out[i] >= 0.0f;
+        return 2.0 * crossings;
+    };
+    CHECK (std::abs (pitch (5.0) - pitch (3.5)) < 30.0);
+}

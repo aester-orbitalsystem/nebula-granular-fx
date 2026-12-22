@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 9: the grain engine with SHAPE, REVERSE, MEMORY and STRETCH, SYNC, two LFOs, DRIFT, ORBIT and HALO, the first three of nine ORBITAL algorithms, and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
+This is stage 10: the grain engine with SHAPE, REVERSE, MEMORY and STRETCH, SYNC, two LFOs, four ORBITAL algorithms (DRIFT, ORBIT, HALO and TIDE), and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
 
 ## Build and test
 
@@ -60,12 +60,12 @@ The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed
 | DENSITY | Average number of overlapping grains, 0.1 to 256, with at most 128 sounding |
 | POSITION | How far back in time grains start |
 | PITCH | Transposes the whole processed sound. Grains have no pitch of their own, and the dry signal is never transposed |
-| FREEZE | Holds the recent past and granulates only that. Recording continues, so release returns to the live input |
+| FREEZE | Holds the moment heard when it is pressed and keeps playing its grains. Recording continues, so release returns to the live input |
 | TEXTURE | Irregular timing, up to 1.5 s of extra delay, varied grain lengths and levels, and stereo spread |
 | SHAPE | The window of each grain, from a swell (-100 %) through even (0) to a sharp attack (100 %) |
 | REVERSE | Share of the grains that read their excerpt from its end to its start |
 | MEMORY | How much of the grains is recorded again. Each pass is softer, darker and more diffuse. The return pauses while frozen |
-| STRETCH | How much slower the reading point moves than the input. RETURN sets when it comes back to the present: a time, or a note length in SYNC. No effect while frozen |
+| STRETCH | How much slower the reading point moves than the input. RETURN sets when it comes back to the present: a time, or a note length in SYNC. FREEZE holds the moment it had reached |
 | MIX | Dry to wet |
 | SYNC | Starts grains on the song's grid. See below |
 
@@ -73,6 +73,8 @@ Two controls set a minimum delay, and `effectivePositionMs()` reports the value 
 
 - PITCH needs about 150 ms, unless it is at 0. The transposer switches off two seconds after returning to 0.
 - FREEZE needs one grain length, because a frozen grain must end before the freeze point.
+
+Frozen grains all read the same short moment. Each one is moved by up to 20 ms so that it continues the wave of the one before it. Otherwise they cancel each other, and a held chord turns rough. With SYNC, grains 60 ms or more apart are not moved.
 
 ### SYNC
 
@@ -134,17 +136,35 @@ Choose HALO in ADV. The engine measures the spectrum of the summed grains and pl
 - MEMORY records the grains before the halo, so the halo is never fed back.
 - One spectrum takes a few buffers to compute. `HaloMixer` spreads that work evenly, so no buffer has to carry it all.
 
-A new algorithm changes what `GrainEngine::nextShift()` returns when a grain starts. `OrbitMixer` and `HaloMixer` are examples that also change the sound afterwards.
+### TIDE
+
+Choose TIDE in ADV. The engine keeps up to eight seconds of the spectrum of the summed grains, and each region of the spectrum reads its own moment of it. A wave travels from the lows to the highs and moves those moments.
+
+| Control | FREE | SYNC |
+| --- | --- | --- |
+| FLOW, how far back the crest of the wave reads | 0 to 2000 ms | 0, or a note length |
+| RATE, the speed of the wave | 0.02 to 2 Hz | One cycle, in notes |
+| SWELL, how much the crest rises and the trough falls | 0 to 100 %, up to 9 dB each way | The same |
+| WAVES, how many waves fit between the lows and the highs | 0.5 to 4 | The same |
+
+- With FLOW and SWELL both at 0, the sound is exactly the engine's own.
+- The spectrum takes 96 ms at 48 kHz. Grains start that much earlier to make up for it, so TIDE adds no latency for the host. When POSITION is below 96 ms the sound comes late by the difference. FREEZE and the change of algorithm are heard about 0.1 s later.
+- SWELL moves energy between regions and keeps the total.
+- The bins of one partial move together, and an attack keeps its own phases.
+- MEMORY records the grains before the wave, so the wave is never fed back.
+- `dsp/spectrum` holds the Fourier transform and the work splitting that HALO and TIDE share.
+
+A new algorithm changes what `GrainEngine::nextShift()` returns when a grain starts. `OrbitMixer`, `HaloMixer` and `TideMixer` are examples that also change the sound afterwards.
 
 ### Modulation
 
-Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GAP, GLOW, DIFFUSE or TINT. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
+Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GAP, GLOW, DIFFUSE, TINT, FLOW, SWELL or WAVES. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
 
 | Target | At 100% depth, in FREE | In SYNC |
 | --- | --- | --- |
 | SIZE, DENSITY | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25% depth nothing moves |
-| POSITION, REACH, GAP | From 0 to twice the value | The same. POSITION and GAP move in steps of a quarter of their value |
-| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT | Up to 100 points up and down | The same |
+| POSITION, REACH, GAP, FLOW, WAVES | From 0 to twice the value, within the control's range | The same. POSITION, GAP and FLOW move in steps of a quarter of their value |
+| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL | Up to 100 points up and down | The same |
 
 RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation. PITCH is not a target yet.
 
@@ -156,6 +176,7 @@ Grain settings are fixed when a grain starts. The output is identical at every h
 
 - `dsp/core` recording buffer, FREEZE, grains, window
 - `dsp/algorithms` the ORBITAL algorithms
+- `dsp/spectrum` Fourier transform and work splitting for HALO and TIDE
 - `dsp/scheduler` grain timing, the song grid and seeded random values
 - `dsp/modulation` LFOs
 - `dsp/output` global transpose, mix ramp and safety limiter

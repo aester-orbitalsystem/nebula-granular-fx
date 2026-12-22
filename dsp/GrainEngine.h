@@ -139,8 +139,10 @@ private:
         double stretch = 0.0;
         std::int64_t start = 0;       // what the last forward grain reads
         std::int64_t began = -1;      // when it began, or -1
+        bool readsHeld = false;
         int offset = 0;               // samples a satellite is moved by, to stay in phase with the inner one
         float alike = 0.0f;           // how well it then matches the inner one, 0 to 1
+        float continues = 0.0f;       // how well frozen grains go on from each other, 0 to 1
         std::int64_t searched = -1;   // when that was last worked out, or -1
     };
 
@@ -152,12 +154,14 @@ private:
     double orbitCycles (double samplesAhead) const;
     void moveSatellites();
     float gainFor (const Shift&) const;
+    float frozenLikeness() const;
     double grainDelay() const;
     double longestDelay() const;
     double spreadSeconds (bool frozen) const;
     int longestLength() const;
     double stretchDelay() const;
     std::int64_t alignedStart (const Lane&, std::int64_t wanted, int length) const;
+    std::int64_t alignedFrozenStart (Lane&, std::int64_t wanted, int length) const;
     void alignSatellite (Lane&, std::int64_t inner, std::int64_t wanted) const;
     void reportGrain (double delay, float pan);
     void reportValues();
@@ -202,6 +206,7 @@ private:
     std::vector<Grain> grains;
     std::uint64_t started = 0;
     MemoryLoop memory;
+    double frozenStretch = 0.0;     // samples STRETCH had fallen behind when FREEZE began
     double stretchTime = 0.0;       // samples since the reading point last returned, in FREE
     std::array<Lane, orbit::numSatellites> lanes {};
     VisualFeed* feed = nullptr;

@@ -17,6 +17,7 @@ struct Input
     int numGrains = 0;
     Controls controls;
     Signature signature;
+    Surprises surprises;
 };
 
 enum class Quality { full, light };
@@ -43,6 +44,14 @@ public:
     // Draws into the framebuffer, from its lower left corner. Changes the bound program, textures,
     // framebuffer, viewport and vertex array, and turns off blending, depth, stencil, scissor and culling.
     void render (const Input& input, unsigned framebuffer, int width, int height);
+
+    // The hidden moments, see the README. Call these after render().
+    // Sends a shooting star across the picture. False when it cannot pass now, during the opening or a supernova.
+    bool shootingStar() { return renderer.shootingStar(); }
+    // What the window has to do during a supernova.
+    Stage stage() const { return renderer.stage(); }
+    // Adds the light of a supernova to the whole window, width x height pixels. Without one it does nothing.
+    void drawOverWindow (unsigned framebuffer, int width, int height, const View& nebula) { renderer.drawOverWindow (framebuffer, width, height, nebula); }
 
     // Full still lowers itself when the graphics card cannot keep up.
     void setQuality (Quality quality) { renderer.setQuality (quality == Quality::full ? 0 : 2); }

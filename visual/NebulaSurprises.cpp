@@ -1,0 +1,275 @@
+// The hidden moments: the supernova, the black hole that it sometimes leaves, and the shooting star.
+// They only change the picture. When none of them runs, the nebula is the usual one.
+#include "NebulaRenderer.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace nebula::visual
+{
+
+namespace
+{
+constexpr float dark = 0.9f;        // seconds of black before the blast
+constexpr float holeLives = 21.0f;  // seconds
+constexpr float shaking = 0.007f;   // of the view's height, at the blast
+
+float unit (float x) { return std::clamp (x, 0.0f, 1.0f); }
+float smooth (float x) { x = unit (x); return x * x * (3.0f - 2.0f * x); }
+
+// A burst of light, over in half a second.
+float glint (float t) { return t < 0.0f ? 0.0f : smooth (t / 0.07f) * std::exp (-std::max (0.0f, t - 0.07f) / 0.20f); }
+}
+
+// As for real stars, mass decides: the denser the nebula, the likelier a black hole.
+// 1 in 100 at the bottom of DENSITY, 1 in 10 in the middle, 95 % at the top.
+float NebulaRenderer::holeChance (float density)
+{
+    return 0.95f * std::pow (unit (std::log2 (std::max (0.5f, density) * 2.0f) / 7.0f), 4.0f);
+}
+
+// While the logo is held the star turns faster and faster, and the gas falls into it. Let go before the end and everything comes back.
+// At the end: dark for a moment, then the blast, then another form is born.
+void NebulaRenderer::collapse (const Hearing& sound, const Controls& controls, float seconds)
+{
+    if (! nova && ! surprises.hold)
+        return;
+    if (! nova)
+    {
+        nova.emplace();
+        nova->x = eyeX * 0.5f;
+        nova->y = eyeY * 0.25f;
+    }
+    auto& n = *nova;
+    if (n.burst < 0.0f)
+    {
+        n.held = unit (n.held + (surprises.hold ? seconds / 3.2f : -seconds / 0.9f));
+        n.on += ((surprises.hold ? 1.0f : 0.0f) - n.on) * (1.0f - std::exp (-seconds / (surprises.hold ? 0.25f : 0.2f)));
+        n.turn += seconds * (2.4f + 34.0f * std::pow (n.held, 2.6f));
+        if (n.held <= 0.0f && ! surprises.hold && n.on < 0.02f)
+            return endNova();
+        if (n.held >= 1.0f)
+            n.burst = 0.0f;
+    }
+    else
+    {
+        const float before = std::exchange (n.burst, n.burst + seconds);
+        if (before < dark && n.burst >= dark)
+        {
+            if (random() < holeChance (controls.density))
+                n.hole.emplace();
+            reform (controls);
+        }
+        if (n.burst > (n.hole ? holeLives + 8.0f : 6.0f) && ! surprises.hold)
+            return endNova();
+    }
+    n.threads += seconds * (0.10f + 1.5f * std::pow (n.held, 2.5f));
+
+    // t = seconds since the blast
+    const float h = n.held, t = n.burst - dark;
+    const bool collapsing = n.burst < 0.0f, blown = ! collapsing && t >= 0.0f;
+    n.look = { n.x, n.y, 0.0f, 1.0f };
+    n.shell = {};
+    n.fall = { n.x, n.y, 0.0f, 0.0f };
+    n.newGas = 0.0f;
+    if (collapsing)
+    {
+        const float fallen = std::pow (smooth (h * 1.05f), 1.5f);
+        n.look = { n.x, n.y, fallen, smooth ((h - 0.982f) / 0.018f) };
+        n.newGas = 1.0f - fallen;
+        n.fall = { n.x, n.y, 1.7f * fallen * n.on, (0.9f * smooth (h / 0.35f) + 1.5f * h * h) * n.on };
+    }
+    else if (blown)
+    {
+        n.look = { n.x, n.y, 0.92f * std::pow (1.0f - smooth (t / 2.6f), 1.6f), 0.0f };
+        n.shell = { 1.9f * (1.0f - std::exp (-t / 1.15f)), 1.15f * std::exp (-t / 0.95f) * smooth (t / 0.12f), std::exp (-t / 0.6f) * (surprises.calm ? 0.3f : 1.0f) };
+        n.newGas = smooth (t / 0.9f);
+        n.fall = { n.x, n.y, -2.6f * std::exp (-t / 0.7f), 1.5f * std::exp (-t / 1.6f) };   // thrown out, still turning
+    }
+    if (blown && n.hole)
+        feedHole (sound, t, seconds);
+
+    const float size = 1.0f - 0.93f * std::pow (smooth (h), 1.2f);
+    n.star = { n.x, n.y, std::min (0.92f, aspect * 0.36f) * size, 0.25f * size, 0.20f, 1.0f, std::fmod (n.turn, 6.2832f),
+               collapsing ? n.on * smooth (h / 0.08f) * (1.0f - smooth ((h - 0.985f) / 0.015f)) : 0.0f };
+    n.starSize = 6.0f * h * h;
+}
+
+// Too much mass: the gas falls back and turns around the star that is left, and the hole opens in it.
+// At the end the ring unwinds and is the nebula again.
+void NebulaRenderer::feedHole (const Hearing& sound, float t, float seconds)
+{
+    auto& n = *nova;
+    auto& hole = *n.hole;
+    const float ending = t - holeLives, ring = smooth ((t - 0.8f) / 1.8f), out = smooth (ending / 4.5f);
+    hole.mass = smooth ((t - 1.9f) / 1.7f) * (1.0f - smooth (ending / 3.2f));
+    hole.star = glint (t - 1.85f) + 0.8f * glint (ending - 2.75f);
+    hole.inner = ending > 0.0f ? 2.1f + 6.0f * smooth ((ending - 1.4f) / 4.0f) : 2.1f + 7.0f * (1.0f - smooth ((t - 0.9f) / 2.0f));
+    hole.gas = ring * (1.0f - smooth ((ending - 1.2f) / 4.0f));
+    hole.turn += seconds * (1.0f + 1.2f * sound.level);
+    hole.flare = std::max (! sound.attacks.empty() && t > 2.0f ? 1.0f : 0.0f, hole.flare * std::exp (-seconds * 4.5f));
+
+    n.newGas *= 1.0f - 0.25f * ring * (1.0f - out);
+    n.fall[2] += 0.50f * ring * (1.0f - smooth (ending / 1.5f)) - 0.22f * smooth (ending / 1.5f) * (1.0f - smooth ((ending - 2.0f) / 4.0f));
+    n.fall[3] += 0.80f * ring * (1.0f - smooth (ending / 6.0f));
+}
+
+// Another silhouette: other places in the structures, another part of the noise, one that lets enough light through.
+void NebulaRenderer::reform (const Controls& controls)
+{
+    const bool resting = rest.amount > 0.5f;
+    const float size = unit (std::log (std::max (5.0f, controls.sizeMs) / 5.0f) / std::log (400.0f));
+    const float density = std::log2 (std::clamp (controls.density, 0.5f, 64.0f) * 2.0f) / 7.0f;
+    for (const auto* field : { &matter, &marks, &halo, &origins, &velocity, &waves })
+        wipe (*field);
+    const auto any = [this] { return random() * 2.0f - 1.0f; };
+    for (int attempt = 0; attempt < 24; ++attempt)
+    {
+        turn = random() * 60.0f;
+        otherPart = {};
+        for (float& v : otherPart)
+            v = resting ? 0.0f : any();
+        if (resting)
+            for (float& v : rest.timbre)
+                v = 0.8f * any();
+        const auto& timbre = resting ? rest.timbre : hearing.timbre;
+        for (size_t i = 0; i < seed.size(); ++i)
+            seed[i] = timbre[i] * 1.3f + otherPart[i];
+        rest.rich = richness (timbre, formations, size, density);
+        if (std::abs (std::log (rest.rich / 4.5f)) < 0.45f)
+            break;
+    }
+    rest.age = rest.gas = rest.gasBefore = 0.0f;
+    bursts.assign (1, { nova->x, nova->y, 0.30f, 9.0f, 0.0f });
+}
+
+void NebulaRenderer::endNova()
+{
+    nova.reset();
+    dropField (unbent);
+    dropField (bent);
+    // The black hole costs more than the nebula. A computer that was too slow for it may well draw the nebula in full.
+    if (quality != usualQuality)
+        changeQuality (usualQuality);
+}
+
+void NebulaRenderer::wipe (const Field& field)
+{
+    gl.ClearColor (0.0f, 0.0f, 0.0f, 0.0f);
+    for (const unsigned framebuffer : field.framebuffer)
+    {
+        gl.BindFramebuffer (NEBULA_GL_FRAMEBUFFER, framebuffer);
+        gl.Clear (NEBULA_GL_COLOR_BUFFER_BIT);
+    }
+}
+
+// It comes in from one side and leaves by the other, never on the same line twice.
+bool NebulaRenderer::shootingStar()
+{
+    if (comet || nova || orbit || opening || surprises.hold)
+        return false;
+    const float side = random() < 0.5f ? -1.0f : 1.0f, x = side * aspect * (0.40f + 0.06f * random()), y = 0.20f + 0.20f * random();
+    const float down = 0.28f + 0.28f * random(), cross = 2.2f + 0.7f * random();
+    comet = Comet { { x, y, -x, y - down }, 0.0f, cross, 0.02f + 0.05f * random(), 1.0f };
+    return true;
+}
+
+void NebulaRenderer::fly (float seconds)
+{
+    if (! comet)
+        return;
+    comet->age += seconds;
+    if (nova)
+        comet->light *= std::exp (-seconds * 6.0f);
+    if (comet->age > comet->cross + 4.0f)
+        comet.reset();
+}
+
+// The picture goes into a field first, because the hole bends the light of all of it.
+void NebulaRenderer::showHole (unsigned framebuffer, int width, int height)
+{
+    const auto& n = *nova;
+    const auto& hole = *n.hole;
+    begin (warp, { { "F", unbent.texture[0] }, { "N", noise, true } });
+    gl.Uniform4f (uniform ("place"), n.x, n.y, hole.mass, hole.star);
+    gl.Uniform2f (uniform ("disc"), hole.inner, hole.gas);
+    gl.Uniform4f (uniform ("live"), hearing.level, hole.flare, hearing.low, hole.turn);
+    gl.Uniform1f (uniform ("sky"), sky);
+    if (quality > 0)
+    {
+        // Half as wide and high on a slow graphics card, then copied.
+        if (bent.width != (width + 1) / 2 || bent.height != (height + 1) / 2)
+        {
+            makeField (bent, (width + 1) / 2, (height + 1) / 2);
+            return showHole (framebuffer, width, height);
+        }
+        end (bent);
+        begin (advect, { { "F", bent.texture[0] }, { "V", velocity.texture[0] } });
+        gl.Uniform1f (uniform ("dt"), 0.0f);
+        gl.Uniform4f (uniform ("keep"), 1.0f, 1.0f, 1.0f, 1.0f);
+    }
+    gl.BindFramebuffer (NEBULA_GL_FRAMEBUFFER, framebuffer);
+    gl.Viewport (0, 0, width, height);
+    gl.DrawArrays (NEBULA_GL_TRIANGLES, 0, 3);
+}
+
+// The part of the supernova that fills the window: threads of gas drawn in from everywhere, then the blast. Light only, added to what is there.
+void NebulaRenderer::drawOverWindow (unsigned framebuffer, int width, int height, const View& view)
+{
+    const bool collapsing = nova && nova->burst < 0.0f;
+    const float t = nova && ! collapsing ? nova->burst - dark : -1.0f;
+    if (programs[blast].id == 0 || ! nova || view.height <= 0.0f || (! collapsing && (t < 0.0f || nova->burst > 5.0f)))
+        return;
+    const auto& n = *nova;
+    gl.BindVertexArray (vertexArray);
+    for (const auto feature : { NEBULA_GL_DEPTH_TEST, NEBULA_GL_SCISSOR_TEST, NEBULA_GL_CULL_FACE, NEBULA_GL_STENCIL_TEST })
+        gl.Disable (feature);
+    gl.ColorMask (NEBULA_GL_TRUE, NEBULA_GL_TRUE, NEBULA_GL_TRUE, NEBULA_GL_TRUE);
+    begin (blast, { { "N", noise, true } });
+    gl.Uniform2f (uniform ("star"), view.left + view.width * 0.5f + n.x * view.height, view.bottom + view.height * 0.5f + n.y * view.height);
+    gl.Uniform1f (uniform ("unit"), view.height);
+    gl.Uniform1f (uniform ("hold"), collapsing ? n.held * n.on : 0.0f);
+    gl.Uniform1f (uniform ("phase"), n.threads);
+    gl.Uniform1f (uniform ("t"), t);
+    gl.Uniform1f (uniform ("sky"), sky);
+    gl.Uniform1f (uniform ("calm"), surprises.calm ? 1.0f : 0.0f);
+    gl.BindFramebuffer (NEBULA_GL_FRAMEBUFFER, framebuffer);
+    gl.Viewport (0, 0, width, height);
+    gl.Enable (NEBULA_GL_BLEND);
+    gl.BlendFunc (NEBULA_GL_ONE, NEBULA_GL_ONE_MINUS_SRC_COLOR);
+    gl.DrawArrays (NEBULA_GL_TRIANGLES, 0, 3);
+    gl.Disable (NEBULA_GL_BLEND);
+    gl.BlendFunc (NEBULA_GL_ONE, 0);   // as OpenGL has it at the start
+    gl.UseProgram (0);
+    gl.BindVertexArray (0);
+    gl.ActiveTexture (NEBULA_GL_TEXTURE0);
+}
+
+Stage NebulaRenderer::stage() const
+{
+    Stage s;
+    if (! nova)
+        return s;
+    const auto& n = *nova;
+    const float t = n.burst - dark, returned = smooth (t - 2.3f);
+    s.running = true;
+    s.exploded = n.burst >= 0.0f;
+    s.controls = s.exploded ? returned : 1.0f - smooth ((n.held - 0.06f) / 0.4f);
+    s.logo = s.exploded ? returned : 1.0f - smooth ((n.held - 0.55f) / 0.35f);
+    s.reachable = s.exploded ? returned >= 0.5f : n.held <= 0.3f;
+    if (s.exploded && t >= 0.0f && t < 1.5f && ! surprises.calm)
+    {
+        const float much = shaking * std::exp (-t / 0.3f);
+        s.shakeX = much * std::sin (t * 71.0f);
+        s.shakeY = 0.7f * much * std::sin (t * 89.0f + 1.0f);
+    }
+    if (! s.exploded)
+    {
+        s.starTurn = std::fmod (n.turn, 6.2832f);
+        s.starAway = std::min (1.0f, n.on * 1.05f);
+    }
+    return s;
+}
+
+} // namespace nebula::visual

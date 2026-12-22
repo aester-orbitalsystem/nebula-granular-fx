@@ -64,6 +64,17 @@ void Header::setPreset (const juce::String& name, const juce::String& artist, bo
 
 void Header::setSaving (bool saving) { save.setToggleState (saving, juce::dontSendNotification); }
 
+void Header::setOpacity (float controls, float logo)
+{
+    about.setAlpha (logo);
+    if (std::abs (std::exchange (opacity, controls) - controls) <= 0.0f)
+        return;
+    for (auto* child : getChildren())
+        if (child != &about)
+            child->setAlpha (controls);
+    repaint();
+}
+
 void Header::resized()
 {
     auto area = getLocalBounds().withTrimmedLeft (44).withTrimmedRight (38);
@@ -76,7 +87,7 @@ void Header::resized()
     place (adv, adv.bestWidth(), 8);
     place (main, main.bestWidth(), 37);
     place (sync, sync.bestWidth(), 0);
-    about.setBounds (30, 6, 392, 64);
+    about.setBounds (AboutButton::area);
     const int middle = getHeight() / 2;
     previous.setBounds (juce::Rectangle<int> { 44, 44 }.withCentre ({ 520, middle }));
     next.setBounds (juce::Rectangle<int> { 44, 44 }.withCentre ({ 880, middle }));
@@ -87,14 +98,14 @@ void Header::resized()
 void Header::paint (juce::Graphics& g)
 {
     const float middle = 0.5f * static_cast<float> (getHeight());
-    g.setColour (colour::strongLine);
+    g.setColour (colour::strongLine.withMultipliedAlpha (opacity));
     for (const int x : { settings.getX() - 19, main.getX() - 19 })
         g.fillRect (static_cast<float> (x), middle - 16.0f, 1.0f, 32.0f);
 
     if (! presetsShown)
-        drawText (g, hint, hintFont(), colour::muted, hintArea(), juce::Justification::centredRight);
+        drawText (g, hint, hintFont(), colour::muted.withMultipliedAlpha (opacity), hintArea(), juce::Justification::centredRight);
     else if (isHintLong())
-        drawText (g, hint, hintFont(), colour::muted, hintArea().withSizeKeepingCentre (560.0f, 40.0f).withCentre (preset.getBounds().toFloat().getCentre()));
+        drawText (g, hint, hintFont(), colour::muted.withMultipliedAlpha (opacity), hintArea().withSizeKeepingCentre (560.0f, 40.0f).withCentre (preset.getBounds().toFloat().getCentre()));
 }
 
 MainView::MainView (NebulaProcessor& p) : freeze (p.parameter (id::freeze)), mix (p.parameter (id::mix))

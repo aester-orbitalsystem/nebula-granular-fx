@@ -2,7 +2,7 @@
 
 Standalone C++20 and OpenGL 3.2 Core, no JUCE, no other dependency.
 
-Compile `Nebula.cpp`, `NebulaRenderer.cpp`, `NebulaSignatures.cpp` and `Listener.cpp`, include `Nebula.h`. Everything is called on the thread that owns the OpenGL context:
+Compile `Nebula.cpp`, `NebulaRenderer.cpp`, `NebulaSignatures.cpp`, `NebulaSurprises.cpp` and `Listener.cpp`, include `Nebula.h`. Everything is called on the thread that owns the OpenGL context:
 
 1. `create (getFunction)`: false with `error()` if this computer cannot draw it. `getFunction` returns OpenGL function addresses. On Windows it must fall back from `wglGetProcAddress` to `GetProcAddress` on `opengl32.dll`, because the former does not know OpenGL 1.1 functions such as `glBindTexture`.
 2. `render (input, framebuffer, width, height)`: once per displayed picture. Any number of samples and grains, including none. Sizes are in physical pixels.
@@ -27,7 +27,7 @@ What to know:
   - TIDE: the fraction of its cycle. HALO: only its four values.
   - AFTERIMAGE: the eight images (place, level, blur) and the peak where the grains read. Grains that play an image must have `GrainStart::isImage`, otherwise they fill the picture with new gas.
   - How much shows is `signDose` in `NebulaSignatures.cpp`, 1 as validated by the person. At rest nothing of it shows.
-- `NebulaShaders.h` comes from the web prototype (`../prototype/matter.js`). Change the look there first, then here.
+- `NebulaShaders.h` comes from the web prototype (`../prototype/matter.js` and `burst.js`). Change the look there first, then here.
 
 ## Offscreen test (Linux)
 
@@ -44,6 +44,6 @@ To see an algorithm, record what the real engine sends and play that. `record.js
 
 Optional values after the picture: size in ms, density, texture, second at which FREEZE starts, 1 to release and recreate the renderer halfway (else 0), and the grain delay in seconds. It fails on an OpenGL error or an empty picture.
 
-The environment sets SPREAD, JITTER, RANGE, STRETCH, MIX, WIDTH, HEIGHT, RATE, and for the opening and the rest FORM, ORBIT, SOUND and SERIES, and RECORD, see the top of `tests/render.cpp`.
+The environment sets SPREAD, JITTER, RANGE, STRETCH, MIX, WIDTH, HEIGHT, RATE, and for the opening and the rest FORM, ORBIT, SOUND, SERIES and RECORD, see the top of `tests/render.cpp`.
 
 The grain waves add about 20 % to a picture in software. Checked with Mesa software rendering only. Speed on a real graphics card has not been measured.

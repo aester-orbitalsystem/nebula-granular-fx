@@ -19,11 +19,14 @@ public:
 
     void paint (juce::Graphics& g) override { g.fillAll (colour::background); }
     void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
     int getControlParameterIndex (juce::Component&) override;
 
     void showAdv (bool shouldShowAdv);
     void showBrowser (bool shouldShow, bool saving = false);   // the presets, in place of MAIN's controls
     void showAbout (bool shouldShow);   // the version panel
+    void followLogo (bool canHold);                // whether it is held
+    void showStage (const visual::Stage&);         // what the window does meanwhile, see visual/README.md
     void stepPreset (int step);   // to the next or the previous one
     void showPreset();   // names the current preset, and marks it if it was changed
     void setWindowPercent (int percent);
@@ -47,14 +50,10 @@ private:
         NebulaEditor& editor;
     };
 
-    // Over the header while the version panel is open: a click there closes the panel, except on the logo, which has its own way.
-    struct Shield final : juce::Component
+    // Over everything while the controls are away.
+    struct Veil final : juce::Component
     {
-        bool hitTest (int x, int y) override { return ! logo.contains (x, y); }
-        void mouseDown (const juce::MouseEvent&) override { onPress(); }
         void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override {}
-        juce::Rectangle<int> logo;
-        std::function<void()> onPress;
     };
 
     // An LFO on its way from its tab to a control.
@@ -73,16 +72,15 @@ private:
     juce::SharedResourcePointer<Typefaces> typefaces;
     MenuLook menuLook;
     LfoLinks links { processor, menuLook };
-    juce::Component content;   // scaled
-    NebulaView nebula;         // not scaled, because it draws at the screen's own resolution. Both views lie on it.
+    NebulaView nebula;         // not scaled, because it draws at the screen's own resolution. Everything lies on it.
     Header header;
     MainView main;
     PresetLibrary library;
     PresetBrowser browser;
     AdvView adv;
     AboutPanel about;
-    Shield shield;
-    CarriedLfo carriedOverHeader { links }, carriedOverViews { links };   // the nebula has a window of its own, so it takes two
+    Veil veil;
+    CarriedLfo carried { links };
     std::vector<ValueControl*> controls;    // all of them
     const NavButton* held = nullptr;        // the view that an LFO is being held over, and since when
     double heldSince = 0.0;
@@ -92,6 +90,9 @@ private:
     ViewFade fade;
     ViewFade browserFade;   // from the controls of MAIN to the presets
     ViewFade aboutFade;
+    visual::Stage stage;
+    bool isHolding = false;   // the logo, long enough
+    StarWait starWait;
     double lastPresetCheck = 0.0;
     double lastTick = 0.0, lastPicture = 0.0;
 

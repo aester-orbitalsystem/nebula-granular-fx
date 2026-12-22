@@ -7,7 +7,7 @@ namespace nebula::ui
 {
 
 // The version, what to put in a report, and the licence, under the logo. It covers the whole view, so that a click beside the
-// panel closes it and reaches no control.
+// panel closes it and reaches no control. Only the logo stays in reach: it has its own way to close the panel.
 class AboutPanel final : public juce::Component, private juce::Timer
 {
 public:
@@ -29,7 +29,7 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override {}
     bool keyPressed (const juce::KeyPress&) override;
-    void visibilityChanged() override;
+    bool hitTest (int x, int y) override { return ! AboutButton::area.contains (x, y); }
 
 private:
     class Link final : public PushButton

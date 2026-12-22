@@ -3,6 +3,8 @@
 // Environment: SPREAD, JITTER and RANGE (0 to 1, 0 to 1, seconds), STRETCH (0 to 0.9), MIX (0 to 1), WIDTH and HEIGHT in pixels.
 // FORM (any number) and ORBIT=1 for the opening, SOUND=from,to: sound only between these seconds, SERIES=a,b,..: also writes out.ppm-a.ppm at these seconds.
 // RECORD=file: sound, grains, controls and signature recorded by ../prototype/record.js instead of all of these, 30 pictures a second.
+// HOLD=from,to: the logo is held between these seconds, SKY=1: the colours of 20 October, STAR=second: a shooting star, CALM=1: less motion, LIGHT=1: the light quality.
+// STAGE=1 also draws what fills the window and prints what the window has to do.
 // With turnAtSecond the knobs start at SIZE 20 ms, DENSITY 2, TEXTURE 0, the grains read 0.1 s back, and all jump to the given values then; prints how much the pictures change.
 #include "../Nebula.h"
 #include "TestGl.h"
@@ -53,6 +55,7 @@ int main (int argc, char** argv)
     if (! nebula.create (find)) { std::printf ("FAILED: %s\n", nebula.error()); return 1; }
     const char* form = std::getenv ("FORM");
     nebula.open (form ? (unsigned) std::atoi (form) : 1u, std::getenv ("ORBIT") != nullptr);
+    if (std::getenv ("LIGHT") != nullptr) nebula.setQuality (Quality::light);
     double soundFrom = 0.0, soundTo = 1.0e9;
     if (const char* v = std::getenv ("SOUND")) std::sscanf (v, "%lf,%lf", &soundFrom, &soundTo);
     std::vector<double> series;
@@ -98,6 +101,11 @@ int main (int argc, char** argv)
         for (int y = height; --y >= 0;) out.write ((const char*) pixels.data() + y * width * 3, width * 3);
         return pixels;
     };
+
+    double holdFrom = 1.0e9, holdTo = 1.0e9;
+    if (const char* v = std::getenv ("HOLD")) std::sscanf (v, "%lf,%lf", &holdFrom, &holdTo);
+    const double starAt = option ("STAR", 1.0e9f);
+    const bool festive = std::getenv ("SKY") != nullptr, calm = std::getenv ("CALM") != nullptr, withStage = std::getenv ("STAGE") != nullptr;
 
     std::vector<float> record;
     if (const char* path = std::getenv ("RECORD"))
@@ -161,7 +169,15 @@ int main (int argc, char** argv)
             input.mono = mono.data(); input.numSamples = (int) mono.size();
             input.grains = grains.data(); input.numGrains = (int) grains.size();
         }
+        input.surprises = { (double) k / rate >= holdFrom && (double) k / rate < holdTo, festive, calm };
         nebula.render (input, target, width, height);
+        if (k == (int) std::lround (starAt * rate) && ! nebula.shootingStar()) std::puts ("no shooting star now");
+        if (withStage)
+        {
+            nebula.drawOverWindow (target, width, height, { 0.0f, 0.0f, (float) width, (float) height });
+            const auto s = nebula.stage();
+            if (s.running) std::printf ("STAGE %d %d %g %g %d %g %g %g %g\n", k, s.exploded, s.controls, s.logo, s.reachable, s.shakeX, s.shakeY, s.starTurn, s.starAway);
+        }
         if (turnAt >= 0 && k >= turnAt - 16 && k < turnAt + 30)
         {
             glBindFramebuffer (GL_FRAMEBUFFER, target);

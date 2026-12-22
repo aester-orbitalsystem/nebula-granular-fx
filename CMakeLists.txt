@@ -25,7 +25,7 @@ set_target_properties(nebula_dsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(nebula_dsp PRIVATE nebula_warnings)
 
 # The nebula. OpenGL 3.2, no JUCE. It loads OpenGL through a function the plugin passes in.
-add_library(nebula_visual STATIC visual/Listener.cpp visual/Nebula.cpp visual/NebulaRenderer.cpp visual/NebulaSignatures.cpp)
+add_library(nebula_visual STATIC visual/Listener.cpp visual/Nebula.cpp visual/NebulaRenderer.cpp visual/NebulaSignatures.cpp visual/NebulaSurprises.cpp)
 target_include_directories(nebula_visual PUBLIC visual)
 set_target_properties(nebula_visual PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(nebula_visual PRIVATE nebula_warnings)

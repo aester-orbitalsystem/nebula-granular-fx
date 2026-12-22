@@ -115,7 +115,8 @@ bool NebulaRenderer::create (GetFunction getFunction)
     const std::array<const char*, passCount> sources { shaders::advect, shaders::carry, shaders::origin, shaders::lights, shaders::tide,
                                                        shaders::spread, shaders::hold, shaders::images, shaders::emit, shaders::wave,
                                                        shaders::force, shaders::curl, shaders::swirl, shaders::divergence,
-                                                       shaders::solve, shaders::project, shaders::light, shaders::show };
+                                                       shaders::solve, shaders::project, shaders::light, shaders::show,
+                                                       shaders::hole, shaders::blast };
     for (int i = 0; i < passCount; ++i)
         if (! build ((Pass) i, sources[(size_t) i]))
         {
@@ -141,7 +142,7 @@ void NebulaRenderer::destroy()
 {
     if (gl.DeleteProgram == nullptr)
         return;
-    for (auto* field : { &velocity, &pressure, &scratch, &matter, &origins, &waves, &picture, &marks, &halo, &soft, &imprints })
+    for (auto* field : { &velocity, &pressure, &scratch, &matter, &origins, &waves, &picture, &marks, &halo, &soft, &imprints, &unbent, &bent })
         dropField (*field);
     for (auto& program : programs)
     {
@@ -157,6 +158,9 @@ void NebulaRenderer::destroy()
     viewWidth = viewHeight = 0;
     signs = {};
     signature = {};
+    surprises = {};
+    nova.reset();
+    comet.reset();
     opening = true;
     withOrbit = false;
 }
@@ -274,7 +278,13 @@ void NebulaRenderer::resize (int width, int height)
 
 void NebulaRenderer::setQuality (int level)
 {
-    quality = std::clamp (level, 0, 2);
+    usualQuality = std::clamp (level, 0, 2);
+    changeQuality (usualQuality);
+}
+
+void NebulaRenderer::changeQuality (int level)
+{
+    quality = level;
     pictureStale = true;
     framesSeen = 0;
     slowness = 1.0f;
@@ -285,7 +295,11 @@ void NebulaRenderer::watchSpeed (float seconds, float expected)
     if (seconds < 0.25f)
         slowness += (seconds / expected - slowness) * 0.04f;
     if (++framesSeen > 90 && slowness > 1.45f && quality < 2)
-        setQuality (quality + 1);
+    {
+        changeQuality (quality + 1);
+        if (! nova)
+            usualQuality = quality;
+    }
 }
 
 //==============================================================================
@@ -513,6 +527,10 @@ void NebulaRenderer::startForm()
     for (int i = 0; i < 8; ++i)
         random();
     rest = {};
+    nova.reset();
+    comet.reset();
+    otherPart = {};
+    sky = surprises.sky ? 1.0f : 0.0f;
     learned = 12.0f;
     waiting = 0.0f;
     // Some places in the noise are nearly empty: look again until the form lies in a rich one.
@@ -594,6 +612,9 @@ void NebulaRenderer::settle (const Hearing& sound, float seconds)
 void NebulaRenderer::live (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds)
 {
     settle (sound, seconds);
+    fly (seconds);
+    collapse (hearing, controls, seconds);
+    sky += ((surprises.sky ? 1.0f : 0.0f) - sky) * (1.0f - std::exp (-seconds / 0.4f));
     settings = controls;
     // Very short grains and a high TEXTURE draw many fine threads. Without sound they would be only strokes, so the resting gas stays softer.
     if (rest.amount > 0.0f)
@@ -675,7 +696,7 @@ void NebulaRenderer::restingGas (float life, float seconds)
     const float grow = 0.60f + 0.40f * std::min (1.0f, rest.age / 4.0f);
     const auto centre = shape (hearing.timbre);
     const float heartX = centre.x * aspect * 0.45f;
-    const float amount = restingLight * 1.85f * std::clamp (std::pow (4.5f / rest.rich, 0.7f), 0.6f, 2.4f)
+    const float amount = (nova ? nova->newGas : 1.0f) * restingLight * 1.85f * std::clamp (std::pow (4.5f / rest.rich, 0.7f), 0.6f, 2.4f)
                        * (std::max (0.0f, rest.gas - rest.gasBefore) + rest.gas * seconds / (life * 0.62f));
     for (int i = 0; i < 12 && drops < maxDrops; ++i)
     {
@@ -902,7 +923,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     // The noise is placed by timbre: quickly for a new sound, then very slowly.
     learned = std::min (20.0f, learned + seconds * sound.level);
     for (size_t i = 0; i < 3; ++i)
-        seed[i] += (sound.timbre[i] * 1.3f - seed[i]) * (1.0f - std::exp (-seconds / (1.0f + learned)));
+        seed[i] += (sound.timbre[i] * 1.3f + otherPart[i] - seed[i]) * (1.0f - std::exp (-seconds / (1.0f + learned)));
 
     // SIZE as a scale of formations, 5 ms to 2 s. It never moves the view.
     scale = std::clamp (std::log (std::max (5.0f, controls.sizeMs) / 5.0f) / std::log (400.0f), 0.0f, 1.0f);
@@ -914,6 +935,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     const float flowing = agitate (sound, grains, controls, seconds) * (1.0f - rest.amount);
     broken *= 1.0f - 0.7f * rest.amount;
     showSignature (sound, controls, seconds);
+    const float newGas = nova ? nova->newGas : 1.0f;
     const float total = std::accumulate (sound.energy.begin(), sound.energy.end(), 0.0f);
     drops = 0;
 
@@ -927,7 +949,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
         bursts.push_back ({ spot.x, spot.y, radius[(size_t) attack.third], attack.power * speed[(size_t) attack.third], 0.0f });
         if ((int) bursts.size() > maxBursts)
             bursts.erase (bursts.begin());
-        for (int i = 0; i < 8 && motion > 0.5f && drops < maxDrops; ++i)
+        for (int i = 0; i < 8 && motion > 0.5f && newGas > 0.4f && drops < maxDrops; ++i)
         {
             drop (sound, std::clamp ((int) rounded (attack.band + bell() * 5.0f), 0, 47), 0.55f * attack.power, 0.25f, 0.0f, scale);
             const auto at = (size_t) (drops - 1) * 4;
@@ -946,7 +968,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     // The amount follows the sound, so many short grains give fine structure rather than more light.
     if (total > 0.02f)
     {
-        const float flow = 1.05f * std::min (1.1f, std::sqrt (total / 14.0f)) * seconds * 60.0f * motion * sound.loudness;
+        const float flow = newGas * 1.05f * std::min (1.1f, std::sqrt (total / 14.0f)) * seconds * 60.0f * motion * sound.loudness;
         if (const int count = (int) grains.size(); count > 0)
         {
             const int many = std::min (26, count < 3 ? count * 3 : count);
@@ -970,7 +992,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     {
         const auto& burst = bursts[i];
         pushes[i * 4] = burst.x; pushes[i * 4 + 1] = burst.y; pushes[i * 4 + 2] = burst.radius;
-        pushes[i * 4 + 3] = burst.speed * motion * std::exp (-burst.age * 13.0f);
+        pushes[i * 4 + 3] = burst.speed * newGas * motion * std::exp (-burst.age * 13.0f);
     }
     breath += (std::clamp (sound.lowChange * 7.0f, -0.5f, 0.9f) - breath) * (1.0f - std::exp (-seconds * 9.0f));
 
@@ -986,6 +1008,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
         gl.Uniform4fv (uniform ("B"), maxBursts, pushes.data());
         gl.Uniform1f (uniform ("breathe"), breath * motion);
     };
+    const std::array<float, 4> fall = nova ? nova->fall : std::array<float, 4> {};
     const Input volume { "N", noise, true };
 
     begin (advect, { { "F", velocity.texture[0] }, { "V", velocity.texture[0] } });
@@ -1021,6 +1044,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
 
     begin (carry, { { "F", matter.texture[0] }, { "V", velocity.texture[0] }, volume });
     setPushes();
+    gl.Uniform4fv (uniform ("fall"), 1, fall.data());
     gl.Uniform4f (uniform ("keep"), keep (life * 1.15f), keep (life * 0.9f), keep (life * 0.62f), keep (0.55f));
     end (matter);
     if (drops > 0)
@@ -1031,12 +1055,13 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
         end (matter);
     }
     begin (origin, { { "F", origins.texture[0] }, { "V", velocity.texture[0] } });
-    gl.Uniform1f (uniform ("relax"), keep (1.7f));
+    gl.Uniform4fv (uniform ("fall"), 1, fall.data());
+    gl.Uniform1f (uniform ("relax"), keep (nova && nova->look[2] > 0.0f ? 0.5f : 1.7f));
     end (origins);
 }
 
 void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> grains, const Controls& knobs, const Signature& now,
-                           float seconds, float expectedSeconds, unsigned framebuffer, int width, int height)
+                           const Surprises& asked, float seconds, float expectedSeconds, unsigned framebuffer, int width, int height)
 {
     if (programs[show].id == 0 || width < 8 || height < 8)
         return;
@@ -1047,15 +1072,17 @@ void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> gra
     gl.ColorMask (NEBULA_GL_TRUE, NEBULA_GL_TRUE, NEBULA_GL_TRUE, NEBULA_GL_TRUE);
     const bool redraw = pictureStale || width != viewWidth || height != viewHeight;
     resize (width, height);
+    surprises = asked;
     if (opening)
     {
+        surprises.hold = false;
         settings = knobs;
         gliding = false;
         startForm();
     }
     // At rest everything moves slowly, so on a 60 per second screen every other picture shows the last one again.
     seconds += std::exchange (waiting, 0.0f);
-    if (rest.amount > 0.98f && ! orbit && sound.level <= 0.04f && seconds < 0.028f && ! redraw)
+    if (rest.amount > 0.98f && ! orbit && ! nova && ! comet && ! surprises.hold && sound.level <= 0.04f && seconds < 0.028f && ! redraw)
     {
         waiting = seconds;
         showPicture (framebuffer, width, height);
@@ -1067,6 +1094,11 @@ void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> gra
     begin (light, { { "M", matter.texture[0] }, { "O", origins.texture[0] }, { "U", waves.texture[0] },
                     { "SG", marks.texture[0] }, { "HA", halo.texture[0] }, { "N", noise, true } });
     gl.Uniform4f (uniform ("G"), signs.haloGain, signs.core, signs.tint, signs.trace > 0.01f ? 1.0f : 0.0f);
+    const auto look = nova ? nova->look : std::array<float, 4> {};
+    const auto shell = nova ? nova->shell : std::array<float, 3> {};
+    gl.Uniform4fv (uniform ("nova"), 1, look.data());
+    gl.Uniform3fv (uniform ("shell"), 1, shell.data());
+    gl.Uniform1f (uniform ("sky"), sky);
     gl.Uniform1f (uniform ("I2"), signs.dim);
     gl.Uniform1f (uniform ("old"), signs.showsImages ? 1.0f : 0.0f);
     gl.Uniform4f (uniform ("E"), waveDose * signs.waves, glowDose * signs.glow, broken, 0.0f);
@@ -1087,15 +1119,31 @@ void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> gra
 
 void NebulaRenderer::showPicture (unsigned framebuffer, int width, int height)
 {
+    const bool bends = nova && nova->hole;
+    if (bends && (unbent.width != width || unbent.height != height))
+        makeField (unbent, width, height);
     begin (show, { { "F", picture.texture[0] } });
     gl.Uniform1f (uniform ("gain"), 1.5f - 0.3f * rest.amount);
     gl.Uniform1f (uniform ("soft"), std::max (0.4f * broken, 0.8f * rest.amount));
-    const auto line = orbit.value_or (Orbit {});
+    const auto line = orbit ? *orbit : nova ? nova->star : Orbit {};
     gl.Uniform4f (uniform ("G"), line.x, line.y, line.width, line.height);
     gl.Uniform4f (uniform ("H"), std::cos (line.tilt), std::sin (line.tilt), line.head, line.light);
-    gl.BindFramebuffer (NEBULA_GL_FRAMEBUFFER, framebuffer);
-    gl.Viewport (0, 0, width, height);
-    gl.DrawArrays (NEBULA_GL_TRIANGLES, 0, 3);
+    gl.Uniform4f (uniform ("star"), nova && ! orbit ? 1.0f : 0.0f, nova ? nova->starSize : 0.0f, 0.0f, 0.0f);
+    const auto passing = comet.value_or (Comet {});
+    gl.Uniform4fv (uniform ("way"), 1, passing.way.data());
+    gl.Uniform4f (uniform ("go"), passing.age, passing.cross, passing.bend, comet ? passing.light : 0.0f);
+    gl.Uniform1f (uniform ("sky"), sky);
+    if (bends)
+    {
+        end (unbent);
+        showHole (framebuffer, width, height);
+    }
+    else
+    {
+        gl.BindFramebuffer (NEBULA_GL_FRAMEBUFFER, framebuffer);
+        gl.Viewport (0, 0, width, height);
+        gl.DrawArrays (NEBULA_GL_TRIANGLES, 0, 3);
+    }
 
     gl.UseProgram (0);
     gl.BindVertexArray (0);

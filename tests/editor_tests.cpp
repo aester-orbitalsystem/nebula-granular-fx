@@ -876,6 +876,61 @@ TEST_CASE ("the logo opens the version panel, in both views")
     }
 }
 
+TEST_CASE ("holding the logo with the panel open is not a click, and the controls come back")
+{
+    Window w;
+    w.editor->setVisible (true);
+    auto& button = dynamic_cast<AboutButton&> (w.control ("about nebula"));
+    auto& panel = dynamic_cast<AboutPanel&> (w.control ("about"));
+    const auto hold = [&]
+    {
+        button.mouseDown (Window::mouse (button, { 50.0f, 30.0f }));
+        juce::Thread::sleep (400);
+        w.editor->followLogo (true);
+    };
+    const auto letGo = [&]
+    {
+        button.mouseUp (Window::mouse (button, { 50.0f, 30.0f }));
+        w.editor->followLogo (true);
+    };
+
+    // Let go early: the panel is still open.
+    button.onClick();
+    hold();
+    CHECK (button.secondsHeld() > 0.0);
+    letGo();
+    CHECK (panel.isOpen());
+
+    // Too late: it closes for good, and nothing answers until the controls are back.
+    hold();
+    w.editor->showStage ({ .running = true, .exploded = true, .controls = 0.0f, .logo = 0.0f, .reachable = false });
+    CHECK_FALSE (panel.isOpen());
+    auto& mix = w.control ("mix");
+    const auto place = w.editor->getLocalArea (&mix, mix.getLocalBounds()).getCentre();
+    CHECK_FALSE (mix.getParentComponent()->isVisible());
+    letGo();
+    CHECK_FALSE (panel.isOpen());
+    w.editor->showStage ({});
+    CHECK (mix.getParentComponent()->isVisible());
+    CHECK (w.editor->getComponentAt (place) == &mix);
+}
+
+TEST_CASE ("a star waits for 3 to 8 s of calm")
+{
+    StarWait wait;
+    for (int i = 0; i < 100; ++i)
+        CHECK_FALSE (wait.advance (0.1f, i % 25 != 0));   // never 3 s in a row
+    int steps = 1;
+    while (! wait.advance (0.1f, true))
+        ++steps;
+    CHECK (steps <= 82);
+    steps = 1;
+    while (! wait.advance (0.1f, true))
+        ++steps;
+    CHECK (steps >= 29);
+    CHECK (steps <= 31);
+}
+
 TEST_CASE ("the version panel copies what it shows, and opens the pages")
 {
     Window w;

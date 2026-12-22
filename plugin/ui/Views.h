@@ -17,6 +17,7 @@ public:
     void showPresets (bool);
     void setPreset (const juce::String& name, const juce::String& artist, bool changed);
     void setSaving (bool);
+    void setOpacity (float controls, float logo);
 
     AboutButton about;
     ChevronButton previous { "Previous preset", false }, next { "Next preset", true };
@@ -39,6 +40,7 @@ private:
     NebulaProcessor& processor;
     juce::String hint;
     bool presetsShown = true;
+    float opacity = 1.0f;   // of everything but the logo
 };
 
 class MainView final : public juce::Component

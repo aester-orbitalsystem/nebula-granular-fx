@@ -25,6 +25,17 @@ void* findGlFunction (const char* name)
     return nullptr;
 }
 
+// Whether the system asks programs to move less.
+bool wantsLessMotion()
+{
+   #if JUCE_WINDOWS
+    BOOL animates = TRUE;
+    return SystemParametersInfoW (SPI_GETCLIENTAREAANIMATION, 0, &animates, 0) != 0 && animates == FALSE;
+   #else
+    return false;
+   #endif
+}
+
 double secondsNow() { return juce::Time::getMillisecondCounterHiRes() / 1000.0; }
 }
 
@@ -65,19 +76,28 @@ int NebulaView::framesPerSecond() const
     return average > 0.0f ? juce::roundToInt (1.0f / average) : 0;
 }
 
-void NebulaView::setPlaces (juce::Rectangle<int> newStrip, juce::Rectangle<int> newWhole, const std::vector<juce::Rectangle<float>>& panels, juce::Rectangle<float> cover, float corner)
+void NebulaView::setPlaces (juce::Rectangle<int> newStrip, const std::vector<juce::Rectangle<float>>& panels, juce::Rectangle<float> cover, float corner)
 {
-    strip = newStrip - newWhole.getPosition();
-    {
-        const juce::SpinLock::ScopedLockType lock (layoutLock);
-        layout.strip = strip.toFloat();
-        layout.numPanels = juce::jmin (Glass::mostPanels, static_cast<int> (panels.size()));
-        for (int i = 0; i < layout.numPanels; ++i)
-            layout.panels[static_cast<std::size_t> (i)] = panels[static_cast<std::size_t> (i)] - newWhole.getPosition().toFloat();
-        layout.cover = cover - newWhole.getPosition().toFloat();
-        layout.corner = corner;
-    }
-    setBounds (newWhole);
+    strip = newStrip;
+    const juce::SpinLock::ScopedLockType lock (layoutLock);
+    layout.strip = strip.toFloat();
+    layout.numPanels = juce::jmin (Glass::mostPanels, static_cast<int> (panels.size()));
+    std::copy_n (panels.begin(), layout.numPanels, layout.panels.begin());
+    layout.cover = cover;
+    layout.corner = corner;
+}
+
+void NebulaView::setHeld (bool isHeld)
+{
+    if (isHeld && ! held)
+        calm = wantsLessMotion();
+    held = isHeld;
+}
+
+visual::Stage NebulaView::stage() const
+{
+    const juce::SpinLock::ScopedLockType lock (stageLock);
+    return secondsNow() - stageTime < 3.0 ? shownStage : visual::Stage {};
 }
 
 void NebulaView::setGlass (float amount) { glassAmount = amount; }
@@ -135,6 +155,8 @@ void NebulaView::openGLContextClosing()
     averageSeconds = 0.0f;
     if (std::exchange (ready, false))
         nebula.release();
+    const juce::SpinLock::ScopedLockType lock (stageLock);
+    shownStage = {};
     glass.release();
 }
 
@@ -235,19 +257,32 @@ void NebulaView::renderOpenGL()
                      .grains = grains.data(),
                      .numGrains = started,
                      .controls = { values.sizeMs, values.overlap, values.texture, values.mix, values.pitchSemitones, values.freeze, values.stretch },
-                     .signature = signatureNow() },
+                     .signature = signatureNow(),
+                     .surprises = { .hold = held, .sky = sky, .calm = calm } },
                    framebuffer, stripWidth, stripHeight);
     if (nebula.orbitSeen())
         opening.seen = true;
+    if (starWanted.exchange (false) && opening.star && nebula.shootingStar())
+        opening.star = false;
+    const auto stage = nebula.stage();
+    {
+        const juce::SpinLock::ScopedLockType lock (stageLock);
+        shownStage = stage;
+        stageTime = secondsNow();
+    }
 
     placed.open = glassAmount;
     placed.coverOpen = coverAmount;
     placed.strip *= scale;
+    placed.strip.translate (stage.shakeX * placed.strip.getHeight(), stage.shakeY * placed.strip.getHeight());
     placed.cover *= scale;
     placed.corner *= scale;
     for (auto& panel : placed.panels)
         panel *= scale;
     glass.finish (context.getFrameBufferID(), width, height, placed);
+    const auto& view = placed.strip;
+    nebula.drawOverWindow (context.getFrameBufferID(), width, height,
+                           { view.getX(), static_cast<float> (height) - view.getBottom(), view.getWidth(), view.getHeight() });
 }
 
 } // namespace nebula::ui

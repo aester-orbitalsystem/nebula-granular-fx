@@ -3,6 +3,7 @@
 #include "Gl.h"
 #include "Listener.h"
 #include "Signature.h"
+#include "Surprises.h"
 
 #include <array>
 #include <cstdint>
@@ -56,7 +57,12 @@ public:
     // Advances the matter by the given time and draws it into the framebuffer, filling width x height pixels.
     // expectedSeconds is the time between pictures that the window asks for; quality drops if they come much slower.
     void draw (const Hearing& sound, std::span<const GrainStart> grains, const Controls& knobs, const Signature& signature,
-               float seconds, float expectedSeconds, unsigned framebuffer, int width, int height);
+               const Surprises& surprises, float seconds, float expectedSeconds, unsigned framebuffer, int width, int height);
+
+    // The hidden moments, NebulaSurprises.cpp.
+    bool shootingStar();   // sends one across the picture. False when it cannot pass now.
+    Stage stage() const;
+    void drawOverWindow (unsigned framebuffer, int width, int height, const View& view);
 
     // 0 = full, 1 = reduced, 2 = lowest. draw() lowers it by itself when pictures come too slowly.
     void setQuality (int level);
@@ -80,6 +86,22 @@ private:
         std::array<float, 6> formations {};
     };
     struct Orbit { float x, y, width, height, tilt, on, head, light; };
+    // The black hole: its mass, 0 to 1, the light of the star in its middle, how far in the gas has come, how much of it there is.
+    struct Hole { float mass = 0.0f, star = 0.0f, inner = 9.1f, gas = 0.0f, turn = 0.0f, flare = 0.0f; };
+    struct Nova
+    {
+        float x = 0.0f, y = 0.0f;            // the star that everything falls into
+        float held = 0.0f, on = 0.0f;        // how far the collapse is, 0 to 1, and how present it is
+        float turn = 0.0f, threads = 0.0f;   // of the star, and of the gas drawn in from the window
+        float burst = -1.0f;                 // seconds since the dark began, below 0 before that
+        float newGas = 1.0f;                 // how much new gas may come, 0 to 1
+        std::array<float, 4> fall {}, look {};   // for the shaders: place, then speed in and around, or how far the collapse is and how dark
+        std::array<float, 3> shell {};       // how far the blast is, how strong, how bright its flash still is
+        Orbit star {};
+        float starSize = 0.0f;
+        std::optional<Hole> hole;
+    };
+    struct Comet { std::array<float, 4> way {}; float age = 0.0f, cross = 2.5f, bend = 0.0f, light = 1.0f; };
     struct Input { const char* name; unsigned texture; bool volume = false; };
     // How the algorithm in use shows, eased from one picture to the next.
     struct Signs
@@ -102,13 +124,14 @@ private:
         float playing = 0.0f;
     };
     enum Pass { advect, carry, origin, lights, tide, widen, hold, images, emit, wave, force, curl, swirl, divergence, solve, project,
-                light, show, passCount };
+                light, show, warp, blast, passCount };
 
     bool build (Pass pass, const char* source);
     void createNoise();
     bool makeField (Field& field, int width, int height, float alpha = 1.0f);
     void dropField (Field& field);
     void resize (int width, int height);
+    void changeQuality (int level);
     void watchSpeed (float seconds, float expected);
 
     int uniform (const char* name);   // name is a literal
@@ -144,6 +167,15 @@ private:
     void holdHalo (float up, float down, float on);
     void keepImage (int tile);
     void leaveAtLamp();
+    // NebulaSurprises.cpp
+    static float holeChance (float density);
+    void collapse (const Hearing& sound, const Controls& controls, float seconds);
+    void feedHole (const Hearing& sound, float sinceBlast, float seconds);
+    void reform (const Controls& controls);
+    void endNova();
+    void fly (float seconds);
+    void wipe (const Field& field);
+    void showHole (unsigned framebuffer, int width, int height);
     void addDrop (std::array<float, 4> spot, std::array<float, 4> colour, std::array<float, 4> direction);
     void drop (const Hearing& sound, int band, float amount, float scatter, float pan, float grow, float read = -1.0f);
     int pickBand (const Hearing& sound, float total);
@@ -162,6 +194,7 @@ private:
     Pass current = advect;
     Field velocity, pressure, scratch, matter, origins, waves, picture;
     Field marks, halo, soft, imprints;   // of the algorithm in use: light and cold, HALO or the images, room to work, the images taken
+    Field unbent, bent;                  // only while there is a black hole: the picture that it bends, and room for a smaller one
     int viewWidth = 0, viewHeight = 0, quality = 0;
     bool pictureStale = true;
 
@@ -191,6 +224,12 @@ private:
     std::optional<Orbit> orbit;
     bool opening = true, withOrbit = false;
     std::uint32_t formNumber = 1;
+    Surprises surprises;
+    std::optional<Nova> nova;
+    std::optional<Comet> comet;
+    float sky = 0.0f;                        // the colours of 20 October, 0 to 1
+    std::array<float, 3> otherPart {};       // of the noise, after a supernova while sound plays
+    int usualQuality = 0;                    // without a black hole
     float waiting = 0.0f;                    // time of the pictures not drawn at rest
     Hearing hearing;                         // the sound, or at rest what stands in for it
     Controls settings;

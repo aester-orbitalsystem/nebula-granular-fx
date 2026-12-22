@@ -132,8 +132,28 @@ private:
 class AboutButton final : public PushButton
 {
 public:
+    static inline const juce::Rectangle<int> area { 30, 6, 392, 64 };   // in the header
+
     AboutButton() : PushButton ("About Nebula") {}
+    double secondsHeld() const;   // with the mouse, Space or Enter; 0 when it is not
+    void ignoreRelease() { ignored = true; }
+    void moveStar (juce::Point<float> away);   // from its place in the logo, in the units of its path
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+    bool keyStateChanged (bool) override;
+    void focusLost (FocusChangeType) override;
+
+private:
+    void press();
+    bool release();   // false when the release must do nothing
+
+    double pressedAt = 0.0;   // 0 = not pressed
+    int key = 0;              // that holds it
+    bool ignored = false;
+    juce::Point<float> star;
 };
 
 // An arrow to step through presets.

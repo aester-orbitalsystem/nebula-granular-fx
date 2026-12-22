@@ -23,6 +23,7 @@ struct Gl
     void (NEBULA_GL_CALL* BindFramebuffer) (unsigned, unsigned) = nullptr;
     void (NEBULA_GL_CALL* BindTexture) (unsigned, unsigned) = nullptr;
     void (NEBULA_GL_CALL* BindVertexArray) (unsigned) = nullptr;
+    void (NEBULA_GL_CALL* BlendFunc) (unsigned, unsigned) = nullptr;
     unsigned (NEBULA_GL_CALL* CheckFramebufferStatus) (unsigned) = nullptr;
     void (NEBULA_GL_CALL* Clear) (unsigned) = nullptr;
     void (NEBULA_GL_CALL* ClearColor) (float, float, float, float) = nullptr;
@@ -37,6 +38,7 @@ struct Gl
     void (NEBULA_GL_CALL* DeleteVertexArrays) (int, const unsigned*) = nullptr;
     void (NEBULA_GL_CALL* Disable) (unsigned) = nullptr;
     void (NEBULA_GL_CALL* DrawArrays) (unsigned, int, int) = nullptr;
+    void (NEBULA_GL_CALL* Enable) (unsigned) = nullptr;
     void (NEBULA_GL_CALL* FramebufferTexture2D) (unsigned, unsigned, unsigned, unsigned, int) = nullptr;
     void (NEBULA_GL_CALL* GenFramebuffers) (int, unsigned*) = nullptr;
     void (NEBULA_GL_CALL* GenTextures) (int, unsigned*) = nullptr;
@@ -77,6 +79,7 @@ struct Gl
         find (BindFramebuffer, "glBindFramebuffer");
         find (BindTexture, "glBindTexture");
         find (BindVertexArray, "glBindVertexArray");
+        find (BlendFunc, "glBlendFunc");
         find (CheckFramebufferStatus, "glCheckFramebufferStatus");
         find (Clear, "glClear");
         find (ClearColor, "glClearColor");
@@ -91,6 +94,7 @@ struct Gl
         find (DeleteVertexArrays, "glDeleteVertexArrays");
         find (Disable, "glDisable");
         find (DrawArrays, "glDrawArrays");
+        find (Enable, "glEnable");
         find (FramebufferTexture2D, "glFramebufferTexture2D");
         find (GenFramebuffers, "glGenFramebuffers");
         find (GenTextures, "glGenTextures");
@@ -132,6 +136,8 @@ inline constexpr unsigned NEBULA_GL_FRAMEBUFFER_COMPLETE = 0x8CD5;
 inline constexpr unsigned NEBULA_GL_HALF_FLOAT = 0x140B;
 inline constexpr unsigned NEBULA_GL_LINEAR = 0x2601;
 inline constexpr unsigned NEBULA_GL_LINK_STATUS = 0x8B82;
+inline constexpr unsigned NEBULA_GL_ONE = 1;
+inline constexpr unsigned NEBULA_GL_ONE_MINUS_SRC_COLOR = 0x0301;
 inline constexpr unsigned NEBULA_GL_REPEAT = 0x2901;
 inline constexpr unsigned NEBULA_GL_RGBA = 0x1908;
 inline constexpr unsigned NEBULA_GL_RGBA16F = 0x881A;

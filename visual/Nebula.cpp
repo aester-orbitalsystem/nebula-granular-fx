@@ -47,7 +47,7 @@ void Nebula::render (const Input& input, unsigned framebuffer, int width, int he
     const float seconds = std::clamp (input.seconds, 0.001f, 0.25f);
     const auto& sound = listener.hear (ordered.data(), seconds);
     const std::span grains { input.grains, input.grains != nullptr ? (size_t) std::max (0, input.numGrains) : 0 };
-    renderer.draw (sound, grains, input.controls, input.signature, seconds, std::max (0.001f, input.expectedSeconds), framebuffer, width, height);
+    renderer.draw (sound, grains, input.controls, input.signature, input.surprises, seconds, std::max (0.001f, input.expectedSeconds), framebuffer, width, height);
 }
 
 } // namespace nebula::visual

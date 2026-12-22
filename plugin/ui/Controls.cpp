@@ -403,19 +403,79 @@ void NavButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     drawFocus (g, *this, area, 4.0f);
 }
 
+void AboutButton::press()
+{
+    pressedAt = juce::Time::getMillisecondCounterHiRes();
+    ignored = false;
+}
+
+bool AboutButton::release() { return std::exchange (pressedAt, 0.0) > 0.0 && ! ignored; }
+
+double AboutButton::secondsHeld() const { return pressedAt > 0.0 ? 0.001 * (juce::Time::getMillisecondCounterHiRes() - pressedAt) : 0.0; }
+
+void AboutButton::mouseDown (const juce::MouseEvent& e)
+{
+    press();
+    PushButton::mouseDown (e);
+}
+
+void AboutButton::mouseUp (const juce::MouseEvent& e)
+{
+    if (! release())
+        setState (buttonNormal);   // so that it does not count as a click
+    PushButton::mouseUp (e);
+}
+
+bool AboutButton::keyPressed (const juce::KeyPress& k)
+{
+    if (k != juce::KeyPress::returnKey && k != juce::KeyPress::spaceKey)
+        return PushButton::keyPressed (k);
+    if (key == 0)
+    {
+        key = k.getKeyCode();
+        press();
+    }
+    return true;   // also when the system repeats it
+}
+
+bool AboutButton::keyStateChanged (bool isDownNow)
+{
+    if (key == 0)
+        return PushButton::keyStateChanged (isDownNow);
+    if (! juce::KeyPress::isKeyCurrentlyDown (key))
+    {
+        key = 0;
+        if (release())
+            triggerClick();
+    }
+    return true;
+}
+
+void AboutButton::focusLost (FocusChangeType)
+{
+    if (std::exchange (key, 0) != 0)
+        release();
+}
+
+void AboutButton::moveStar (juce::Point<float> away)
+{
+    if (std::exchange (star, away) != away)
+        repaint();
+}
+
 void AboutButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
-    const auto area = getLocalBounds().toFloat();
+    const auto place = getLocalBounds().toFloat();
     if (highlighted)
     {
         g.setColour (colour::accentFill.withAlpha (0.5f));
-        g.fillRoundedRectangle (area, 8.0f);
+        g.fillRoundedRectangle (place, 8.0f);
     }
-    const float middle = area.getCentreY();
+    const float middle = place.getCentreY();
     const auto logo = juce::AffineTransform::scale (56.0f / 90.0f).translated (14.0f, middle - 23.0f * 56.0f / 90.0f);
     g.setColour (colour::ink);
     g.strokePath (juce::Drawable::parseSVGPath ("M27 40 C12 47 0 45 5 35 C12 21 47 3 72 2 C89 2 88 11 70 22"), juce::PathStrokeType { 2.0f }, logo);
-    g.fillPath (juce::Drawable::parseSVGPath ("M46 9 C46.6 17.5 47.6 19.6 57 21 C47.6 22 46.4 24.4 44.5 37 C43.9 24.6 42.6 22.6 33 22.6 C42.2 20.8 44 18.4 46 9Z"), logo);
+    g.fillPath (juce::Drawable::parseSVGPath ("M46 9 C46.6 17.5 47.6 19.6 57 21 C47.6 22 46.4 24.4 44.5 37 C43.9 24.6 42.6 22.6 33 22.6 C42.2 20.8 44 18.4 46 9Z"), juce::AffineTransform::translation (star).followedBy (logo));
 
     const auto left = juce::Justification::centredLeft;
     const auto brand = textFont (17.0f, 0.06f);
@@ -434,7 +494,7 @@ void AboutButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     chevron.lineTo (centre.translated (6.0f, -3.0f * way));
     g.setColour (highlighted || getToggleState() ? colour::ink : colour::muted);
     g.strokePath (chevron, juce::PathStrokeType { 1.6f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded });
-    drawFocus (g, *this, area, 8.0f);
+    drawFocus (g, *this, place, 8.0f);
 }
 
 void ChevronButton::paintButton (juce::Graphics& g, bool highlighted, bool)

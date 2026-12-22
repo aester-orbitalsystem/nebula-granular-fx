@@ -120,12 +120,6 @@ bool AboutPanel::keyPressed (const juce::KeyPress& key)
     return true;
 }
 
-void AboutPanel::visibilityChanged()
-{
-    if (isShowing())
-        grabKeyboardFocus();   // for Escape
-}
-
 void AboutPanel::paint (juce::Graphics& g)
 {
     const auto box = area.toFloat();

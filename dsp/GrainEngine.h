@@ -282,11 +282,14 @@ private:
     FreePhase roamPhase;
     StereoField field;
     LinearRamp inGain, outGain;
-    Limiter outLimiter;             // lowers the level only while IN or OUT boost
-    struct Waiting { float left = 0.0f, right = 0.0f, wet = 0.0f, gain = 1.0f; };
+    Limiter outLimiter;             // lowers the level only while IN or OUT boost, or MIX adds two sounds up
+    struct MixGains { float dry = 0.0f, wet = 1.0f; };
+    static MixGains mixGains (float mix);
+    static bool mixesBoth (float mix) { return mix > 0.0f && mix < 1.0f; }
+    struct Waiting { float left = 0.0f, right = 0.0f; MixGains mix {}; float gain = 1.0f; };
     std::vector<Waiting> waiting;   // the dry sound on its way, with MIX and OUT of its moment
     std::size_t nextWaiting = 0;
-    int boostLeft = 0;              // samples until nothing boosted is left on its way
+    int boostLeft = 0;              // samples until nothing that may be too loud is left on its way
     float peak = 0.0f, wetPeak = 0.0f, peakDecay = 0.0f;   // for the picture
     int untilPeak = 0;
     double stretchTime = 0.0;       // samples since the reading point last returned, in FREE

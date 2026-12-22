@@ -12,6 +12,6 @@
     "memory": 45,
     "freezeMode": "Loop bar",
     "width": 120,
-    "outLevel": 0.6
+    "outLevel": -2.4
   }
 }

@@ -153,7 +153,7 @@ void GrainEngine::reset()
     transpose.reset();
     limiter.reset();
     outLimiter.reset();
-    std::fill (waiting.begin(), waiting.end(), Waiting { 0.0f, 0.0f, wetAmount, params.outGain });
+    std::fill (waiting.begin(), waiting.end(), Waiting { 0.0f, 0.0f, mixGains (wetAmount), params.outGain });
     nextWaiting = 0;
     boostLeft = 0;
     field.reset();
@@ -1117,21 +1117,32 @@ void GrainEngine::reportRecorded (int numSamples)
     }
 }
 
+// The dry and the processed sound add up in power, because they are different moments of the input. So the
+// level stays the same halfway.
+GrainEngine::MixGains GrainEngine::mixGains (float mix)
+{
+    if (! mixesBoth (mix))
+        return { 1.0f - mix, mix };
+    const float angle = 0.5f * std::numbers::pi_v<float> * mix;
+    return { std::cos (angle), std::sin (angle) };
+}
+
 void GrainEngine::resume (const float* left, const float* right)
 {
     const auto read = [this] (const float* samples, int i) { return std::isfinite (samples[i]) ? params.inGain * samples[i] : 0.0f; };
     const int leaving = outLimiter.latency();   // the older part has already passed MIX and OUT
-    const float gain = (1.0f - wetAmount) * params.outGain;
+    const auto gains = mixGains (wetAmount);
+    const float gain = gains.dry * params.outGain;
     for (int i = 0; i < leaving; ++i)
     {
         float l = gain * read (left, i), r = gain * read (right, i);
-        outLimiter.process (l, r, params.inGain > 1.0f || params.outGain > 1.0f);
+        outLimiter.process (l, r, params.inGain > 1.0f || params.outGain > 1.0f || mixesBoth (wetAmount));
     }
     nextWaiting = 0;
     for (std::size_t i = 0; i < waiting.size(); ++i)
     {
         const int at = leaving + static_cast<int> (i);
-        waiting[i] = { read (left, at), read (right, at), wetAmount, params.outGain };
+        waiting[i] = { read (left, at), read (right, at), gains, params.outGain };
     }
 }
 
@@ -1269,11 +1280,13 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
         wetPeak = std::max ({ wetPeak * peakDecay, std::abs (wetLeft[i]), std::abs (wetRight[i]) });
         // The dry sound waits for the limiter of the processed one, and MIX and OUT wait with it, so they stay in
         // time with the song.
-        const auto now = std::exchange (waiting[nextWaiting], { inLeft[i], inRight[i], mix.next(), outGain.next() });
+        const float wetNow = mix.next();
+        if (mixesBoth (wetNow))
+            boostLeft = std::max (boostLeft, 1 + limiter.latency());
+        const auto now = std::exchange (waiting[nextWaiting], { inLeft[i], inRight[i], mixGains (wetNow), outGain.next() });
         nextWaiting = nextWaiting + 1 == waiting.size() ? 0 : nextWaiting + 1;
-        const float dry = 1.0f - now.wet;
-        float left = now.gain * (dry * now.left + now.wet * wetLeft[i]);
-        float right = now.gain * (dry * now.right + now.wet * wetRight[i]);
+        float left = now.gain * (now.mix.dry * now.left + now.mix.wet * wetLeft[i]);
+        float right = now.gain * (now.mix.dry * now.right + now.mix.wet * wetRight[i]);
         outLimiter.process (left, right, boosts);
         mono[i] = 0.5f * (left + right);
         if (numOutputs > 1)

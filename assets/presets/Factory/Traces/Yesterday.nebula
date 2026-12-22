@@ -15,6 +15,6 @@
     "range": 1200,
     "roam": 60,
     "spread": 35,
-    "outLevel": 1.1
+    "outLevel": -1.8
   }
 }

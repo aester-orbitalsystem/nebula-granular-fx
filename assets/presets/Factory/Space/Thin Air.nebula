@@ -11,6 +11,6 @@
     "jitter": 20,
     "width": 130,
     "monoLow": 200,
-    "outLevel": 0.1
+    "outLevel": -2.9
   }
 }

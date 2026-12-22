@@ -375,3 +375,37 @@ TEST_CASE ("a little TEXTURE does not make the sound drop")
         CHECK (std::abs (20.0 * std::log10 (level (texture) / regular)) < 3.0);
     }
 }
+
+TEST_CASE ("MIX keeps the level halfway between the dry and the processed sound")
+{
+    Random random;
+    random.seed (3);
+    Mono in (6 * 48000);
+    for (auto& x : in)
+        x = 0.2f * (2.0f * random.next() - 1.0f);
+    const auto levelAt = [&] (float mix)
+    {
+        auto e = makeEngine ({ .sizeMs = 100, .density = 4, .positionMs = 700, .mix = mix });
+        const auto out = render (e, in, in, 512).left;
+        return 20.0 * std::log10 (rms ({ out.begin() + 3 * 48000, out.end() }));
+    };
+    const double dry = levelAt (0.0f), wet = levelAt (1.0f);
+    for (float mix : { 0.25f, 0.5f, 0.75f })
+    {
+        CAPTURE (mix);
+        CHECK (levelAt (mix) > std::min (dry, wet) - 0.5);
+        CHECK (levelAt (mix) < std::max (dry, wet) + 0.5);
+    }
+}
+
+TEST_CASE ("two loud sounds meeting halfway through MIX stay below full scale")
+{
+    const auto in = sine (200, 4, 48000, 0.95f);
+    auto e = makeEngine ({ .sizeMs = 100, .density = 4, .positionMs = 0, .mix = 0.5f });
+    const auto out = render (e, in, in, 512).left;
+    float loudest = 0.0f;
+    for (float x : out)
+        loudest = std::max (loudest, std::abs (x));
+    CHECK (loudest > 0.8f);
+    CHECK (loudest <= 1.0f);
+}

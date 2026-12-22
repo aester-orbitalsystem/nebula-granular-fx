@@ -4,6 +4,7 @@
 #include "BandMeter.h"
 #include "Comb.h"
 #include "FxParams.h"
+#include "Recast.h"
 #include "Sift.h"
 #include "Sink.h"
 #include "Smear.h"
@@ -28,13 +29,14 @@ public:
     void process (float* left, float* right, int numSamples, BandMeter* meter);
 
     // How late the sound leaves, in samples. 0 with SIFT, SMEAR and AURORA off. It only changes with their switches and FFT.
-    int latency() const { return sift.latency() + smear.latency() + aurora.latency(); }
-    double tailSeconds() const { return sift.tailSeconds() + smear.tailSeconds() + aurora.tailSeconds() + comb.tailSeconds() + spiral.tailSeconds() + sink.tailSeconds(); }
+    int latency() const { return recast.latency() + sift.latency() + smear.latency() + aurora.latency(); }
+    double tailSeconds() const { return recast.tailSeconds() + sift.tailSeconds() + smear.tailSeconds() + aurora.tailSeconds() + comb.tailSeconds() + spiral.tailSeconds() + sink.tailSeconds(); }
 
     // Fills in the notes that RECAST plays.
-    void report (FxNow&) const {}
+    void report (FxNow& now) const { recast.report (now); }
 
 private:
+    fx::Recast recast;
     fx::Sift sift;
     fx::Smear smear;
     fx::Aurora aurora;

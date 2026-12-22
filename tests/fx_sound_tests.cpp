@@ -56,10 +56,12 @@ FxValues sinking (float semitones, double cycleSeconds, double tail = 13.0, doub
 }
 FxValues spread (float width, float speed) { FxValues v; v.aurora = { true, width, speed }; return v; }
 FxValues turning (double octavesPerSecond, float amount) { FxValues v; v.spiral = { true, 0.0, octavesPerSecond / rate, amount }; return v; }
+FxValues recast (Matter matter, float amount = 1.0f, int notes = 5, float bright = 0.55f) { FxValues v; v.recast = { true, matter, amount, notes, bright }; return v; }
 FxValues everything()
 {
     auto v = sifted (0.8f);
     v.smear = { true, 0.7f, 1.5 };
+    v.recast = { true, Matter::saw, 0.7f, 5, 0.55f };
     v.aurora = { true, 0.8f, 0.5f };
     v.comb = { true, 98.0, 1.5, 0.6f };
     v.spiral = { true, 0.0, 0.32 / rate, 0.65f };
@@ -138,7 +140,7 @@ TEST_CASE ("FX: with every effect off, not one sample changes")
 {
     const Stereo in { tone (110, 1), noise (1) };
     FxValues off = everything();
-    off.sift.on = off.smear.on = off.aurora.on = off.comb.on = off.spiral.on = off.sink.on = false;
+    off.recast.on = off.sift.on = off.smear.on = off.aurora.on = off.comb.on = off.spiral.on = off.sink.on = false;
     FxChain chain;
     chain.prepare (rate, 64);
     const auto out = play (chain, off, in);
@@ -153,7 +155,7 @@ TEST_CASE ("FX: once every effect has been switched off again, the sound is unto
     const Stereo in { tone (110, 3), noise (3) };
     FxChain chain;
     chain.prepare (rate, 64);
-    const auto out = play (chain, everything(), in, 64, [] (FxValues& v, std::size_t at) { v.sift.on = v.smear.on = v.aurora.on = v.comb.on = v.spiral.on = v.sink.on = at < 48000; });
+    const auto out = play (chain, everything(), in, 64, [] (FxValues& v, std::size_t at) { v.recast.on = v.sift.on = v.smear.on = v.aurora.on = v.comb.on = v.spiral.on = v.sink.on = at < 48000; });
     CHECK (part (out.left, 2, 1) == part (in.left, 2, 1));
     CHECK (part (out.right, 2, 1) == part (in.right, 2, 1));
     CHECK (chain.latency() == 0);
@@ -168,6 +170,9 @@ TEST_CASE ("FX: the output is the same in every block size, also while effects a
         v.sift.on = step % 5 != 3;
         v.sift.size = 512 << (step % 4);
         v.smear.on = step % 3 != 1;
+        v.recast.on = step % 8 != 6;
+        v.recast.matter = static_cast<Matter> (step % 3);
+        v.recast.notes = 1 + static_cast<int> (step % 8);
         v.aurora.on = step % 7 != 5;
         v.spiral.on = step % 5 != 1;
         v.spiral.place = static_cast<double> ((at + (step > 9 ? 40000 : 0)) % 150000) / 150000.0;
@@ -183,6 +188,120 @@ TEST_CASE ("FX: the output is the same in every block size, also while effects a
         const auto out = play (everything(), in, block, busy);
         CHECK (out.left == whole.left);
         CHECK (out.right == whole.right);
+    }
+}
+
+TEST_CASE ("RECAST: with AMOUNT at 0 the sound only comes later")
+{
+    const Stereo in { tone (110, 2), noise (2) };
+    FxChain chain;
+    chain.prepare (rate, 64);
+    const auto out = play (chain, recast (Matter::saw, 0), in);
+    CHECK (chain.latency() == 1536);
+    for (std::size_t i = 1536; i < out.left.size(); ++i)
+    {
+        REQUIRE (out.left[i] == in.left[i - 1536]);
+        REQUIRE (out.right[i] == in.right[i - 1536]);
+    }
+}
+
+TEST_CASE ("RECAST: every matter plays the note at its true pitch and level, also between two semitones")
+{
+    for (const auto matter : { Matter::sine, Matter::organ, Matter::saw })
+        for (const double hz : { 82.4, 226.5, 880.0 })
+        {
+            CAPTURE (static_cast<int> (matter)); CAPTURE (hz);
+            const auto x = sine (hz, 4);
+            FxChain chain;
+            chain.prepare (rate, 64);
+            const auto out = play (chain, recast (matter), both (x));
+            FxNow now;
+            chain.report (now);
+            const auto loudest = std::max_element (now.recastLevel.begin(), now.recastLevel.end()) - now.recastLevel.begin();
+            CHECK (now.recastPitch[static_cast<std::size_t> (loudest)] == doctest::Approx (69.0 + 12.0 * std::log2 (hz / 440.0)).epsilon (0.0004));
+            CHECK (std::count_if (now.recastLevel.begin(), now.recastLevel.end(), [] (float l) { return l > 0.0f; }) == 1);
+            if (matter == Matter::sine)   // one side is a little above, the other below
+                CHECK (std::abs (0.5 * (cents (pitchOf (part (out.left, 2, 1.5)), hz) + cents (pitchOf (part (out.right, 2, 1.5)), hz))) < 2.0);
+            const double level = std::hypot (rms (part (out.left, 2, 1.5)), rms (part (out.right, 2, 1.5))) / std::hypot (rms (x), rms (x));
+            CHECK (std::abs (decibels (level)) < 1.0);
+        }
+}
+
+TEST_CASE ("RECAST: NOTES says how many notes are played, the loudest first, and overtones are no notes")
+{
+    Mono x (4 * 48000);
+    const std::vector<double> chord { 48, 55, 64, 71 };   // MIDI
+    float level = 0.3f;
+    for (const double note : chord)
+    {
+        for (int h = 1; h <= 3; ++h)
+        {
+            const auto t = sine (h * 440.0 * std::exp2 ((note - 69.0) / 12.0), 4, rate, level / static_cast<float> (h));
+            for (std::size_t i = 0; i < x.size(); ++i) x[i] += t[i];
+        }
+        level *= 0.7f;
+    }
+    for (const int notes : { 1, 2, 4, 8 })
+    {
+        CAPTURE (notes);
+        FxChain chain;
+        chain.prepare (rate, 64);
+        play (chain, recast (Matter::sine, 1, notes), both (x));
+        FxNow now;
+        chain.report (now);
+        std::vector<int> found;
+        for (std::size_t i = 0; i < now.recastPitch.size(); ++i)
+            if (now.recastLevel[i] > 0.1f) found.push_back (static_cast<int> (std::lround (now.recastPitch[i])));
+        std::sort (found.begin(), found.end());
+        CHECK (found.size() == static_cast<std::size_t> (std::min (notes, 4)));
+        for (const int f : found) CHECK (std::find (chord.begin(), chord.end(), f) != chord.end());
+    }
+}
+
+TEST_CASE ("RECAST: MATTER changes without a click")
+{
+    const auto x = sine (330, 5, rate, 0.3f);
+    for (const auto other : { Matter::organ, Matter::saw })
+    {
+        CAPTURE (static_cast<int> (other));
+        const auto out = play (recast (Matter::sine), both (x), 64, [&] (FxValues& v, std::size_t at) { v.recast.matter = at > 96000 && at < 192000 ? other : Matter::sine; }).left;
+        const double calm = roughness (part (out, 2.5, 1.3));
+        CHECK (roughness (part (out, 1.9, 0.5)) < 1.2 * calm);
+        CHECK (roughness (part (out, 3.9, 0.5)) < 1.2 * calm);
+    }
+}
+
+TEST_CASE ("RECAST keeps the rhythm of the sound")
+{
+    // Short notes with silence between them.
+    Mono x (6 * 48000);
+    for (std::size_t start = 0; start < 6; ++start)
+        for (std::size_t i = 0; i < 14400; ++i)
+            x[start * 48000 + i] = 0.4f * static_cast<float> (std::sin (2.0 * std::numbers::pi * 330.0 * static_cast<double> (i) / rate) * std::exp (-static_cast<double> (i) / 6000.0));
+    const auto out = play (recast (Matter::saw), both (x)).left;
+    const double late = 1536.0 / rate;
+    for (double at : { 2.0, 3.0, 4.0 })
+    {
+        CAPTURE (at);
+        CHECK (rms (part (out, at + late + 0.05, 0.1)) > 20.0 * rms (part (out, at + late + 0.5, 0.1)));
+        CHECK (rms (part (out, at + late + 0.05, 0.05)) > 0.5 * rms (part (x, at + 0.05, 0.05)));
+    }
+}
+
+TEST_CASE ("RECAST: BRIGHT opens every matter")
+{
+    const auto x = tone (110, 3);
+    const auto highs = [&] (Matter matter, float bright)
+    {
+        const auto out = play (recast (matter, 1, 5, bright), both (x)).left;
+        double sum = 0.0;
+        for (int h = 2; h <= 12; ++h) sum += levelFrom (out, 1.5, 1, 110.0 * h);
+        return sum / rms (part (out, 1.5, 1));
+    };
+    for (const auto matter : { Matter::sine, Matter::organ, Matter::saw })
+    {
+        CAPTURE (static_cast<int> (matter));
+        CHECK (highs (matter, 1) > 1.3 * highs (matter, 0));
     }
 }
 
@@ -502,6 +621,7 @@ TEST_CASE ("FX: switching an effect or the size of SIFT makes no click")
     check ("SIFT", sifted (0.7f), [&] (FxValues& v, std::size_t at) { v.sift.on = around (at); });
     check ("FFT", sifted (0.7f), [&] (FxValues& v, std::size_t at) { v.sift.size = around (at) ? 4096 : 512; });
     check ("SMEAR", smeared (0.6f, 1), [&] (FxValues& v, std::size_t at) { v.smear.on = around (at); });
+    check ("RECAST", recast (Matter::sine), [&] (FxValues& v, std::size_t at) { v.recast.on = around (at); });
     check ("AURORA", spread (0.65f, 0.35f), [&] (FxValues& v, std::size_t at) { v.aurora.on = around (at); });
     check ("SPIRAL", turning (0.32, 0.65f), [&] (FxValues& v, std::size_t at) { v.spiral.on = around (at); turns (0.32) (v, at); });
     check ("COMB", combed (110, 1, 0.6f), [&] (FxValues& v, std::size_t at) { v.comb.on = around (at); });
@@ -528,7 +648,7 @@ TEST_CASE ("in the engine: the same sound at every buffer size with every effect
     const auto play = [&] (int block, bool sync)
     {
         EngineParams p { .density = 6, .pitchSemitones = 2, .texture = 0.3f, .mix = 0.8f, .sync = sync, .memory = 0.4f };
-        p.sift.on = p.smear.on = p.aurora.on = p.comb.on = p.spiral.on = p.sink.on = true;
+        p.recast.on = p.sift.on = p.smear.on = p.aurora.on = p.comb.on = p.spiral.on = p.sink.on = true;
         p.sink.cycle = { .bars = 1 };
         p.lfos[0] = { .shape = LfoShape::sine, .rateHz = 3, .rateNote = { .quarters = 1 }, .depth = 1 };
         for (auto t = static_cast<std::size_t> (ModTarget::siftAmount); t < numModTargets; ++t)
@@ -545,6 +665,7 @@ TEST_CASE ("in the engine: the same sound at every buffer size with every effect
             p.smear.on = step % 4 != 2;
             p.comb.on = step % 3 != 1;
             p.aurora.on = step % 4 != 1;
+            p.recast.on = step % 3 != 2;
             p.spiral.on = step % 5 != 2;
             engine.setParams (p);
             engine.setTransport ({ .bpm = 120, .playing = true, .position = static_cast<double> (at) / 24000 + (step >= 4 ? 7.3 : 0.0) });

@@ -27,14 +27,15 @@ inline float betweenSamples (float a, float b, float c, float d, float share)
 }
 
 // Takes the sound apart into spectra, lets Effect change each one, and puts it together again, latency() samples
-// late. Effect adds its own parts with shapeSpectrum: they read and write left and right.
+// late. Effect adds its own parts with shapeSpectrum: they read and write left and right. An effect that only listens
+// reads the spectra and makes its sound by itself.
 template <typename Effect>
 class SpectralLine
 {
 public:
     using Complex = std::complex<float>;
 
-    void prepare (double sampleRate, int newSize, int overlapping)
+    void prepare (double sampleRate, int newSize, int overlapping, bool onlyListens = false)
     {
         rate = sampleRate;
         size = newSize;
@@ -57,9 +58,12 @@ public:
         addTransform (0);
         add (&Effect::separate, 0, bins, 4.0);
         static_cast<Effect&> (*this).shapeSpectrum();
-        add (&Effect::join, 0, bins, 4.0);
-        addTransform (fourier.numPasses());
-        add (&Effect::addFrame, 0, size, 1.0);
+        if (! onlyListens)
+        {
+            add (&Effect::join, 0, bins, 4.0);
+            addTransform (fourier.numPasses());
+            add (&Effect::addFrame, 0, size, 1.0);
+        }
         start();
     }
 
@@ -97,18 +101,25 @@ public:
     {
         for (int i = 0; i < numSamples; ++i, ++time)
         {
-            const auto at = static_cast<std::size_t> (time & (2 * size - 1));
-            float level = 1.0f;
-            if (fadeLeft > 0)   // along the first half of a window
-                level = window[static_cast<std::size_t> (softStart() - fadeLeft--)];
-            input[0][at] = level * inLeft[i];
-            input[1][at] = level * inRight[i];
+            const auto at = placeOf (time);
+            take (at, inLeft[i], inRight[i]);
             outLeft[i] = std::exchange (output[0][at], 0.0f);
             outRight[i] = std::exchange (output[1][at], 0.0f);
         }
     }
 
 protected:
+    std::size_t placeOf (std::int64_t when) const { return static_cast<std::size_t> (when & (2 * size - 1)); }
+
+    void take (std::size_t at, float inLeft, float inRight)
+    {
+        float level = 1.0f;
+        if (fadeLeft > 0)   // along the first half of a window
+            level = window[static_cast<std::size_t> (size / 2 - fadeLeft--)];
+        input[0][at] = level * inLeft;
+        input[1][at] = level * inRight;
+    }
+
     void add (void (Effect::*part) (int, int, int), int which, int total, double cost) { work.add (part, which, total, cost); }
 
     double hzOf (int bin) const { return bin * rate / size; }
@@ -118,6 +129,8 @@ protected:
     int size = 0, hop = 0, bins = 0;
     std::vector<Complex> left, right;   // the spectrum, a sine of level 1 gives 1
     bool silent = true;                 // nothing comes out of this spectrum
+    std::array<std::vector<float>, 2> input;   // a ring of twice the size
+    std::int64_t time = 0;
 
 private:
     friend Effect;
@@ -198,8 +211,7 @@ private:
     SplitWork<Effect> work;
     SplitFourier fourier;
     std::vector<float> window;
-    std::array<std::vector<float>, 2> input, output;   // rings of twice the size
-    std::int64_t time = 0;
+    std::array<std::vector<float>, 2> output;          // a ring of twice the size
     int fadeLeft = 0;                                  // samples
 };
 
@@ -275,6 +287,7 @@ public:
     }
 
     Line& line (int which) { return lines[static_cast<std::size_t> (which)]; }
+    const Line& line (int which) const { return lines[static_cast<std::size_t> (which)]; }
     int latency() const { return next == through ? 0 : lines[static_cast<std::size_t> (next)].latency(); }
     double lineSeconds() const { return next == through ? 0.0 : lines[static_cast<std::size_t> (next)].seconds(); }
 

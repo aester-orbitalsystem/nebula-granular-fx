@@ -5,6 +5,7 @@ namespace nebula
 
 void FxChain::prepare (double sampleRate, int)
 {
+    recast.prepare (sampleRate);
     sift.prepare (sampleRate);
     smear.prepare (sampleRate);
     aurora.prepare (sampleRate);
@@ -19,6 +20,7 @@ void FxChain::set (const FxValues& v)
     if (isNew)
     {
         isNew = false;
+        recast.start (v.recast);
         sift.start (v.sift);
         smear.start (v.smear);
         aurora.start (v.aurora);
@@ -27,6 +29,7 @@ void FxChain::set (const FxValues& v)
         sink.start (v.sink);
         return;
     }
+    recast.advance (v.recast);
     sift.advance (v.sift);
     smear.advance (v.smear);
     aurora.advance (v.aurora);
@@ -37,6 +40,7 @@ void FxChain::set (const FxValues& v)
 
 void FxChain::process (float* left, float* right, int numSamples, BandMeter* meter)
 {
+    recast.process (left, right, numSamples);
     sift.process (left, right, numSamples);
     smear.process (left, right, numSamples);
     aurora.process (left, right, numSamples);

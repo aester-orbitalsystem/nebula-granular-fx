@@ -56,8 +56,10 @@ constexpr double peakFallSeconds = 0.1;
 // Limits of the effects, with what the LFOs add.
 constexpr float lowestCombHz = 10.0f, highestCombHz = 8000.0f;
 constexpr float mostSinkSemitones = 24.0f;
+constexpr float fastestSpiral = 4.0f;           // octaves a second
+constexpr double spiralCatchUpSeconds = 0.5;    // after a jump of the song or of RATE in SYNC
 constexpr double shortestFxSeconds = 0.005, longestFxSeconds = 120.0;
-constexpr double longestFxDelaySeconds = 0.25;
+constexpr double longestFxDelaySeconds = 0.5;
 
 double textureSpread (float texture)
 {
@@ -162,6 +164,7 @@ void GrainEngine::reset()
     random.seed (config.seed);
     transpose.reset();
     effects.reset();
+    spiralPlace = spiralSpeed = 0.0;
     updateFx();
     lateGrains.reset (effects.latency());
     meter.reset();
@@ -246,6 +249,18 @@ void GrainEngine::setParams (const EngineParams& p)
     params.afterimage.rateHz = limit (p.afterimage.rateHz, 0.001f, 20.0f, defaults.afterimage.rateHz);
     params.afterimage.lingerMs = limit (p.afterimage.lingerMs, 50.0f, 600000.0f, defaults.afterimage.lingerMs);
     params.afterimage.blur = limit (p.afterimage.blur, 0.0f, 1.0f, defaults.afterimage.blur);
+    params.recast = p.recast;
+    params.recast.matter = std::clamp (p.recast.matter, Matter::sine, Matter::saw);
+    params.recast.amount = limit (p.recast.amount, 0.0f, 1.0f, defaults.recast.amount);
+    params.recast.notes = std::clamp (p.recast.notes, 1, fx::mostNotes);
+    params.recast.bright = limit (p.recast.bright, 0.0f, 1.0f, defaults.recast.bright);
+    params.aurora = p.aurora;
+    params.aurora.width = limit (p.aurora.width, 0.0f, 1.0f, defaults.aurora.width);
+    params.aurora.rate = limit (p.aurora.rate, 0.0f, 1.0f, defaults.aurora.rate);
+    params.spiral = p.spiral;
+    params.spiral.octavesPerSecond = limit (p.spiral.octavesPerSecond, -fastestSpiral, fastestSpiral, defaults.spiral.octavesPerSecond);
+    params.spiral.step = std::clamp (p.spiral.step, -SpiralParams::mostSteps, SpiralParams::mostSteps);
+    params.spiral.amount = limit (p.spiral.amount, 0.0f, 1.0f, defaults.spiral.amount);
     params.sift = p.sift;
     params.sift.amount = limit (p.sift.amount, 0.0f, 1.0f, defaults.sift.amount);
     params.sift.tilt = limit (p.sift.tilt, -1.0f, 1.0f, defaults.sift.tilt);
@@ -320,15 +335,22 @@ void GrainEngine::updateModulation()
     auto now = modulationAt (early + 1.0);
     const auto heard = modulationAt (1.0);
     now.mix = heard.mix;
-    // The effects change what is heard now, or a little later behind SIFT and SMEAR.
+    // The effects change what is heard now, or a little later behind those with a delay.
     const auto spectral = effects.latency() > 0 ? modulationAt (effects.latency() + 1.0) : heard;
     now.siftAmount = spectral.siftAmount;
     now.siftTilt = spectral.siftTilt;
     now.smearAmount = spectral.smearAmount;
     now.smearLength = spectral.smearLength;
+    now.recastAmount = spectral.recastAmount;
+    now.recastNotes = spectral.recastNotes;
+    now.recastBright = spectral.recastBright;
+    now.auroraWidth = spectral.auroraWidth;
+    now.auroraRate = spectral.auroraRate;
     now.combFreq = heard.combFreq;
     now.combRing = heard.combRing;
     now.combAmount = heard.combAmount;
+    now.spiralRate = heard.spiralRate;
+    now.spiralAmount = heard.spiralAmount;
     now.sinkDepth = heard.sinkDepth;
     now.sinkTail = heard.sinkTail;
     if (! followRates (now) && now == modulation)
@@ -573,13 +595,37 @@ void GrainEngine::updateFx()
     };
     const double turn = turnOf (params.sink.cycle);
     const double cycles = clock.songPosition (0.0) / turn;
-    fxValues = { .sift = { params.sift.on, share (params.sift.amount, modulation.siftAmount), share (params.sift.tilt, modulation.siftTilt, -1.0f), params.sift.size },
+    moveSpiral();
+    fxValues = { .recast = { params.recast.on, params.recast.matter, share (params.recast.amount, modulation.recastAmount),
+                             std::clamp (params.recast.notes + static_cast<int> (std::lround (modulation.recastNotes)), 1, fx::mostNotes), share (params.recast.bright, modulation.recastBright) },
+                 .sift = { params.sift.on, share (params.sift.amount, modulation.siftAmount), share (params.sift.tilt, modulation.siftTilt, -1.0f), params.sift.size },
                  .smear = { params.smear.on, share (params.smear.amount, modulation.smearAmount), seconds (params.smear.lengthMs, params.smear.lengthNote, modulation.smearLength) },
+                 .aurora = { params.aurora.on, share (params.aurora.width, modulation.auroraWidth), share (params.aurora.rate, modulation.auroraRate) },
                  .comb = { params.comb.on, std::clamp (params.comb.hz * std::exp2 (static_cast<double> (modulation.combFreq)), static_cast<double> (lowestCombHz), static_cast<double> (highestCombHz)),
                            seconds (params.comb.ringMs, params.comb.ringNote, modulation.combRing), share (params.comb.amount, modulation.combAmount) },
+                 .spiral = { params.spiral.on, spiralPlace, spiralSpeed, share (params.spiral.amount, modulation.spiralAmount) },
                  .sink = { params.sink.on, cycles - std::floor (cycles), clock.quartersPerSample() / turn,
                            std::clamp (params.sink.semitones + modulation.sinkDepth, 0.0f, mostSinkSemitones), seconds (params.sink.tailMs, params.sink.tailNote, modulation.sinkTail) } };
     effects.set (fxValues);
+}
+
+// Called at every modulationInterval samples. In SYNC the place follows the song, and glides there after a jump.
+void GrainEngine::moveSpiral()
+{
+    const auto& spiral = params.spiral;
+    spiralPlace += spiralSpeed * modulationInterval;
+    if (params.sync)
+    {
+        const int step = std::clamp (spiral.step + static_cast<int> (std::lround (SpiralParams::mostSteps * modulation.spiralRate)), -SpiralParams::mostSteps, SpiralParams::mostSteps);
+        const double octavesPerQuarter = step == 0 ? 0.0 : (step < 0 ? -1.0 : 1.0) / turnOf (SpiralParams::lengthOf (step));
+        const double missing = octavesPerQuarter * clock.songPosition (0.0) - spiralPlace;
+        spiralSpeed = octavesPerQuarter * clock.quartersPerSample();
+        if (step != 0)
+            spiralSpeed += (missing - std::round (missing)) / (spiralCatchUpSeconds * config.sampleRate);
+    }
+    else
+        spiralSpeed = std::clamp (static_cast<double> (spiral.octavesPerSecond + modulation.spiralRate), -1.0 * fastestSpiral, 1.0 * fastestSpiral) / config.sampleRate;
+    spiralPlace -= std::floor (spiralPlace);
 }
 
 // Where the waves are when the next spectrum is heard.
@@ -1243,18 +1289,27 @@ void GrainEngine::reportFx()
     if (! std::exchange (isMeasuring, true))
         meter.reset();   // it still holds the sound from when the picture was last open
     auto& now = fxNow;
+    now.recastAmount = fxValues.recast.amount;
+    now.recastNotes = static_cast<float> (fxValues.recast.notes);
+    now.recastBright = fxValues.recast.bright;
     now.siftAmount = fxValues.sift.amount;
     now.siftTilt = fxValues.sift.tilt;
     now.smearAmount = fxValues.smear.amount;
     now.smearSeconds = static_cast<float> (fxValues.smear.seconds);
+    now.auroraWidth = fxValues.aurora.width;
+    now.auroraRate = fxValues.aurora.rate;
     now.combHz = static_cast<float> (fxValues.comb.hz);
     now.combSeconds = static_cast<float> (fxValues.comb.seconds);
     now.combAmount = fxValues.comb.amount;
     const double cycles = clock.songPosition (0.0) / turnOf (params.sink.cycle);
     now.sinkCycle = static_cast<float> (cycles - std::floor (cycles));
+    now.spiralPlace = static_cast<float> (fxValues.spiral.place);
+    now.spiralAmount = fxValues.spiral.amount;
     now.sinkSemitones = fxValues.sink.semitones;
     now.sinkSeconds = static_cast<float> (fxValues.sink.seconds);
     now.levels = meter.levels();
+    now.recastPitch = now.recastLevel = {};
+    effects.report (now);
     feed->setFx (now);
 }
 

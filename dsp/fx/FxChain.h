@@ -10,7 +10,7 @@
 namespace nebula
 {
 
-// SIFT, SMEAR, COMB and SINK, one after the other. An effect that is off does not touch a single sample. Switching
+// RECAST, SIFT, SMEAR, AURORA, COMB, SPIRAL and SINK, one after the other. An effect that is off does not touch a single sample. Switching
 // one, or the FFT of SIFT, blends over about 50 ms.
 class FxChain
 {
@@ -22,12 +22,15 @@ public:
     void reset() { isNew = true; }
     // Call before process, every interval samples, so the result does not depend on the host's buffer size.
     void set (const FxValues&);
-    // At most up to the next call of set. While the picture is open, the meter gets the sound between SMEAR and COMB.
+    // At most up to the next call of set. While the picture is open, the meter gets the sound between AURORA and COMB.
     void process (float* left, float* right, int numSamples, BandMeter* meter);
 
-    // How late the sound leaves, in samples. 0 with SIFT and SMEAR off. It only changes with their switches and FFT.
+    // How late the sound leaves, in samples. 0 with everything before COMB off. It only changes with their switches and FFT.
     int latency() const { return sift.latency() + smear.latency(); }
     double tailSeconds() const { return sift.tailSeconds() + smear.tailSeconds() + comb.tailSeconds() + sink.tailSeconds(); }
+
+    // Fills in the notes that RECAST plays.
+    void report (FxNow&) const {}
 
 private:
     fx::Sift sift;

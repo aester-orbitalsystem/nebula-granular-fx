@@ -15,8 +15,9 @@ namespace nebula
 enum class LfoShape { sine, triangle, rampUp, rampDown, square };
 enum class ModTarget { off, size, density, position, texture, mix, reach, wander, shape, reverse, memory, stretch, radius, gap, glow, diffuse, tint, flow, swell, waves, expose, blur, spread, jitter, range, roam, width, pan,
                        driftRate, orbitRate, tideRate, imageRate, bloom, linger, returns, monoLow,
-                       siftAmount, siftTilt, smearAmount, smearLength, combFreq, combRing, combAmount, sinkDepth, sinkTail };
-inline constexpr std::size_t numModTargets = 45;
+                       siftAmount, siftTilt, smearAmount, smearLength, combFreq, combRing, combAmount, sinkDepth, sinkTail,
+                       recastAmount, recastNotes, recastBright, auroraWidth, auroraRate, spiralRate, spiralAmount };
+inline constexpr std::size_t numModTargets = 52;
 
 struct LfoParams
 {
@@ -111,7 +112,7 @@ private:
 
 // What the LFOs add up to at one moment. SIZE, DENSITY, the rates, the four after them and the
 // lengths and FREQ of the effects are in octaves. POSITION, RANGE, REACH, GAP, FLOW and WAVES are relative to their own
-// value. DEPTH of SINK is in semitones, and the others are offsets.
+// value. DEPTH of SINK is in semitones, NOTES of RECAST is in notes, and the others are offsets.
 struct Modulation
 {
     float size = 0.0f;
@@ -158,9 +159,17 @@ struct Modulation
     float combAmount = 0.0f;
     float sinkDepth = 0.0f;
     float sinkTail = 0.0f;
+    float recastAmount = 0.0f;
+    float recastNotes = 0.0f;
+    float recastBright = 0.0f;
+    float auroraWidth = 0.0f;
+    float auroraRate = 0.0f;
+    float spiralRate = 0.0f;
+    float spiralAmount = 0.0f;
 
     static constexpr float octavesAtFullDepth = 2.0f;
     static constexpr float semitonesAtFullDepth = 12.0f;
+    static constexpr float notesAtFullDepth = 7.0f;
 
     void add (ModTarget target, float amount)
     {
@@ -210,6 +219,13 @@ struct Modulation
             case ModTarget::combAmount:  combAmount += amount; break;
             case ModTarget::sinkDepth:   sinkDepth += semitonesAtFullDepth * amount; break;
             case ModTarget::sinkTail:    sinkTail += octavesAtFullDepth * amount; break;
+            case ModTarget::recastAmount: recastAmount += amount; break;
+            case ModTarget::recastNotes:  recastNotes += notesAtFullDepth * amount; break;
+            case ModTarget::recastBright: recastBright += amount; break;
+            case ModTarget::auroraWidth:  auroraWidth += amount; break;
+            case ModTarget::auroraRate:   auroraRate += amount; break;
+            case ModTarget::spiralRate:   spiralRate += amount; break;
+            case ModTarget::spiralAmount: spiralAmount += amount; break;
             case ModTarget::off:      break;
         }
     }

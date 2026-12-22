@@ -87,9 +87,12 @@ struct EngineParams
     NoteLength freezeLength { .bars = 1.0 };   // how much it repeats
 
     // The effects after the grains.
+    RecastParams recast {};
     SiftParams sift {};
     SmearParams smear {};
+    AuroraParams aurora {};
     CombParams comb {};
+    SpiralParams spiral {};
     SinkParams sink {};
 };
 
@@ -167,6 +170,7 @@ private:
     void updateAfterimage();
     void moveAfterimage();
     void updateFx();
+    void moveSpiral();
     void reportFx();
     // How late the grains are heard. They start early by the same amount.
     double wetDelay() const;
@@ -289,6 +293,7 @@ private:
     GridClock clock;
     GlobalTranspose transpose;
     FxChain effects;
+    double spiralPlace = 0.0, spiralSpeed = 0.0;   // in octaves, and per sample
     FxValues fxValues;              // after modulation
     LateGrains lateGrains;          // for MEMORY
     BandMeter meter;                // for the picture

@@ -17,6 +17,9 @@ EngineParams withSilentFx (EngineParams p)
     p.smear = { .amount = 1.0f, .lengthMs = 4000.0f };
     p.comb = { .hz = 440.0f, .ringMs = 8000.0f, .amount = 1.0f };
     p.sink = { .semitones = 12.0f, .tailMs = 20000.0f };
+    p.recast = { .matter = Matter::organ, .notes = 8, .bright = 1.0f };
+    p.aurora = { .width = 1.0f, .rate = 1.0f };
+    p.spiral = { .octavesPerSecond = -1.0f, .step = -6, .amount = 1.0f };
     for (std::size_t t = static_cast<std::size_t> (ModTarget::siftAmount); t < numModTargets; ++t)
         p.lfos[1].amounts[t] = 1.0f;
     p.lfos[1].rateHz = 3.0f;
@@ -82,7 +85,22 @@ TEST_CASE ("LFOs move the knobs of the effects, lengths and FREQ in octaves and 
     move (ModTarget::combAmount, 0.5f);
     move (ModTarget::sinkDepth, 0.25f);
     move (ModTarget::sinkTail, 0.5f);
+    p.recast = { .on = true, .amount = 0.2f, .notes = 3, .bright = 0.5f };
+    p.aurora = { .on = true, .width = 0.5f, .rate = 0.5f };
+    p.spiral = { .on = true, .amount = 0.5f };
+    move (ModTarget::recastAmount, 0.5f);
+    move (ModTarget::recastNotes, 0.4f);   // 2.8 notes
+    move (ModTarget::recastBright, -0.25f);
+    move (ModTarget::auroraWidth, 0.25f);
+    move (ModTarget::auroraRate, -0.25f);
+    move (ModTarget::spiralAmount, 0.25f);
     const auto now = Watched { p }.after (test::tone (220.0, 0.2));
+    CHECK (now.recastAmount == doctest::Approx (0.7f));
+    CHECK (now.recastNotes == 6.0f);
+    CHECK (now.recastBright == doctest::Approx (0.25f));
+    CHECK (now.auroraWidth == doctest::Approx (0.75f));
+    CHECK (now.auroraRate == doctest::Approx (0.25f));
+    CHECK (now.spiralAmount == doctest::Approx (0.75f));
     CHECK (now.siftAmount == doctest::Approx (0.75f));
     CHECK (now.siftTilt == doctest::Approx (-0.5f));
     CHECK (now.smearAmount == doctest::Approx (0.5f));
@@ -161,4 +179,41 @@ TEST_CASE ("nothing is measured while the picture is closed, and the sound is th
     const auto a = test::renderLate (open.engine, x, x, 256), b = test::renderLate (closed.engine, x, x, 256);
     CHECK (a.left == b.left);
     CHECK (closed.feed.fx().levels == fx::noBands);
+}
+
+TEST_CASE ("SPIRAL climbs, falls or stands still, and in SYNC an octave takes a note length")
+{
+    // How far it went in half a second, in octaves.
+    const auto travelled = [] (const EngineParams& p, double seconds = 0.5)
+    {
+        Watched w { p, { .bpm = 120.0 } };
+        const auto before = w.after (test::Mono (static_cast<std::size_t> (2.0 * rate), 0.0f)).spiralPlace;
+        const double moved = w.after (test::Mono (static_cast<std::size_t> (seconds * rate), 0.0f)).spiralPlace - before;
+        return moved - std::round (moved);
+    };
+    CHECK (travelled ({ .spiral = { .on = true, .octavesPerSecond = 0.5f } }) == doctest::Approx (0.25).epsilon (0.02));
+    CHECK (travelled ({ .spiral = { .on = true, .octavesPerSecond = -0.5f } }) == doctest::Approx (-0.25).epsilon (0.02));
+    CHECK (travelled ({ .spiral = { .on = true, .octavesPerSecond = 0.0f } }) == 0.0);
+    CHECK (travelled ({ .sync = true, .spiral = { .on = true, .step = 4 } }) == doctest::Approx (0.25).epsilon (0.02));    // 1 BAR is 2 s
+    CHECK (travelled ({ .sync = true, .spiral = { .on = true, .step = -4 } }) == doctest::Approx (-0.25).epsilon (0.02));
+    CHECK (travelled ({ .sync = true, .spiral = { .on = true, .step = 6 } }, 0.125) == doctest::Approx (0.25).epsilon (0.02));
+    CHECK (std::abs (travelled ({ .sync = true, .spiral = { .on = true, .step = 0 } })) < 1.0e-6);
+}
+
+TEST_CASE ("in SYNC the dips of SPIRAL are where the song says, and glide there when it jumps")
+{
+    Watched w { { .sync = true, .spiral = { .on = true, .step = 4 } }, { .bpm = 120.0, .playing = true, .position = 1.0 } };
+    const auto place = [&] (double seconds) { return static_cast<double> (w.after (test::Mono (static_cast<std::size_t> (seconds * rate), 0.0f)).spiralPlace); };
+    const auto apart = [] (double a, double b) { return std::abs (a - b - std::round (a - b)); };
+    CHECK (apart (place (4.0), 0.25) < 0.02);   // 2 whole bars later
+    w.engine.setTransport ({ .bpm = 120.0, .playing = true, .position = 3.0 });
+    double last = place (0.0), furthest = 0.0;
+    for (int i = 0; i < 100; ++i)
+    {
+        const double now = place (0.02);
+        furthest = std::max (furthest, apart (now, last));
+        last = now;
+    }
+    CHECK (furthest < 0.05);                    // no jump
+    CHECK (apart (last, 0.75) < 0.02);
 }

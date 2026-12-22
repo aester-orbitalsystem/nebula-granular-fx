@@ -240,3 +240,37 @@ TEST_CASE ("the plugin tells the host how late it is")
     plugin.prepareToPlay (48000.0, 512);
     CHECK (plugin.getLatencySamples() == 144);   // 3 ms, for the limiters
 }
+
+TEST_CASE ("a plugin switched off in the host stays in time with the other tracks")
+{
+    for (int channels : { 1, 2 })
+    {
+        CAPTURE (channels);
+        NebulaProcessor p;
+        set (p, "mix", "0");   // on or off, only the dry sound leaves
+        p.setPlayConfigDetails (channels, 2, 48000, 64);
+        p.prepareToPlay (48000, 64);
+        const int late = p.getLatencySamples();
+        const auto in = [] (int at) { return at < 0 ? 0.0f : 0.5f * std::sin (0.05f * static_cast<float> (at)); };
+        juce::MidiBuffer midi;
+        float worst = 0.0f;
+        for (int pos = 0; pos < 48000; pos += 64)
+        {
+            juce::AudioBuffer<float> audio (2, 64);
+            audio.clear();
+            for (int c = 0; c < channels; ++c)
+                for (int i = 0; i < 64; ++i)
+                    audio.setSample (c, i, in (pos + i));
+            if ((pos / 6400) % 2 == 0)
+                p.processBlock (audio, midi);
+            else
+                p.processBlockBypassed (audio, midi);
+            // Switched on again, the engine first has to fill its own delay.
+            const int since = pos % 12800;
+            for (int c = 0; c < 2; ++c)
+                for (int i = pos >= 12800 ? std::clamp (late - since, 0, 64) : 0; i < 64; ++i)
+                    worst = std::max (worst, std::abs (audio.getSample (c, i) - in (pos + i - late)));
+        }
+        CHECK (worst < 1.0e-4f);
+    }
+}

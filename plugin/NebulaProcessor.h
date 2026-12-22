@@ -16,6 +16,7 @@ public:
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override;
+    void processBlockBypassed (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -54,12 +55,15 @@ public:
 
 private:
     void updateTail();
+    void keepInput (const juce::AudioBuffer<float>&);
     template <typename Visit> void visitPresetParameters (Visit&&) const;
 
     juce::AudioProcessorValueTreeState state;
     nebula::ParameterReader parameters { state };
     nebula::VisualFeed feed;
     nebula::GrainEngine engine;
+    juce::AudioBuffer<float> latest;   // the end of the input, as long as the latency, for when the host switches Nebula off
+    int nextLatest = 0;
     std::atomic<float> tailSeconds { 1.0f };
     std::atomic<double> tempo { 0.0 };
     juce::CriticalSection presetLock;   // hosts may save and restore on any thread, never the audio thread

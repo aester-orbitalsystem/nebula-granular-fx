@@ -38,9 +38,15 @@ void drawText (juce::Graphics& g, const juce::String& text, const juce::Font& fo
     g.drawText (text, area, justification, false);
 }
 
+bool isFocusedByKeys (const juce::Component& component)
+{
+    const auto* window = component.findParentComponentOfClass<KeyboardUser>();
+    return component.hasKeyboardFocus (false) && window != nullptr && window->usesTab;
+}
+
 void drawFocus (juce::Graphics& g, const juce::Component& component, juce::Rectangle<float> area, float corner)
 {
-    if (! component.hasKeyboardFocus (false))
+    if (! isFocusedByKeys (component))
         return;
     g.setColour (colour::focus);
     g.drawRoundedRectangle (area.reduced (0.75f), corner, 1.5f);

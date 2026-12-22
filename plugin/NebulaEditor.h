@@ -12,7 +12,7 @@ namespace nebula::ui
 {
 
 // The plugin's window. Everything inside is laid out at 1440 x 720 and scaled to the window.
-class NebulaEditor final : public juce::AudioProcessorEditor, private juce::Timer
+class NebulaEditor final : public juce::AudioProcessorEditor, public KeyboardUser, private juce::Timer
 {
 public:
     explicit NebulaEditor (NebulaProcessor&, const juce::File& presetsFolder = PresetLibrary::defaultFolder());
@@ -20,6 +20,7 @@ public:
     void paint (juce::Graphics& g) override { g.fillAll (colour::background); }
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
+    void mouseDown (const juce::MouseEvent&) override;   // anywhere in the window
     int getControlParameterIndex (juce::Component&) override;
 
     void showAdv (bool shouldShowAdv);

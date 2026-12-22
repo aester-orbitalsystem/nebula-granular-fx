@@ -29,6 +29,8 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
       })
 {
     setOpaque (true);
+    setWantsKeyboardFocus (true);   // otherwise the first control gets the host's keys as soon as the window is clicked
+    addMouseListener (this, true);
     addAndMakeVisible (nebula);
     nebula.addAndMakeVisible (main);
     nebula.addChildComponent (browser);
@@ -307,13 +309,18 @@ void NebulaEditor::showAbout (bool shouldShow)
         aboutFade.finish();
     applyFade();
     if (shouldShow && about.isShowing() && ! header.about.hasKeyboardFocus (false))
-        about.grabKeyboardFocus();   // for Escape
+        about.grabKeyboardFocus();
 }
 
-// While the logo has the keyboard, the panel does not see its keys.
+// The keys that no control took.
 bool NebulaEditor::keyPressed (const juce::KeyPress& key)
 {
-    if (! about.isOpen() || ! header.about.hasKeyboardFocus (false))
+    if (key.isKeyCode (juce::KeyPress::tabKey))
+    {
+        usesTab = true;
+        repaint();
+    }
+    if (! about.isOpen() || about.hasKeyboardFocus (true))
         return false;
     if (key == juce::KeyPress::escapeKey)
         showAbout (false);
@@ -322,6 +329,12 @@ bool NebulaEditor::keyPressed (const juce::KeyPress& key)
     else
         return false;
     return true;
+}
+
+void NebulaEditor::mouseDown (const juce::MouseEvent&)
+{
+    if (std::exchange (usesTab, false))
+        repaint();
 }
 
 void NebulaEditor::followLogo (bool canHold)

@@ -202,7 +202,7 @@ juce::Colour ValueControl::carriedTint() const
 
 bool ValueControl::isInUse() const
 {
-    return dragging != nullptr || isMouseOver() || hasKeyboardFocus (false);
+    return dragging != nullptr || isMouseOver() || isFocusedByKeys (*this);
 }
 
 void ValueControl::changed()

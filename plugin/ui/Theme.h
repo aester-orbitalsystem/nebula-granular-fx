@@ -43,7 +43,16 @@ juce::Font titleFont (float size);
 void drawText (juce::Graphics&, const juce::String&, const juce::Font&, juce::Colour, juce::Rectangle<float>,
                juce::Justification = juce::Justification::centred);
 
-// Outlines a control that the keyboard is on.
+// The window. Hosts hand it the keyboard on a click too, so a control shows that it has it only after Tab.
+class KeyboardUser
+{
+public:
+    virtual ~KeyboardUser() = default;
+    bool usesTab = false;
+};
+bool isFocusedByKeys (const juce::Component&);
+
+// Outlines a control that Tab went to.
 void drawFocus (juce::Graphics&, const juce::Component&, juce::Rectangle<float>, float corner);
 
 // Menus open in their own window, so they need a look and feel to match.

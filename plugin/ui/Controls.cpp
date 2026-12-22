@@ -145,7 +145,7 @@ void Knob::paint (juce::Graphics& g)
         if (inUse == l.lfo)
             drawArrows (g, dot, l.lfo, dotRadius(), bounce());
     }
-    if (hasKeyboardFocus (false))
+    if (isFocusedByKeys (*this))
     {
         g.setColour (colour::focus);
         g.drawEllipse (area.reduced (12.5f * unit), 1.5f);
@@ -268,8 +268,7 @@ void LevelBar::paint (juce::Graphics& g)
     if (proportion() > 0.002f)
         bar (proportion(), valueColour (proportion()));
     drawText (g, isInUse() ? text() : getTitle(), textFont (15.0f, isInUse() ? 0.0f : 0.1f), colour::ink, { 0.0f, bottom + 18.0f, width, 24.0f });
-    if (hasKeyboardFocus (false))
-        drawFocus (g, *this, juce::Rectangle<float> { 24.0f, travel + 20.0f }.withCentre ({ centre, 0.5f * (top + bottom) }), 6.0f);
+    drawFocus (g, *this, juce::Rectangle<float> { 24.0f, travel + 20.0f }.withCentre ({ centre, 0.5f * (top + bottom) }), 6.0f);
 }
 
 static juce::Font choiceFont() { return textFont (16.0f, 0.05f); }

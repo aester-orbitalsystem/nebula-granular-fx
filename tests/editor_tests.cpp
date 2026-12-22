@@ -931,6 +931,73 @@ TEST_CASE ("a star waits for 3 to 8 s of calm")
     CHECK (steps <= 31);
 }
 
+TEST_CASE ("a control shows the keyboard's outline only after Tab, never after the mouse")
+{
+    Window w;
+    w.editor->setNebulaMode (NebulaMode::off);
+    w.editor->addToDesktop (0);
+    w.editor->setVisible (true);
+    auto* peer = w.editor->getPeer();
+    REQUIRE (peer != nullptr);
+    const auto press = [&] (int key) { peer->handleKeyPress (juce::KeyPress { key }); };
+    const auto click = [&] (juce::Point<float> place)
+    {
+        for (const auto buttons : { juce::ModifierKeys::leftButtonModifier, juce::ModifierKeys::noModifiers })
+            peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, place, juce::ModifierKeys { buttons },
+                                    0.0f, 0.0f, juce::Time::currentTimeMillis());
+    };
+    const auto focused = [] { return juce::Component::getCurrentlyFocusedComponent(); };
+
+    // When the window gets the keyboard, no control does, so the host's arrow keys turn nothing.
+    w.editor->grabKeyboardFocus();
+    CHECK (w.editor->hasKeyboardFocus (false));
+
+    for (const char* id : { "size", "about nebula", "sync" })
+    {
+        CAPTURE (id);
+        auto& control = w.control (id);
+        control.grabKeyboardFocus();
+        REQUIRE (control.hasKeyboardFocus (false));
+        const auto picture = [&] { return control.createComponentSnapshot (control.getLocalBounds()); };
+        const auto differs = [] (const juce::Image& a, const juce::Image& b)
+        {
+            for (int y = 0; y < a.getHeight(); ++y)
+                for (int x = 0; x < a.getWidth(); ++x)
+                    if (a.getPixelAt (x, y) != b.getPixelAt (x, y))
+                        return true;
+            return false;
+        };
+        const auto given = picture();
+        juce::Component::unfocusAllComponents();
+        CHECK_FALSE (differs (given, picture()));
+
+        control.grabKeyboardFocus();
+        press (juce::KeyPress::tabKey);
+        REQUIRE (focused() != nullptr);
+        CHECK (focused() != &control);
+        CHECK (isFocusedByKeys (*focused()));
+        control.grabKeyboardFocus();
+        CHECK (differs (given, picture()));
+
+        click ({ 5.0f, 0.5f * (float) w.editor->getHeight() });   // beside the controls
+        control.grabKeyboardFocus();
+        CHECK_FALSE (isFocusedByKeys (control));
+    }
+
+    // Escape still closes the version panel, wherever the keyboard is.
+    for (const bool isOnLogo : { false, true })
+    {
+        CAPTURE (isOnLogo);
+        w.editor->showAbout (true);
+        if (isOnLogo)
+            w.control ("about nebula").grabKeyboardFocus();
+        press (juce::KeyPress::escapeKey);
+        CHECK_FALSE (dynamic_cast<juce::Button&> (w.control ("about nebula")).getToggleState());
+        auto* after = focused();
+        CHECK ((after == nullptr || ! isFocusedByKeys (*after)));
+    }
+}
+
 TEST_CASE ("the version panel copies what it shows, and opens the pages")
 {
     Window w;

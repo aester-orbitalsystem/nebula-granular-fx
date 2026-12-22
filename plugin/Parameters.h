@@ -45,6 +45,12 @@ inline const juce::ParameterID orbitGapNote { "orbitGapNote", 1 };
 inline const juce::ParameterID orbitResonance { "orbitResonance", 1 };
 inline const juce::ParameterID orbitPlay { "orbitPlay", 1 };
 
+inline const juce::ParameterID haloGlow { "haloGlow", 1 };
+inline const juce::ParameterID haloDiffuse { "haloDiffuse", 1 };
+inline const juce::ParameterID haloBloom { "haloBloom", 1 };
+inline const juce::ParameterID haloBloomNote { "haloBloomNote", 1 };
+inline const juce::ParameterID haloTint { "haloTint", 1 };
+
 // lfo is 1 or 2. For example, lfo (2, "Depth") is "lfo2Depth".
 inline juce::ParameterID lfo (int number, const char* setting) { return { "lfo" + juce::String (number) + setting, 1 }; }
 }
@@ -107,6 +113,11 @@ private:
     const std::atomic<float>& orbitGapNote;
     const std::atomic<float>& orbitResonance;
     const std::atomic<float>& orbitPlay;
+    const std::atomic<float>& haloGlow;
+    const std::atomic<float>& haloDiffuse;
+    const std::atomic<float>& haloBloom;
+    const std::atomic<float>& haloBloomNote;
+    const std::atomic<float>& haloTint;
     std::array<LfoReader, 2> lfos;
 };
 

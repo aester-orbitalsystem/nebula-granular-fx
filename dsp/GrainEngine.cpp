@@ -96,6 +96,7 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     limiter.prepare (config.sampleRate);
     memory.prepare (config.sampleRate);
     orbitMixer.prepare (config.sampleRate);
+    haloMixer.prepare (config.sampleRate);
     mix.prepare (std::max (1, static_cast<int> (mixRampSeconds * config.sampleRate)));
     setParams (params);
     reset();
@@ -124,6 +125,7 @@ void GrainEngine::reset()
     mix.jumpToTarget();
     started = 0;
     memory.reset();
+    haloMixer.reset();
     stretchTime = 0.0;
     lanes.fill ({});
 }
@@ -159,6 +161,11 @@ void GrainEngine::setParams (const EngineParams& p)
     params.orbit.gapMs = limit (p.orbit.gapMs, 0.0f, 120000.0f, defaults.orbit.gapMs);
     params.orbit.resonance = std::clamp (p.orbit.resonance, Resonance::oneOneOne, Resonance::twoThreeFour);
     orbitPhase.setCyclesPerSample (params.orbit.rateHz / orbit::turnsPerCycle / config.sampleRate);
+    params.halo = p.halo;
+    params.halo.glow = limit (p.halo.glow, 0.0f, 1.0f, defaults.halo.glow);
+    params.halo.diffuse = limit (p.halo.diffuse, 0.0f, 1.0f, defaults.halo.diffuse);
+    params.halo.bloomMs = limit (p.halo.bloomMs, 50.0f, 60000.0f, defaults.halo.bloomMs);
+    params.halo.tint = limit (p.halo.tint, -1.0f, 1.0f, defaults.halo.tint);
     const bool syncStarts = p.sync && ! params.sync;
     params.sync = p.sync;
 
@@ -234,6 +241,7 @@ void GrainEngine::updateTiming()
     double length = 0.0;
     const double positionScale = std::max (0.0, 1.0 + static_cast<double> (modulation.position));
     updateOrbit();
+    updateHalo();
     if (params.sync)
     {
         const double bar = clock.quartersPerBar();
@@ -320,6 +328,16 @@ void GrainEngine::updateOrbit()
     const double longest = static_cast<double> (std::max<std::int64_t> (recorder.capacity(), 4)) / 4.0;
     gap = params.sync ? halvedToFit (params.orbit.gapNote.inQuarters (clock.quartersPerBar()) * std::round (4.0 * scale) / 4.0, longest)
                       : std::min (params.orbit.gapMs * scale * config.sampleRate / 1000.0, longest);
+}
+
+void GrainEngine::updateHalo()
+{
+    const auto& halo = params.halo;
+    const double seconds = params.sync ? halo.bloomNote.inQuarters (clock.quartersPerBar()) / clock.quartersPerSample() / config.sampleRate
+                                       : halo.bloomMs / 1000.0;
+    haloMixer.set (params.algorithm == Algorithm::halo, std::clamp (halo.glow + modulation.glow, 0.0f, 1.0f),
+                   std::clamp (halo.diffuse + modulation.diffuse, 0.0f, 1.0f), static_cast<float> (std::clamp (seconds, 0.05, 60.0)),
+                   std::clamp (halo.tint + modulation.tint, -1.0f, 1.0f));
 }
 
 double GrainEngine::orbitCycles (double samplesAhead) const
@@ -687,6 +705,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
         {
             untilModulation = modulationInterval;
             moveSatellites();
+            haloMixer.advance();
         }
         updateFreeze();
         const int most = std::min ({ maxSegment, untilModulation, numSamples - offset });
@@ -768,6 +787,7 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
                 grain.render (recorder.source (grain.readsHeld), wetLeft, wetRight, numSamples);
         memory.process (wetLeft, wetRight, wetLeft, wetRight, numSamples);
     }
+    haloMixer.process (wetLeft, wetRight, numSamples);
     transpose.process (wetLeft, wetRight, numSamples);
 
     for (int i = 0; i < numSamples; ++i)
@@ -813,7 +833,7 @@ double GrainEngine::tailSeconds() const
     // Enough passes through MEMORY to fall by 60 dB. Every pass takes one delay and one grain.
     const double once = furthest + longestLength() / config.sampleRate;
     const double passes = std::max (1.0, std::log (0.001) / std::log (static_cast<double> (std::clamp (MemoryLoop::mostReturned * returned, 1.0e-6f, 0.99f))));
-    return std::min (once * passes, std::max (once, longestTailSeconds)) + 0.5;
+    return std::min (once * passes, std::max (once, longestTailSeconds)) + 0.5 + (haloMixer.isWorking() ? haloMixer.tailSeconds() : 0.0);
 }
 
 float GrainEngine::effectiveReachMs() const { return static_cast<float> (reach * 1000.0 / config.sampleRate); }

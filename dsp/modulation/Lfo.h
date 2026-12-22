@@ -11,8 +11,8 @@ namespace nebula
 {
 
 enum class LfoShape { sine, triangle, rampUp, rampDown, square };
-enum class ModTarget { off, size, density, position, texture, mix, reach, wander, shape, reverse, memory, stretch, radius, gap };
-inline constexpr std::size_t numModTargets = 14;
+enum class ModTarget { off, size, density, position, texture, mix, reach, wander, shape, reverse, memory, stretch, radius, gap, glow, diffuse, tint };
+inline constexpr std::size_t numModTargets = 17;
 
 struct LfoParams
 {
@@ -82,6 +82,9 @@ struct Modulation
     float stretch = 0.0f;
     float radius = 0.0f;
     float gap = 0.0f;
+    float glow = 0.0f;
+    float diffuse = 0.0f;
+    float tint = 0.0f;
 
     static constexpr float octavesAtFullDepth = 2.0f;
 
@@ -102,6 +105,9 @@ struct Modulation
             case ModTarget::stretch:  stretch += amount; break;
             case ModTarget::radius:   radius += amount; break;
             case ModTarget::gap:      gap += amount; break;
+            case ModTarget::glow:     glow += amount; break;
+            case ModTarget::diffuse:  diffuse += amount; break;
+            case ModTarget::tint:     tint += amount; break;
             case ModTarget::off:      break;
         }
     }

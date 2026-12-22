@@ -1,6 +1,7 @@
 #pragma once
 
 #include "algorithms/Drift.h"
+#include "algorithms/Halo.h"
 #include "algorithms/Orbit.h"
 #include "core/FreezeRecorder.h"
 #include "core/Grain.h"
@@ -22,7 +23,7 @@ namespace nebula
 {
 
 // The ORBITAL algorithms. Projects store the index, so add new ones at the end.
-enum class Algorithm { off, drift, orbit };
+enum class Algorithm { off, drift, orbit, halo };
 
 struct EngineParams
 {
@@ -54,6 +55,7 @@ struct EngineParams
     NoteLength stretchNote { .bars = 1.0 };   // and after this in SYNC
 
     OrbitParams orbit {};
+    HaloParams halo {};
 };
 
 struct EngineConfig
@@ -109,6 +111,7 @@ private:
     void updateTiming();
     void updateDrift();
     void updateOrbit();
+    void updateHalo();
     double halvedToFit (double quarters, double longestSamples) const;
     void updateFreeze();
     void updateLookahead();
@@ -176,6 +179,7 @@ private:
     FreePhase orbitPhase;
     OrbitMixer orbitMixer;
     orbit::Places satellites {};
+    HaloMixer haloMixer;
     int orbitTail = 0;              // samples until the satellites have died away
     Modulation modulation;
     int untilModulation = 0;

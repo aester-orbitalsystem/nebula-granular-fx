@@ -62,6 +62,12 @@ struct Gestures final : juce::AudioProcessorParameter::Listener
 };
 }
 
+static void choose (Window& w, const char* algorithm)
+{
+    auto& p = w.processor.parameter (nebula::id::algorithm);
+    p.setValueNotifyingHost (p.getValueForText (algorithm));
+}
+
 TEST_CASE ("dragging a ring up moves its parameter in one gesture, and Shift is finer")
 {
     Window w;
@@ -214,7 +220,7 @@ TEST_CASE ("no algorithm is active at first, and choosing DRIFT shows its settin
     Window w;
     CHECK (w.shown (nebula::id::algorithm) == "Off");
     CHECK_FALSE (w.control ("driftReach").isVisible());
-    w.processor.parameter (nebula::id::algorithm).setValueNotifyingHost (0.5f);
+    choose (w, "Drift");
     CHECK (w.control ("driftReach").isVisible());
     CHECK (w.value ("driftReach").text() == "500 ms");
     dynamic_cast<juce::Button&> (w.control ("sync")).setToggleState (true, juce::sendNotificationSync);
@@ -238,6 +244,22 @@ TEST_CASE ("choosing ORBIT shows its settings instead of DRIFT's, and PLAY works
     CHECK (w.shown (nebula::id::orbitPlay) == "3-3-2");
     CHECK (w.value ("orbitGap").text() == "1/8");
     CHECK (w.value ("orbitRate").text() == "2 BARS");
+}
+
+TEST_CASE ("choosing HALO shows its four settings, and BLOOM is in notes in SYNC")
+{
+    Window w;
+    choose (w, "Halo");
+    CHECK_FALSE (w.control ("orbitRadius").isVisible());
+    for (const char* id : { "haloGlow", "haloDiffuse", "haloBloom", "haloTint" })
+        CHECK (w.control (id).isVisible());
+    CHECK (w.value ("haloGlow").text() == "45 %");
+    CHECK (w.value ("haloBloom").text() == "2.00 s");
+    dynamic_cast<juce::Button&> (w.control ("sync")).setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.value ("haloBloom").text() == "1 BAR");
+    auto& note = w.processor.parameter (nebula::id::haloBloomNote);
+    note.setValueNotifyingHost (0.0f);
+    CHECK (w.value ("haloBloom").text() == "1/8");
 }
 
 TEST_CASE ("a project saved with DRIFT still opens with DRIFT")
@@ -317,10 +339,12 @@ TEST_CASE ("the views draw")
     w.processor.parameter (nebula::id::lfo (2, "Shape")).setValueNotifyingHost (0.5f);
     w.editor->showAdv (true);
     save ("adv");
-    w.processor.parameter (nebula::id::algorithm).setValueNotifyingHost (0.5f);
+    choose (w, "Drift");
     save ("adv-drift");
-    w.processor.parameter (nebula::id::algorithm).setValueNotifyingHost (1.0f);
+    choose (w, "Orbit");
     save ("adv-orbit");
+    choose (w, "Halo");
+    save ("adv-halo");
     w.processor.parameter (nebula::id::sync).setValueNotifyingHost (1.0f);
     w.processor.parameter (nebula::id::orbitPlay).setValueNotifyingHost (1.0f);
     w.editor->setWindowPercent (75);

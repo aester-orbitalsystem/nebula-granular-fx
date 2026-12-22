@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 8: the grain engine with SHAPE, REVERSE, MEMORY and STRETCH, SYNC, two LFOs, DRIFT and ORBIT, the first two of nine ORBITAL algorithms, and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
+This is stage 9: the grain engine with SHAPE, REVERSE, MEMORY and STRETCH, SYNC, two LFOs, DRIFT, ORBIT and HALO, the first three of nine ORBITAL algorithms, and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
 
 ## Build and test
 
@@ -118,17 +118,33 @@ Choose ORBIT in ADV. Grains are shared between three satellites that circle in f
 - MEMORY records the grains before they are placed, so what returns does not lean to one side.
 - In mono the turning from left to right is lost, and close and far remain.
 
-A new algorithm changes what `GrainEngine::nextShift()` returns when a grain starts. `OrbitMixer` is an example of one that also changes the sound afterwards.
+### HALO
+
+Choose HALO in ADV. The engine measures the spectrum of the summed grains and plays it again as long grains without an attack. The notes keep their pitch, and nothing is added above or below them.
+
+| Control | FREE | SYNC |
+| --- | --- | --- |
+| GLOW, from the grains alone to the halo alone | 0 to 100 % | The same |
+| DIFFUSE, how far each note spreads | 0 to 100 %, about two semitones to each side | The same |
+| BLOOM, how long the halo takes to die away | 0.2 to 20 s | 1/8 to 4 BARS |
+| TINT, a darker or brighter halo | -100 to +100 % | The same |
+
+- At GLOW 0 the sound is exactly the engine's own.
+- The halo opens about a third of a second after a grain. It adds no latency for the host.
+- MEMORY records the grains before the halo, so the halo is never fed back.
+- One spectrum takes a few buffers to compute. `HaloMixer` spreads that work evenly, so no buffer has to carry it all.
+
+A new algorithm changes what `GrainEngine::nextShift()` returns when a grain starts. `OrbitMixer` and `HaloMixer` are examples that also change the sound afterwards.
 
 ### Modulation
 
-Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS or GAP. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
+Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GAP, GLOW, DIFFUSE or TINT. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
 
 | Target | At 100% depth, in FREE | In SYNC |
 | --- | --- | --- |
 | SIZE, DENSITY | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25% depth nothing moves |
 | POSITION, REACH, GAP | From 0 to twice the value | The same. POSITION and GAP move in steps of a quarter of their value |
-| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS | Up to 100 points up and down | The same |
+| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT | Up to 100 points up and down | The same |
 
 RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation. PITCH is not a target yet.
 

@@ -21,6 +21,8 @@ juce::String inHz (float v) { return juce::String (v, v < 9.995f ? 2 : 1) + " Hz
 juce::String inDegrees (float v) { return juce::String (juce::roundToInt (v)) + juce::String::fromUTF8 ("\xc2\xb0"); }
 
 constexpr Knob::Style panelKnob { .diameter = 104.0f, .stroke = 3.6f, .valueSize = 17.0f, .gap = 14.0f, .nameSize = 15.0f, .valueAlwaysVisible = true };
+// For four in a row.
+constexpr Knob::Style smallKnob { .diameter = 82.0f, .stroke = 3.2f, .valueSize = 15.0f, .gap = 14.0f, .nameSize = 14.0f, .valueAlwaysVisible = true };
 
 Knob::Style centred (Knob::Style s)
 {
@@ -288,7 +290,11 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
       play ("PLAY", p.parameter (id::orbitPlay), menuLook),
       radius ("RADIUS", p.parameter (id::orbitRadius), inPercent, panelKnob),
       orbitRate ("RATE", p.parameter (id::orbitRate), inHz, panelKnob),
-      gap ("GAP", p.parameter (id::orbitGap), inMs, panelKnob)
+      gap ("GAP", p.parameter (id::orbitGap), inMs, panelKnob),
+      glow ("GLOW", p.parameter (id::haloGlow), inPercent, smallKnob),
+      diffuse ("DIFFUSE", p.parameter (id::haloDiffuse), inPercent, smallKnob),
+      bloom ("BLOOM", p.parameter (id::haloBloom), inMs, smallKnob),
+      tint ("TINT", p.parameter (id::haloTint), inSignedPercent, centred (smallKnob))
 {
     setTitle ("ALGORITHM");
     reach.setSyncedParameter (p.parameter (id::driftReachNote));
@@ -299,16 +305,22 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
     wander.setModTarget (ModTarget::wander);
     radius.setModTarget (ModTarget::radius);
     gap.setModTarget (ModTarget::gap);
+    bloom.setSyncedParameter (p.parameter (id::haloBloomNote));
+    glow.setModTarget (ModTarget::glow);
+    diffuse.setModTarget (ModTarget::diffuse);
+    tint.setModTarget (ModTarget::tint);
     addAndMakeVisible (type);
-    for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander, &resonance, &play, &radius, &orbitRate, &gap })
+    for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander, &resonance, &play, &radius, &orbitRate, &gap, &glow, &diffuse, &bloom, &tint })
         addChildComponent (c);
-    wander.onChange = reach.onChange = radius.onChange = [this] { repaint(); };
+    wander.onChange = reach.onChange = radius.onChange = glow.onChange = diffuse.onChange = tint.onChange = [this] { repaint(); };
     type.onChange = [this]
     {
         for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander })
             c->setVisible (chosen() == Algorithm::drift);
         for (auto* c : std::initializer_list<juce::Component*> { &resonance, &play, &radius, &orbitRate, &gap })
             c->setVisible (chosen() == Algorithm::orbit);
+        for (auto* knob : { &glow, &diffuse, &bloom, &tint })
+            knob->setVisible (chosen() == Algorithm::halo);
         resized();
         repaint();
     };
@@ -319,7 +331,7 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
 void AlgorithmPanel::setSynced (bool shouldBeSynced)
 {
     synced = shouldBeSynced;
-    for (auto* knob : { &reach, &rate, &orbitRate, &gap })
+    for (auto* knob : { &reach, &rate, &orbitRate, &gap, &bloom })
         knob->setSynced (synced);
     // PLAY is about the lines of the grid, so it does nothing in FREE.
     play.setEnabled (synced);
@@ -329,7 +341,7 @@ void AlgorithmPanel::setSynced (bool shouldBeSynced)
 
 void AlgorithmPanel::showModulation (const Modulation& modulation, const MovedTargets& moved)
 {
-    for (auto* knob : { &reach, &wander, &radius, &gap })
+    for (auto* knob : { &reach, &wander, &radius, &gap, &glow, &diffuse, &tint })
         knob->showModulation (modulation, moved);
 }
 
@@ -349,6 +361,8 @@ void AlgorithmPanel::resized()
 {
     if (chosen() == Algorithm::orbit)
         layOutPanel (getLocalBounds(), { &type, &resonance, &play }, { &radius, &orbitRate, &gap });
+    else if (chosen() == Algorithm::halo)
+        layOutPanel (getLocalBounds(), { &type }, { &glow, &diffuse, &bloom, &tint });
     else
         layOutPanel (getLocalBounds(), { &type, &reverse }, { &reach, &rate, &wander });
 }
@@ -365,6 +379,7 @@ void AlgorithmPanel::paint (juce::Graphics& g)
             drawBoxName (g, resonance);
             drawBoxName (g, play);
             return drawOrbits (g, area);
+        case Algorithm::halo: return drawHalo (g, area);
         case Algorithm::off: break;
     }
     drawText (g, "The granulator plays alone", textFont (15.0f), colour::muted, area);
@@ -390,6 +405,33 @@ void AlgorithmPanel::drawOrbits (juce::Graphics& g, juce::Rectangle<float> area)
         const float diameter = 13.0f - 6.0f * place.distance;
         g.setColour (colour::accent.withAlpha (1.0f - 0.5f * place.distance));
         g.fillEllipse (juce::Rectangle<float> { diameter, diameter }.withCentre (at (place)));
+    }
+}
+
+// A note and its overtones. The lines are the grains, and the light around them is the halo.
+void AlgorithmPanel::drawHalo (juce::Graphics& g, juce::Rectangle<float> area) const
+{
+    g.setColour (colour::line);
+    g.fillRect (area.withTop (area.getBottom() - 1.0f));
+
+    const float angle = 0.5f * juce::MathConstants<float>::pi * glow.proportion();
+    const float tilt = 2.0f * tint.proportion() - 1.0f;
+    const float side = area.getWidth() * (0.02f + 0.13f * diffuse.proportion());
+    constexpr int partials = 5;
+    for (int i = 0; i < partials; ++i)
+    {
+        const float along = static_cast<float> (i) / (partials - 1);
+        const float x = area.getX() + area.getWidth() * (0.12f + 0.76f * along);
+        const float line = area.getHeight() * (0.95f - 0.5f * along);
+        const float light = juce::jlimit (0.0f, area.getHeight(), line * (1.0f + 0.7f * tilt * (2.0f * along - 1.0f)));
+        juce::Path halo;
+        halo.startNewSubPath (x - side, area.getBottom());
+        halo.cubicTo (x - 0.4f * side, area.getBottom(), x - 0.4f * side, area.getBottom() - light, x, area.getBottom() - light);
+        halo.cubicTo (x + 0.4f * side, area.getBottom() - light, x + 0.4f * side, area.getBottom(), x + side, area.getBottom());
+        g.setColour (colour::accent.withAlpha (0.6f * std::sin (angle)));
+        g.fillPath (halo);
+        g.setColour (colour::ink.withAlpha (std::cos (angle)));
+        g.fillRect (juce::Rectangle<float> { x - 0.8f, area.getBottom() - line, 1.6f, line });
     }
 }
 

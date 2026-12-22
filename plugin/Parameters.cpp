@@ -54,6 +54,7 @@ namespace
 // The choices are the note divisions, in order. "from" is the first one, or withZero to put "0" in front.
 constexpr int withZero = -1;
 constexpr int quarterNote = 11;
+constexpr int eighthNote = 8;
 
 std::unique_ptr<juce::AudioParameterChoice> notes (const juce::ParameterID& parameter, const juce::String& name,
                                                    const juce::String& initial, int from = 0)
@@ -91,8 +92,8 @@ float indexOfNote (double quarters, int from = 0)
 namespace
 {
 // In the order of ModTarget and LfoShape. Add new ones at the end, because projects store the index.
-const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap" };
-const juce::StringArray algorithmNames { "Off", "Drift", "Orbit" };   // in the order of Algorithm
+const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap", "Glow", "Diffuse", "Tint" };
+const juce::StringArray algorithmNames { "Off", "Drift", "Orbit", "Halo" };   // in the order of Algorithm
 const juce::StringArray resonanceNames { "1:1:1", "1:2:4", "2:3:4" };   // in the order of Resonance
 const juce::StringArray shapeNames { "Sine", "Triangle", "Ramp up", "Ramp down", "Square" };
 
@@ -145,6 +146,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         notes (id::orbitGapNote, "Orbit Gap (Sync)", "1/8", withZero),
         std::make_unique<juce::AudioParameterChoice> (id::orbitResonance, "Orbit Resonance", resonanceNames, 1),
         std::make_unique<juce::AudioParameterChoice> (id::orbitPlay, "Orbit Play (Sync)", juce::StringArray { "3-3-2", "All 3" }, 0),
+        number (id::haloGlow, "Halo Glow", { 0.0f, 100.0f, 0.1f }, 45.0f, "%"),
+        number (id::haloDiffuse, "Halo Diffuse", { 0.0f, 100.0f, 0.1f }, 15.0f, "%"),
+        number (id::haloBloom, "Halo Bloom", range (200.0f, 20000.0f, 2500.0f, 1.0f), 2000.0f, "ms"),
+        notes (id::haloBloomNote, "Halo Bloom (Sync)", "1 BAR", eighthNote),
+        number (id::haloTint, "Halo Tint", { -100.0f, 100.0f, 0.1f }, 0.0f, "%"),
     };
     addLfo (layout, 1);
     addLfo (layout, 2);
@@ -176,6 +182,9 @@ float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool s
         case ModTarget::stretch:  return place (value + 100.0f * m.stretch);
         case ModTarget::radius:   return place (value + 100.0f * m.radius);
         case ModTarget::gap:      return synced ? placeOfNote (quarters (withZero) * std::round (4.0f * scale (m.gap)) / 4.0, withZero) : place (value * scale (m.gap));
+        case ModTarget::glow:     return place (value + 100.0f * m.glow);
+        case ModTarget::diffuse:  return place (value + 100.0f * m.diffuse);
+        case ModTarget::tint:     return place (value + 100.0f * m.tint);
         case ModTarget::off:      break;
     }
     return p.getValue();
@@ -233,6 +242,11 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
       orbitGapNote (*state.getRawParameterValue (id::orbitGapNote.getParamID())),
       orbitResonance (*state.getRawParameterValue (id::orbitResonance.getParamID())),
       orbitPlay (*state.getRawParameterValue (id::orbitPlay.getParamID())),
+      haloGlow (*state.getRawParameterValue (id::haloGlow.getParamID())),
+      haloDiffuse (*state.getRawParameterValue (id::haloDiffuse.getParamID())),
+      haloBloom (*state.getRawParameterValue (id::haloBloom.getParamID())),
+      haloBloomNote (*state.getRawParameterValue (id::haloBloomNote.getParamID())),
+      haloTint (*state.getRawParameterValue (id::haloTint.getParamID())),
       lfos { LfoReader { state, 1 }, LfoReader { state, 2 } }
 {
 }
@@ -270,7 +284,12 @@ EngineParams ParameterReader::read() const
                         .rateNote = noteAt (orbitRateNote, quarterNote),
                         .gapNote = noteAt (orbitGapNote, withZero),
                         .resonance = static_cast<Resonance> (juce::jlimit (0, resonanceNames.size() - 1, juce::roundToInt (orbitResonance.load()))),
-                        .together = orbitPlay > 0.5f } };
+                        .together = orbitPlay > 0.5f },
+             .halo = { .glow = haloGlow / 100.0f,
+                       .diffuse = haloDiffuse / 100.0f,
+                       .bloomMs = haloBloom,
+                       .bloomNote = noteAt (haloBloomNote, eighthNote),
+                       .tint = haloTint / 100.0f } };
 }
 
 } // namespace nebula

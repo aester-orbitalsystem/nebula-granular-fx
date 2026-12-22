@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 16: the grain engine with its GRAIN ENGINE, POSITION and SPATIAL panels, IN and OUT levels, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE), and a VST3 plugin with the MAIN view, the live nebula, and an ADV view on frosted glass over that same nebula.
+This is stage 17: the grain engine with its GRAIN ENGINE, POSITION and SPATIAL panels, IN and OUT levels, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE), and a VST3 plugin with the MAIN view, the live nebula, an ADV view on frosted glass over that same nebula, and presets.
 
 ## Build and test
 
@@ -30,7 +30,7 @@ cmake -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build-win
 ```
 
-The tests and `nebula-render` run under Wine. The plugin's window hangs under Wine 9, because JUCE waits for `IDXGIOutput::WaitForVBlank`, which Wine does not implement. Use `pluginval --skip-gui-tests` there. To see the window in Wine, build against a copy of JUCE where `juce_VBlank_windows.cpp` sleeps for 16 ms instead of that call, and run `nebula-preview sound.wav software`.
+The tests and `nebula-render` run under Wine. The plugin's window hangs under Wine 9, because JUCE waits for `IDXGIOutput::WaitForVBlank`, which Wine does not implement. Use `pluginval --skip-gui-tests` there. Set `LANG=C.UTF-8`, or Wine cannot create file names with accents and a preset test fails. To see the window in Wine, build against a copy of JUCE where `juce_VBlank_windows.cpp` sleeps for 16 ms instead of that call, and run `nebula-preview sound.wav software`.
 
 ## Listen to it
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../modulation/Lfo.h"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -87,7 +89,24 @@ public:
                  mix.load (relaxed), pitchSemitones.load (relaxed), freeze.load (relaxed) };
     }
 
+    // What the LFOs add now, for the controls. Always up to date, even while the picture is closed.
+    Modulation modulation() const
+    {
+        return { size.load (relaxed), density.load (relaxed), position.load (relaxed), textureShift.load (relaxed),
+                 mixShift.load (relaxed), reach.load (relaxed), wander.load (relaxed) };
+    }
+
     // Audio thread.
+    void setModulation (const Modulation& m)
+    {
+        size.store (m.size, relaxed);
+        density.store (m.density, relaxed);
+        position.store (m.position, relaxed);
+        textureShift.store (m.texture, relaxed);
+        mixShift.store (m.mix, relaxed);
+        reach.store (m.reach, relaxed);
+        wander.store (m.wander, relaxed);
+    }
     bool wantsData() const { return isOpen.load (std::memory_order_acquire); }
     void grainStarted (const GrainEvent& event) { grains.push (&event, 1); }
     void addAudio (const float* mono, int count) { audio.push (mono, count); }
@@ -111,6 +130,7 @@ private:
     std::atomic<double> sampleRate { 48000.0 };
     std::atomic<float> sizeMs { 0.0f }, overlap { 0.0f }, texture { 0.0f }, mix { 0.0f }, pitchSemitones { 0.0f };
     std::atomic<bool> freeze { false };
+    std::atomic<float> size { 0.0f }, density { 0.0f }, position { 0.0f }, textureShift { 0.0f }, mixShift { 0.0f }, reach { 0.0f }, wander { 0.0f };
 };
 
 } // namespace nebula

@@ -117,6 +117,10 @@ public:
         nextLine = line + 1.0;
     }
 
+    // Quarter notes from the start of the song's first bar to the line that has just played, and its number.
+    double playedPosition() const { return lastPlayed - origin; }
+    std::int64_t playedLine() const { return std::llround (playedPosition() / step); }
+
     // Samples until the next grain or the end of the song's loop, from 1 to limit.
     int distance (int limit) const
     {

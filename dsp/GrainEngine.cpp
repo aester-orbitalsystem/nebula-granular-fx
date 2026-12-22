@@ -14,6 +14,13 @@ constexpr double freezeSpreadSeconds = 0.08;
 // SYNC starts fewer grains than asked, still on the grid, before it goes over this overlap.
 constexpr double mostSyncedOverlap = 64.0;
 constexpr double mixRampSeconds = 0.02;
+// Grains that DRIFT places this far apart no longer add up like copies. Bass takes longer and noise less,
+// so this is a middle value, chosen on recordings of guitars and ambient sound.
+constexpr double unrelatedSeconds = 0.004;
+// DRIFT moves into the past more slowly than time passes, so the reading as a whole still goes forwards.
+// With REVERSE it may go backwards, up to normal speed.
+constexpr double fastestDrift = 0.9;
+constexpr double fastestReverseDrift = 2.0;
 
 float limit (float value, float low, float high, float fallback)
 {
@@ -21,9 +28,10 @@ float limit (float value, float low, float high, float fallback)
 }
 
 // Grains reading the same moment add up in level; unrelated grains add up in power.
-float gainForOverlap (float overlap, float texture, bool frozen)
+float gainForOverlap (float overlap, float texture, bool frozen, double spreadSeconds = 0.0)
 {
-    const float related = frozen ? 0.0f : std::max (0.0f, 1.0f - 4.0f * texture);
+    const float apart = static_cast<float> (spreadSeconds / unrelatedSeconds);
+    const float related = frozen ? 0.0f : std::max (0.0f, 1.0f - 4.0f * texture - apart);
     const float sumOfRelated = 0.5f * overlap;                  // mean of a Hann window
     const float sumOfUnrelated = std::sqrt (0.375f * overlap);  // mean square of a Hann window
     return 1.0f / std::max (1.0f, sumOfUnrelated + related * (sumOfRelated - sumOfUnrelated));
@@ -51,6 +59,8 @@ void GrainEngine::reset()
     clock.reset();
     for (auto& phase : phases)
         phase.reset();
+    driftPhase.reset();
+    turn = 0;
     modulation = {};
     untilModulation = 0;
     updateTiming();
@@ -75,6 +85,12 @@ void GrainEngine::setParams (const EngineParams& p)
     params.sizeNote = p.sizeNote;
     params.densityNote = p.densityNote;
     params.positionNote = p.positionNote;
+    params.algorithm = p.algorithm;
+    params.drift = p.drift;
+    params.drift.reachMs = limit (p.drift.reachMs, 0.0f, 120000.0f, defaults.drift.reachMs);
+    params.drift.rateHz = limit (p.drift.rateHz, 0.001f, 20.0f, defaults.drift.rateHz);
+    params.drift.wander = limit (p.drift.wander, 0.0f, 1.0f, defaults.drift.wander);
+    driftPhase.setCyclesPerSample (params.drift.rateHz / config.sampleRate);
     const bool syncStarts = p.sync && ! params.sync;
     params.sync = p.sync;
 
@@ -185,6 +201,63 @@ void GrainEngine::updateTiming()
     wetAmount = std::clamp (params.mix + modulation.mix, 0.0f, 1.0f);
     mix.setTarget (wetAmount);
     grainGain = gainForOverlap (static_cast<float> (overlap), texture, params.freeze);
+    updateDrift();
+}
+
+void GrainEngine::updateDrift()
+{
+    reach = 0.0;
+    if (params.algorithm != Algorithm::drift)
+        return;
+
+    const auto& drift = params.drift;
+    const double reachScale = std::max (0.0, 1.0 + static_cast<double> (modulation.reach));
+    wander = std::clamp (drift.wander + modulation.wander, 0.0f, 1.0f);
+    if (params.sync)
+    {
+        const double bar = clock.quartersPerBar();
+        reach = drift.reachNote.inQuarters (bar) * reachScale / clock.quartersPerSample();
+        driftCycles = clock.quartersPerSample() / std::max (0.01, drift.rateNote.inQuarters (bar));
+    }
+    else
+    {
+        reach = drift.reachMs * reachScale * config.sampleRate / 1000.0;
+        driftCycles = drift.rateHz / config.sampleRate;
+    }
+    const double fastest = drift.reverse ? fastestReverseDrift : fastestDrift;
+    reach = std::min (reach, fastest / (driftCycles * drift::steepest (wander, params.sync)));
+
+    // Rhythmic steps in SYNC. Halving a step that is too long for REACH keeps it on the grid.
+    reachStep = params.sync ? grainInterval : 0.0;
+    while (reach >= 1.0 && reachStep > reach * (1.0 + 1.0e-6))
+        reachStep *= 0.5;
+}
+
+GrainEngine::Shift GrainEngine::nextShift()
+{
+    const auto number = params.sync ? clock.playedLine() : turn++;
+    if (reach < 1.0)
+        return {};
+
+    // In SYNC everything comes from the line's place in the song, so loops repeat exactly.
+    const double cycles = params.sync ? clock.playedPosition() / std::max (0.01, params.drift.rateNote.inQuarters (clock.quartersPerBar()))
+                                      : driftPhase.cycles();
+    std::array<drift::Point, drift::numCurrents> currents;
+    for (int i = 0; i < drift::numCurrents; ++i)
+        currents[static_cast<std::size_t> (i)] = drift::currentAt (i, cycles, wander, params.sync);
+    const auto [nearest, furthest] = std::minmax_element (currents.begin(), currents.end(),
+                                                          [] (const auto& a, const auto& b) { return a.place < b.place; });
+    const auto& current = currents[static_cast<std::size_t> (number & (drift::numCurrents - 1))];
+
+    Shift shift;
+    shift.delay = current.place * reach;
+    if (reachStep > 0.0)
+        shift.delay = reachStep * std::min (std::round (shift.delay / reachStep), std::floor (reach / reachStep + 1.0e-6));
+    // Currents that move as one still place each grain a little further than the last.
+    const double moved = std::abs (current.slope) * driftCycles * grainLength;
+    shift.spreadSeconds = ((furthest->place - nearest->place) + moved) * reach / config.sampleRate;
+    shift.backwards = params.drift.reverse && current.slope > 0.0;
+    return shift;
 }
 
 double GrainEngine::longestDelay() const
@@ -255,21 +328,27 @@ void GrainEngine::startGrain()
         clock.grainStarted();
     else
         scheduler.grainStarted (texture, timing);
+    const auto shift = nextShift();
 
     const auto slot = std::find_if (grains.begin(), grains.end(), [] (const Grain& g) { return ! g.active(); });
     if (slot == grains.end())
         return;
 
     const bool frozen = recorder.isFrozen();
-    const double delay = std::min (grainDelay() + spreadSeconds (frozen) * config.sampleRate * place, longestDelay());
+    const double delay = std::min (grainDelay() + shift.delay + spreadSeconds (frozen) * config.sampleRate * place, longestDelay());
     const float pan = texture * (2.0f * side - 1.0f);
 
     *slot = Grain {};
     slot->startTime = (frozen ? recorder.heldTime() : recorder.now()) - static_cast<std::int64_t> (std::llround (delay));
     slot->length = grainLength;
     slot->readsHeld = frozen;
-    slot->gainLeft = grainGain * std::sqrt (1.0f - pan);
-    slot->gainRight = grainGain * std::sqrt (1.0f + pan);
+    // The end of its excerpt has to be recorded before a grain can start there, and its start must not be
+    // overwritten before the grain gets to it.
+    slot->backwards = shift.backwards && delay >= grainLength && (frozen || delay + grainLength <= longestDelay());
+    const float gain = shift.spreadSeconds > 0.0 ? gainForOverlap (static_cast<float> (overlap), texture, params.freeze, shift.spreadSeconds)
+                                                 : grainGain;
+    slot->gainLeft = gain * std::sqrt (1.0f - pan);
+    slot->gainRight = gain * std::sqrt (1.0f + pan);
     ++started;
     reportGrain (delay, pan);
 }
@@ -319,11 +398,14 @@ void GrainEngine::process (const float* const* input, int numInputs,
         clock.advance (n);
         for (auto& phase : phases)
             phase.advance (n);
+        driftPhase.advance (n);
         untilModulation -= n;
         processSegment (input, numInputs, output, numOutputs, offset, n);
         offset += n;
     }
     reportValues();
+    if (feed != nullptr)
+        feed->setModulation (modulation);
 }
 
 void GrainEngine::processSegment (const float* const* input, int numInputs,
@@ -374,6 +456,8 @@ float GrainEngine::effectiveSizeMs() const
 {
     return static_cast<float> (grainLength * 1000.0 / config.sampleRate);
 }
+
+float GrainEngine::effectiveReachMs() const { return static_cast<float> (reach * 1000.0 / config.sampleRate); }
 
 float GrainEngine::effectivePositionMs() const
 {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "algorithms/Drift.h"
 #include "core/FreezeRecorder.h"
 #include "core/Grain.h"
 #include "modulation/Lfo.h"
@@ -18,6 +19,9 @@
 namespace nebula
 {
 
+// The ORBITAL algorithms. Projects store the index, so add new ones at the end.
+enum class Algorithm { off, drift };
+
 struct EngineParams
 {
     float sizeMs = 120.0f;         // grain length
@@ -33,6 +37,9 @@ struct EngineParams
     NoteLength sizeNote { .quarters = 0.5 };
     NoteLength densityNote { .quarters = 0.5 };   // time from one grain to the next
     NoteLength positionNote { .quarters = 1.0 };
+
+    Algorithm algorithm = Algorithm::off;
+    DriftParams drift {};
 
     std::array<LfoParams, 2> lfos {};
 };
@@ -74,6 +81,7 @@ public:
     // minimum delay.
     float effectivePositionMs() const;
     float effectiveSizeMs() const;
+    float effectiveReachMs() const;   // how far DRIFT goes past the position above
 
     bool isFrozen() const { return recorder.isFrozen(); }
 
@@ -84,10 +92,20 @@ private:
     Modulation modulationAt (double samplesAhead) const;
     void updateModulation();
     void updateTiming();
+    void updateDrift();
     double halvedToFit (double quarters, double longestSamples) const;
     void updateFreeze();
     void updateLookahead();
+    // What the algorithm in use does to one grain.
+    struct Shift
+    {
+        double delay = 0.0;           // samples, added to POSITION
+        double spreadSeconds = 0.0;   // roughly how far apart the grains sounding together read
+        bool backwards = false;
+    };
+
     void startGrain();
+    Shift nextShift();
     double grainDelay() const;
     double longestDelay() const;
     double spreadSeconds (bool frozen) const;
@@ -105,6 +123,12 @@ private:
     float texture = 0.0f;
     float wetAmount = 0.0f;
     std::array<FreePhase, 2> phases;
+    double reach = 0.0;             // samples, after modulation and limits
+    double reachStep = 0.0;         // samples, or 0 to glide
+    double driftCycles = 0.0;       // cycles per sample
+    float wander = 0.0f;
+    FreePhase driftPhase;
+    std::int64_t turn = 0;          // counts grains in FREE, to share them between DRIFT's currents
     Modulation modulation;
     int untilModulation = 0;
     float grainGain = 1.0f;

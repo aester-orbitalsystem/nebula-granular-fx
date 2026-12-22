@@ -10,7 +10,7 @@ namespace nebula
 {
 
 enum class LfoShape { sine, triangle, rampUp, rampDown, square };
-enum class ModTarget { off, size, density, position, texture, mix };
+enum class ModTarget { off, size, density, position, texture, mix, reach, wander };
 
 struct LfoParams
 {
@@ -63,8 +63,8 @@ private:
     std::int64_t elapsed = 0;
 };
 
-// What the LFOs add up to at one moment. SIZE and DENSITY are in octaves, POSITION is relative to its
-// own value, and TEXTURE and MIX are offsets.
+// What the LFOs add up to at one moment. SIZE and DENSITY are in octaves, POSITION and REACH are relative
+// to their own value, and TEXTURE, MIX and WANDER are offsets.
 struct Modulation
 {
     float size = 0.0f;
@@ -72,6 +72,8 @@ struct Modulation
     float position = 0.0f;
     float texture = 0.0f;
     float mix = 0.0f;
+    float reach = 0.0f;
+    float wander = 0.0f;
 
     static constexpr float octavesAtFullDepth = 2.0f;
 
@@ -84,6 +86,8 @@ struct Modulation
             case ModTarget::position: position += amount; break;
             case ModTarget::texture:  texture += amount; break;
             case ModTarget::mix:      mix += amount; break;
+            case ModTarget::reach:    reach += amount; break;
+            case ModTarget::wander:   wander += amount; break;
             case ModTarget::off:      break;
         }
     }

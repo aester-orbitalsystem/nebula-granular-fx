@@ -31,10 +31,15 @@ const char* usage =
     "  --size-note n      1/64 to 1/2, with D for dotted or T for triplet, 1 BAR, 2 BARS, 4 BARS (1/8)\n"
     "  --density-note n   one grain every n (1/8)\n"
     "  --position-note n  (1/4), or 0\n"
-    "  --lfo-target 0..5  off, size, density, position, texture, mix (0)\n"
+    "  --lfo-target 0..7  off, size, density, position, texture, mix, reach, wander (0)\n"
     "  --lfo-shape 0..4   sine, triangle, ramp up, ramp down, square (0)\n"
     "  --lfo-rate Hz      (0.5), or with --bpm: --lfo-note n (1 BAR)\n"
     "  --lfo-depth -1..1  (0.5)\n"
+    "  --drift-reach ms   turns DRIFT on: how far past --position it goes (0 = off), or with --bpm:\n"
+    "                     --drift-reach-note n (1/4), with any --drift-reach above 0\n"
+    "  --drift-rate Hz    (0.1), or with --bpm: --drift-rate-note n (2 BARS)\n"
+    "  --drift-wander 0..1  (0.5)\n"
+    "  --drift-reverse 0..1 (0)\n"
     "  --freeze-at s      when FREEZE turns on, in seconds\n"
     "  --release-at s     when it turns off again\n"
     "  --seed n           random sequence (1)\n"
@@ -53,12 +58,13 @@ int main (int argc, char** argv)
     std::map<std::string, double> options {
         { "--size", 120 }, { "--density", 4 }, { "--position", 200 }, { "--pitch", 0 }, { "--texture", 0 },
         { "--mix", 1 }, { "--bpm", 0 },
+        { "--drift-reach", 0 }, { "--drift-rate", 0.1 }, { "--drift-wander", 0.5 }, { "--drift-reverse", 0 },
         { "--lfo-target", 0 }, { "--lfo-shape", 0 }, { "--lfo-rate", 0.5 }, { "--lfo-depth", 0.5 }, { "--freeze-at", never }, { "--release-at", never }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
     };
     nebula::EngineParams params;
     const std::map<std::string, nebula::NoteLength*> notes {
         { "--size-note", &params.sizeNote }, { "--density-note", &params.densityNote }, { "--position-note", &params.positionNote },
-        { "--lfo-note", &params.lfos[0].rateNote }
+        { "--lfo-note", &params.lfos[0].rateNote }, { "--drift-reach-note", &params.drift.reachNote }, { "--drift-rate-note", &params.drift.rateNote }
     };
     if (argc < 3)
         return fail ("An input and an output file are needed.");
@@ -112,7 +118,12 @@ int main (int argc, char** argv)
     params.texture = static_cast<float> (options["--texture"]);
     params.mix = static_cast<float> (options["--mix"]);
     params.sync = options["--bpm"] > 0;
-    params.lfos[0].target = static_cast<nebula::ModTarget> (std::clamp (static_cast<int> (options["--lfo-target"]), 0, 5));
+    params.algorithm = options["--drift-reach"] > 0 ? nebula::Algorithm::drift : nebula::Algorithm::off;
+    params.drift.reachMs = static_cast<float> (options["--drift-reach"]);
+    params.drift.rateHz = static_cast<float> (options["--drift-rate"]);
+    params.drift.wander = static_cast<float> (options["--drift-wander"]);
+    params.drift.reverse = options["--drift-reverse"] >= 0.5;
+    params.lfos[0].target = static_cast<nebula::ModTarget> (std::clamp (static_cast<int> (options["--lfo-target"]), 0, 7));
     params.lfos[0].shape = static_cast<nebula::LfoShape> (std::clamp (static_cast<int> (options["--lfo-shape"]), 0, 4));
     params.lfos[0].rateHz = static_cast<float> (options["--lfo-rate"]);
     params.lfos[0].depth = static_cast<float> (options["--lfo-depth"]);

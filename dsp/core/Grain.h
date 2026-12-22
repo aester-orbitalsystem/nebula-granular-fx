@@ -51,6 +51,7 @@ struct Grain
     float gainLeft = 1.0f;
     float gainRight = 1.0f;
     bool readsHeld = false;
+    bool backwards = false;  // reads the same excerpt from its end to its start
 
     bool active() const { return age < length; }
 
@@ -64,6 +65,8 @@ struct Grain
     {
         const int n = std::min (numSamples, length - age);
         const double windowStep = 1.0 / length;
+        const std::int64_t first = backwards ? startTime + length - 1 : startTime;
+        const std::int64_t step = backwards ? -1 : 1;
         for (int i = 0; i < n; ++i, ++age)
         {
             float w = hannWindow.at (age * windowStep);
@@ -76,8 +79,8 @@ struct Grain
                     return;
                 }
             }
-            left[i] += source.readLeft (startTime + age) * w * gainLeft;
-            right[i] += source.readRight (startTime + age) * w * gainRight;
+            left[i] += source.readLeft (first + step * age) * w * gainLeft;
+            right[i] += source.readRight (first + step * age) * w * gainRight;
         }
     }
 };

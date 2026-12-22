@@ -158,6 +158,8 @@ private:
     bool holds() const { return params.freeze && (recorder.isFrozen() ? ! recorder.isLooping() : ! params.freezeLoops); }
     std::int64_t loopLength() const;
     void startLoop();
+    std::int64_t historyForFreeze() const;
+    int untilFreezeCanChange() const;
     // The present for the grains: a repeated part has its own.
     std::int64_t grainTime() const { return recorder.isFrozen() ? recorder.heldTime() : recorder.now(); }
     void updateLookahead();

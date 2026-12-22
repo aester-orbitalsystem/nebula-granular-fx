@@ -179,6 +179,20 @@ TEST_CASE ("FREEZE is bit-identical at every buffer size")
         CHECK (renderFrozen (p, in, pattern, {}, block).left == reference.left);
 }
 
+TEST_CASE ("FREEZE begins at the same sample for every buffer size, also when it has to wait")
+{
+    // On from the start it waits for enough sound, and pressed again it waits for the grains of the freeze before.
+    const auto in = tone (110, 5);
+    const std::vector<Range> pattern { { 0, 2 }, { 2.1, 3 }, { 3.1, 4 } };
+    for (bool loops : { false, true })
+    {
+        const EngineParams p { .sizeMs = 337, .density = 7, .positionMs = 611, .texture = 0.4f, .freezeLoops = loops };
+        const auto reference = renderFrozen (p, in, pattern, {}, 480);
+        for (int block : { 32, 96, 4800 })
+            CHECK (renderFrozen (p, in, pattern, {}, block).left == reference.left);
+    }
+}
+
 TEST_CASE ("isFrozen reports the state for the interface")
 {
     auto e = makeEngine ({});

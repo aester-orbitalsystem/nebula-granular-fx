@@ -656,9 +656,7 @@ void GrainEngine::updateFreeze()
             recorder.follow();
     }
 
-    const auto needed = std::max ({ static_cast<std::int64_t> (grainDelay()), static_cast<std::int64_t> (longestLength()),
-                                    params.freezeLoops ? loopLength() + recorder.fadeLength() : std::int64_t { 0 } });
-    if (params.freeze && recorder.canFreeze (needed))
+    if (params.freeze && recorder.canFreeze (historyForFreeze()))
     {
         frozenStretch = stretchDelay();
         frozenRoam = roamDelay();
@@ -693,6 +691,29 @@ void GrainEngine::updateFreeze()
         recorder.stopLoop (end - recorder.heldTime());
     }
     updateTiming();
+}
+
+// What has to be recorded before FREEZE can begin.
+std::int64_t GrainEngine::historyForFreeze() const
+{
+    return std::max ({ static_cast<std::int64_t> (grainDelay()), static_cast<std::int64_t> (longestLength()),
+                       params.freezeLoops ? loopLength() + recorder.fadeLength() : std::int64_t { 0 } });
+}
+
+// FREEZE may have to wait for more sound, or for the last grain of the freeze before. A segment ends there, so the
+// moment does not depend on the host's buffer size.
+int GrainEngine::untilFreezeCanChange() const
+{
+    std::int64_t left = maxSegment;
+    if (recorder.isReleased())
+    {
+        for (const auto& g : grains)
+            if (g.active() && g.readsHeld)
+                left = std::min (left, static_cast<std::int64_t> (g.fadeRemaining > 0 ? std::min (g.fadeRemaining, g.length - g.age) : g.length - g.age));
+    }
+    else if (params.freeze && ! recorder.isFrozen())
+        left = std::min (left, recorder.untilHistory (historyForFreeze()));
+    return static_cast<int> (std::max<std::int64_t> (left, 1));
 }
 
 void GrainEngine::startLoop()
@@ -1106,11 +1127,13 @@ void GrainEngine::process (const float* const* input, int numInputs,
             moveAfterimage();
             haloMixer.advance();
             tideMixer.advance (tideCycles());
+            updateLookahead();   // TIDE may have started or stopped
         }
         updateFreeze();
         int most = std::min ({ maxSegment, untilModulation, numSamples - offset });
         if (freezeWaits())
             most = std::min (most, clock.untilLine (freezeStep(), freezeLookahead()));
+        most = std::min (most, untilFreezeCanChange());
         int n = most;
         if (params.sync)
         {

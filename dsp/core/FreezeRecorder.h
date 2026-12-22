@@ -72,6 +72,15 @@ public:
         return state == State::following && time >= historyNeeded && (missingFrom >= missingTo || time - missingTo >= historyNeeded);
     }
 
+    // Samples after which canFreeze() may turn true, at least 1.
+    std::int64_t untilHistory (std::int64_t historyNeeded) const
+    {
+        std::int64_t left = historyNeeded - time;
+        if (missingFrom < missingTo)   // catching up adds to the history at both ends
+            left = std::max (left, std::min (historyNeeded - (time - missingTo), missingTo - missingFrom) / (catchUpSpeed + 1));
+        return std::max<std::int64_t> (1, left);
+    }
+
     void freeze()
     {
         state = State::frozen;

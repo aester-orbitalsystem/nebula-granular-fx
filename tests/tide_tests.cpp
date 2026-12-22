@@ -189,7 +189,7 @@ TEST_CASE ("in SYNC the grains stay on the grid, also what MEMORY returns")
     addNote (in, 440, 1.0, 0.05);
     auto p = tidal (0, 0.001f);
     p.sync = true;
-    p.sizeNote = { .quarters = 0.25 };
+    p.sizeNote = { .quarters = 0.0625 };   // no overlap, so a late grain is heard
     p.densityNote = { .quarters = 1.0 };
     p.positionNote = { .quarters = 1.0 };
     p.memory = 1;
@@ -211,6 +211,33 @@ TEST_CASE ("TIDE does not depend on the host's buffer size")
     const auto reference = play (p, in, 512);
     for (int block : { 1, 37, 4096 })
         CHECK (play (p, in, block).left == reference.left);
+}
+
+TEST_CASE ("in SYNC, TIDE can start at any moment and the buffer size does not matter")
+{
+    const auto in = tone (150, 0.7);
+    auto p = tidal (100, 0.7f, 0.5f, 2);
+    p.sync = true;
+    p.sizeNote = { .quarters = 0.0625 };   // no overlap, so a late grain is heard
+    p.densityNote = { .quarters = 0.0625 };
+    p.positionNote = { .quarters = 0.5 };
+    for (std::size_t start = 9600; start < 9600 + 1536; start += 256)
+    {
+        CAPTURE (start);
+        const auto played = [&] (int block)
+        {
+            const auto song = songAt (120);
+            auto off = p;
+            off.algorithm = Algorithm::off;
+            return play (off, in, block, [&, now = p] (GrainEngine& e, std::size_t at) mutable
+            {
+                song (e, at);
+                now.algorithm = at < start ? Algorithm::off : Algorithm::tide;
+                e.setParams (now);
+            }).left;
+        };
+        CHECK (played (64) == played (16));
+    }
 }
 
 TEST_CASE ("the level stays within 3 dB over FLOW, SWELL and WAVES")

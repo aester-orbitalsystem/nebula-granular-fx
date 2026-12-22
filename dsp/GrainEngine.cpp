@@ -1157,7 +1157,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
         if (freezeWaits())
             most = std::min (most, clock.untilLine (freezeStep(), freezeLookahead()));
         most = std::min (most, untilFreezeCanChange());
-        int n = most;
+        int n = 0;
         if (params.sync)
         {
             while (clock.isDue())

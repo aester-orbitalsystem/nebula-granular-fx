@@ -20,7 +20,6 @@ inline const juce::Colour ink { 0xffece7f6 };
 inline const juce::Colour muted { 0xffa79fbc };
 inline const juce::Colour line { 0xff352d49 };
 inline const juce::Colour strongLine { 0xff4a4260 };
-inline const juce::Colour track { 0xff3a3448 };
 inline const juce::Colour accent { 0xffb47cf5 };
 inline const juce::Colour accentFill { 0xff33214f };
 inline const juce::Colour ring { 0xff2a2536 };        // of a knob and of MIX

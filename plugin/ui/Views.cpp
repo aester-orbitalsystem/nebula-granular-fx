@@ -36,7 +36,7 @@ void layOutPanel (juce::Rectangle<int> panel, juce::Component& leftBox, juce::Co
     const int width = row.getWidth() / static_cast<int> (knobs.size());
     for (auto* knob : knobs)
         knob->setBounds (row.removeFromLeft (width));
-    area.removeFromBottom (34);
+    area.removeFromBottom (26);
     auto boxes = area.removeFromBottom (36);
     leftBox.setBounds (boxes.removeFromLeft ((boxes.getWidth() - 20) / 2));
     rightBox.setBounds (boxes.withTrimmedLeft (20));
@@ -60,7 +60,7 @@ void drawBoxName (juce::Graphics& g, const juce::Component& box)
 
 juce::Rectangle<float> pictureArea (const juce::Component& panel, const juce::Component& box)
 {
-    return panel.getLocalBounds().toFloat().reduced (28.0f, 0.0f).withTop (64.0f).withBottom (static_cast<float> (box.getY()) - 48.0f);
+    return panel.getLocalBounds().toFloat().reduced (28.0f, 0.0f).withTop (60.0f).withBottom (static_cast<float> (box.getY()) - 40.0f);
 }
 }
 
@@ -222,6 +222,56 @@ void LfoPanel::drawCurve (juce::Graphics& g, juce::Rectangle<float> area) const
     g.strokePath (curve, juce::PathStrokeType { 2.0f, juce::PathStrokeType::curved });
 }
 
+GrainPanel::GrainPanel (NebulaProcessor& p)
+    : shape ("SHAPE", p.parameter (id::shape), inSignedPercent, centred (panelKnob)),
+      reverse ("REVERSE", p.parameter (id::reverse), inPercent, panelKnob),
+      memory ("MEMORY", p.parameter (id::memory), inPercent, panelKnob),
+      stretch ("STRETCH", p.parameter (id::stretch), inPercent, panelKnob),
+      stretchTime ("RETURN", p.parameter (id::stretchTime), inMs, panelKnob)
+{
+    setTitle ("GRAIN");
+    shape.setModTarget (ModTarget::shape);
+    reverse.setModTarget (ModTarget::reverse);
+    memory.setModTarget (ModTarget::memory);
+    stretch.setModTarget (ModTarget::stretch);
+    stretchTime.setSyncedParameter (p.parameter (id::stretchTimeNote));
+    for (auto* knob : { &shape, &reverse, &memory, &stretch, &stretchTime })
+        addAndMakeVisible (knob);
+    shape.onChange = [this] { repaint(); };
+}
+
+void GrainPanel::showModulation (const Modulation& modulation, const MovedTargets& moved)
+{
+    for (auto* knob : { &shape, &reverse, &memory, &stretch })
+        knob->showModulation (modulation, moved);
+}
+
+void GrainPanel::resized()
+{
+    auto row = getLocalBounds().withTrimmedLeft (300).withTrimmedRight (28).withSizeKeepingCentre (getWidth() - 328, shape.height());
+    row.setX (300);
+    const int width = row.getWidth() / 5;
+    for (auto* knob : { &shape, &reverse, &memory, &stretch, &stretchTime })
+        knob->setBounds (row.removeFromLeft (width));
+}
+
+// The picture is the window of a 120 ms grain.
+void GrainPanel::paint (juce::Graphics& g)
+{
+    drawPanel (g, *this);
+    const juce::Rectangle<float> area { 28.0f, 62.0f, 240.0f, static_cast<float> (getHeight()) - 90.0f };
+    g.setColour (colour::line);
+    g.fillRect (area.withTop (area.getBottom() - 1.0f));
+    Grain grain;
+    grain.peak = windowPeak (2.0f * shape.proportion() - 1.0f, 120.0);
+    juce::Path window;
+    window.startNewSubPath (area.getBottomLeft());
+    for (int i = 1; i <= 240; ++i)
+        window.lineTo (area.getX() + static_cast<float> (i), area.getBottom() - area.getHeight() * grain.window (i / 240.0));
+    g.setColour (colour::accent);
+    g.strokePath (window, juce::PathStrokeType { 2.0f, juce::PathStrokeType::curved });
+}
+
 AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
     : type ("TYPE", p.parameter (id::algorithm), menuLook),
       reverse ("REVERSE", p.parameter (id::driftReverse)),
@@ -298,8 +348,9 @@ void AlgorithmPanel::drawCurrents (juce::Graphics& g, juce::Rectangle<float> are
     }
 }
 
-AdvView::AdvView (NebulaProcessor& p, juce::LookAndFeel& menuLook) : algorithm (p, menuLook), first (p, 1, menuLook), second (p, 2, menuLook)
+AdvView::AdvView (NebulaProcessor& p, juce::LookAndFeel& menuLook) : grain (p), algorithm (p, menuLook), first (p, 1, menuLook), second (p, 2, menuLook)
 {
+    addAndMakeVisible (grain);
     addAndMakeVisible (algorithm);
     addAndMakeVisible (first);
     addAndMakeVisible (second);
@@ -307,6 +358,7 @@ AdvView::AdvView (NebulaProcessor& p, juce::LookAndFeel& menuLook) : algorithm (
 
 void AdvView::setSynced (bool synced)
 {
+    grain.setSynced (synced);
     algorithm.setSynced (synced);
     first.setSynced (synced);
     second.setSynced (synced);
@@ -316,6 +368,8 @@ void AdvView::resized()
 {
     constexpr int gap = 14;
     auto area = getLocalBounds().withTrimmedLeft (36).withTrimmedRight (36).withTrimmedTop (92).withTrimmedBottom (30);
+    grain.setBounds (area.removeFromTop (180));
+    area.removeFromTop (gap);
     const int width = (area.getWidth() - 2 * gap) / 3;
     algorithm.setBounds (area.removeFromLeft (width));
     second.setBounds (area.removeFromRight (width));

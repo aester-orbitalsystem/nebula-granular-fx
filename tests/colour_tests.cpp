@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <limits>
+#include <utility>
 
 using namespace test;
 
@@ -284,5 +285,66 @@ TEST_CASE ("DRIFT works together with the base controls")
             CHECK (peak (a) <= 1.0f);
             CHECK (rms (a) > 0.01);
             CHECK (rms (a, a.size() - 48000) < 0.01);
+        }
+}
+
+TEST_CASE ("LFOs move SHAPE, REVERSE, MEMORY and STRETCH like the controls do")
+{
+    // A square LFO that stays in its first half for the whole render is the same as turning the control.
+    const auto in = tone (220, 4);
+    struct Row { nebula::ModTarget target; float nebula::EngineParams::* control; };
+    for (auto [target, control] : { Row { nebula::ModTarget::shape, &nebula::EngineParams::shape }, Row { nebula::ModTarget::reverse, &nebula::EngineParams::reverse },
+                                    Row { nebula::ModTarget::memory, &nebula::EngineParams::memory }, Row { nebula::ModTarget::stretch, &nebula::EngineParams::stretch } })
+    {
+        CAPTURE (static_cast<int> (target));
+        nebula::EngineParams turned;
+        turned.*control = 0.5f;
+        nebula::EngineParams moved;
+        moved.lfos[0] = { .target = target, .shape = nebula::LfoShape::square, .rateHz = 0.01f, .depth = 0.5f };
+        const auto a = play (turned, in).left, b = play (moved, in).left;
+        // MEMORY starts with a ramp, so only the levels are compared.
+        CHECK (levelDifference (a, b) < 0.5);
+        CHECK (b != play ({}, in).left);
+    }
+}
+
+TEST_CASE ("LFOs on SHAPE, REVERSE, MEMORY and STRETCH do not depend on the buffer size")
+{
+    const auto in = tone (220, 3);
+    for (auto [one, two] : { std::pair { nebula::ModTarget::shape, nebula::ModTarget::memory },
+                             std::pair { nebula::ModTarget::reverse, nebula::ModTarget::stretch } })
+        for (bool sync : { false, true })
+        {
+            CAPTURE (static_cast<int> (one));
+            CAPTURE (sync);
+            auto p = wet();
+            p.sync = sync;
+            p.lfos[0] = { .target = one, .rateHz = 1.3f, .depth = 1.0f };
+            p.lfos[1] = { .target = two, .rateHz = 0.7f, .depth = 1.0f };
+            CHECK (play (p, in, 512).left == play (p, in, 37).left);
+        }
+}
+
+TEST_CASE ("the reported tail lasts as long as the sound")
+{
+    for (float memory : { 0.0f, 0.5f, 0.8f })
+        for (float texture : { 0.0f, 1.0f })
+        {
+            CAPTURE (memory);
+            CAPTURE (texture);
+            nebula::EngineParams p;
+            p.memory = memory;
+            p.texture = texture;
+            p.stretch = 0.5f;
+            nebula::GrainEngine e;
+            e.prepare ({});
+            e.setParams (p);
+            e.reset();
+            const double tail = e.tailSeconds();
+            auto in = tone (220, 3);
+            const double before = peak (in);
+            in.resize (in.size() + static_cast<std::size_t> ((tail + 1.0) * 48000.0));
+            const auto out = render (e, in, in, 512).left;
+            CHECK (peak (Mono (out.end() - 48000, out.end())) < 0.002 * before);
         }
 }

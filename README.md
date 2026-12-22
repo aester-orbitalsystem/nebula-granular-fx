@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 6: the grain engine, SYNC, two LFOs, DRIFT, the first of nine ORBITAL algorithms, and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
+This is stage 7: the grain engine with SHAPE, REVERSE, MEMORY and STRETCH, SYNC, two LFOs, DRIFT, the first of nine ORBITAL algorithms, and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
 
 ## Build and test
 
@@ -65,7 +65,7 @@ The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed
 | SHAPE | The window of each grain, from a swell (-100 %) through even (0) to a sharp attack (100 %) |
 | REVERSE | Share of the grains that read their excerpt from its end to its start |
 | MEMORY | How much of the grains is recorded again. Each pass is softer, darker and more diffuse. The return pauses while frozen |
-| STRETCH | How much slower the reading point moves than the input. It returns to the present after a set time, or note length in SYNC. No effect while frozen |
+| STRETCH | How much slower the reading point moves than the input. RETURN sets when it comes back to the present: a time, or a note length in SYNC. No effect while frozen |
 | MIX | Dry to wet |
 | SYNC | Starts grains on the song's grid. See below |
 
@@ -105,13 +105,13 @@ A new algorithm changes what `GrainEngine::nextShift()` returns when a grain sta
 
 ### Modulation
 
-Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH or WANDER. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
+Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY or STRETCH. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
 
 | Target | At 100% depth, in FREE | In SYNC |
 | --- | --- | --- |
 | SIZE, DENSITY | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25% depth nothing moves |
 | POSITION, REACH | From 0 to twice the value | The same. POSITION moves in steps of a quarter of its value |
-| TEXTURE, MIX, WANDER | Up to 100 points up and down | The same |
+| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH | Up to 100 points up and down | The same |
 
 RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation. PITCH is not a target yet.
 

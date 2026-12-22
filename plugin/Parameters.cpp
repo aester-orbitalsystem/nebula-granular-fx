@@ -91,7 +91,7 @@ float indexOfNote (double quarters, int from = 0)
 namespace
 {
 // In the order of ModTarget and LfoShape. Add new ones at the end, because projects store the index.
-const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander" };
+const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch" };
 const juce::StringArray algorithmNames { "Off", "Drift" };   // in the order of Algorithm
 const juce::StringArray shapeNames { "Sine", "Triangle", "Ramp up", "Ramp down", "Square" };
 
@@ -131,6 +131,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         notes (id::driftRateNote, "Drift Rate (Sync)", "2 BARS", quarterNote),
         number (id::driftWander, "Drift Wander", { 0.0f, 100.0f, 0.1f }, 50.0f, "%"),
         std::make_unique<SwitchParameter> (id::driftReverse, "Drift Reverse"),
+        number (id::shape, "Shape", { -100.0f, 100.0f, 0.1f }, 0.0f, "%"),
+        number (id::reverse, "Reverse", { 0.0f, 100.0f, 0.1f }, 0.0f, "%"),
+        number (id::memory, "Memory", { 0.0f, 100.0f, 0.1f }, 0.0f, "%"),
+        number (id::stretch, "Stretch", { 0.0f, 90.0f, 0.1f }, 0.0f, "%"),
+        number (id::stretchTime, "Stretch Return", range (50.0f, 8000.0f, 1000.0f, 0.1f), 2000.0f, "ms"),
+        notes (id::stretchTimeNote, "Stretch Return (Sync)", "1 BAR"),
     };
     addLfo (layout, 1);
     addLfo (layout, 2);
@@ -156,6 +162,10 @@ float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool s
         case ModTarget::texture:  return place (value + 100.0f * m.texture);
         case ModTarget::mix:      return place (value + 100.0f * m.mix);
         case ModTarget::wander:   return place (value + 100.0f * m.wander);
+        case ModTarget::shape:    return place (value + 100.0f * m.shape);
+        case ModTarget::reverse:  return place (value + 100.0f * m.reverse);
+        case ModTarget::memory:   return place (value + 100.0f * m.memory);
+        case ModTarget::stretch:  return place (value + 100.0f * m.stretch);
         case ModTarget::off:      break;
     }
     return p.getValue();
@@ -200,6 +210,12 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
       driftRateNote (*state.getRawParameterValue (id::driftRateNote.getParamID())),
       driftWander (*state.getRawParameterValue (id::driftWander.getParamID())),
       driftReverse (*state.getRawParameterValue (id::driftReverse.getParamID())),
+      shape (*state.getRawParameterValue (id::shape.getParamID())),
+      reverse (*state.getRawParameterValue (id::reverse.getParamID())),
+      memory (*state.getRawParameterValue (id::memory.getParamID())),
+      stretch (*state.getRawParameterValue (id::stretch.getParamID())),
+      stretchTime (*state.getRawParameterValue (id::stretchTime.getParamID())),
+      stretchTimeNote (*state.getRawParameterValue (id::stretchTimeNote.getParamID())),
       lfos { LfoReader { state, 1 }, LfoReader { state, 2 } }
 {
 }
@@ -224,7 +240,13 @@ EngineParams ParameterReader::read() const
                         .reachNote = noteAt (driftReachNote, withZero),
                         .rateNote = noteAt (driftRateNote, quarterNote),
                         .reverse = driftReverse > 0.5f },
-             .lfos = { lfos[0].read(), lfos[1].read() } };
+             .lfos = { lfos[0].read(), lfos[1].read() },
+             .shape = shape / 100.0f,
+             .reverse = reverse / 100.0f,
+             .memory = memory / 100.0f,
+             .stretch = stretch / 100.0f,
+             .stretchMs = stretchTime,
+             .stretchNote = noteAt (stretchTimeNote) };
 }
 
 } // namespace nebula

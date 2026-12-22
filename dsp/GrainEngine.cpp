@@ -22,10 +22,11 @@ constexpr double textureExtraSeconds = 1.2;
 constexpr double textureSteps = 4.0;     // in SYNC it goes back by whole steps instead
 constexpr float textureLevels = 0.7f;    // how much quieter some grains get
 constexpr double reverseSpreadSeconds = 0.02;
-constexpr double sharpestMs = 3.0;       // shortest rise or fall that SHAPE makes
 constexpr double alignReachSeconds = 0.012;
 constexpr double alignSpanSeconds = 0.02;
 constexpr double alignIntervalSeconds = 0.005;   // grains closer than this are not aligned, to save CPU
+constexpr float mostStretch = 0.9f;
+constexpr double longestTailSeconds = 60.0;
 constexpr float alignedTexture = 0.1f;   // above this, grains are meant to be unrelated
 
 double textureSpread (float texture)
@@ -58,13 +59,6 @@ float gainForOverlap (float overlap, double spreadSeconds, float reverse, bool f
     const float sumOfRelated = 0.5f * overlap;                  // mean of a Hann window
     const float sumOfUnrelated = std::sqrt (0.375f * overlap);  // mean square of a Hann window
     return 1.0f / std::max (1.0f, sumOfUnrelated + related * (sumOfRelated - sumOfUnrelated));
-}
-
-float windowPeak (float shape, double lengthMs)
-{
-    const double sharpest = std::min (0.5, sharpestMs / lengthMs);
-    const auto edge = static_cast<float> (0.5 * std::pow (sharpest / 0.5, std::abs (static_cast<double> (shape))));
-    return shape < 0.0f ? 1.0f - edge : edge;
 }
 
 // Random level for one grain. The average energy stays the same.
@@ -126,10 +120,9 @@ void GrainEngine::setParams (const EngineParams& p)
     params.shape = limit (p.shape, -1.0f, 1.0f, defaults.shape);
     params.reverse = limit (p.reverse, 0.0f, 1.0f, defaults.reverse);
     params.memory = limit (p.memory, 0.0f, 1.0f, defaults.memory);
-    params.stretch = limit (p.stretch, 0.0f, 0.9f, defaults.stretch);
+    params.stretch = limit (p.stretch, 0.0f, mostStretch, defaults.stretch);
     params.stretchMs = limit (p.stretchMs, 50.0f, 8000.0f, defaults.stretchMs);
     params.stretchNote = p.stretchNote;
-    memory.set (params.memory, params.freeze);
     params.sizeNote = p.sizeNote;
     params.densityNote = p.densityNote;
     params.positionNote = p.positionNote;
@@ -248,7 +241,12 @@ void GrainEngine::updateTiming()
     texture = std::clamp (params.texture + modulation.texture, 0.0f, 1.0f);
     wetAmount = std::clamp (params.mix + modulation.mix, 0.0f, 1.0f);
     mix.setTarget (wetAmount);
-    grainGain = gainForOverlap (static_cast<float> (overlap), levelSpread (texture, params.sync), params.reverse, params.freeze);
+    shape = std::clamp (params.shape + modulation.shape, -1.0f, 1.0f);
+    reverse = std::clamp (params.reverse + modulation.reverse, 0.0f, 1.0f);
+    stretch = std::clamp (params.stretch + modulation.stretch, 0.0f, mostStretch);
+    returned = std::clamp (params.memory + modulation.memory, 0.0f, 1.0f);
+    memory.set (returned, params.freeze);
+    grainGain = gainForOverlap (static_cast<float> (overlap), levelSpread (texture, params.sync), reverse, params.freeze);
     updateDrift();
 }
 
@@ -379,9 +377,9 @@ int GrainEngine::longestLength() const
 // there STRETCH does nothing.
 double GrainEngine::stretchDelay() const
 {
-    if (params.stretch <= 0.0f || recorder.isFrozen())
+    if (stretch <= 0.0f || recorder.isFrozen())
         return 0.0;
-    const double amount = static_cast<double> (params.stretch);
+    const double amount = static_cast<double> (stretch);
     if (! params.sync)
         return amount * stretchTime;
     const double window = params.stretchNote.inQuarters (clock.quartersPerBar());
@@ -458,7 +456,7 @@ void GrainEngine::startGrain()
         return;
 
     const bool frozen = recorder.isFrozen();
-    const bool reversed = direction < params.reverse;
+    const bool reversed = direction < reverse;
     int length = grainLength;
     double spread = spreadSeconds (frozen) * config.sampleRate * static_cast<double> (place);
     if (params.sync)
@@ -488,7 +486,7 @@ void GrainEngine::startGrain()
     *slot = Grain {};
     slot->startTime = (frozen ? recorder.heldTime() : recorder.now()) - static_cast<std::int64_t> (std::llround (delay));
     slot->length = length;
-    slot->peak = windowPeak (params.shape, length * 1000.0 / config.sampleRate);
+    slot->peak = windowPeak (shape, length * 1000.0 / config.sampleRate);
     slot->readsHeld = frozen;
     // The end of its excerpt has to be recorded before a grain can start there, and its start must not be
     // overwritten before the grain gets to it.
@@ -500,7 +498,7 @@ void GrainEngine::startGrain()
     lastStart = slot->startTime;
     lastBegan = frozen || slot->backwards ? -1 : recorder.now();
     const float gain = variedLevel (texture, loudness)
-                     * (shift.spreadSeconds > 0.0 ? gainForOverlap (static_cast<float> (overlap), levelSpread (texture, params.sync) + shift.spreadSeconds, params.reverse, params.freeze)
+                     * (shift.spreadSeconds > 0.0 ? gainForOverlap (static_cast<float> (overlap), levelSpread (texture, params.sync) + shift.spreadSeconds, reverse, params.freeze)
                                                   : grainGain);
     slot->gainLeft = gain * std::sqrt (1.0f - pan);
     slot->gainRight = gain * std::sqrt (1.0f + pan);
@@ -618,6 +616,18 @@ int GrainEngine::activeGrains() const
 float GrainEngine::effectiveSizeMs() const
 {
     return static_cast<float> (grainLength * 1000.0 / config.sampleRate);
+}
+
+double GrainEngine::tailSeconds() const
+{
+    const double window = params.sync ? params.stretchNote.inQuarters (clock.quartersPerBar()) / clock.quartersPerSample() / config.sampleRate
+                                      : params.stretchMs / 1000.0;
+    const double spread = params.sync ? textureSteps * texture * grainInterval / config.sampleRate : textureSpread (texture);
+    const double furthest = std::min ((effectivePositionMs() + effectiveReachMs()) / 1000.0 + stretch * window + spread, longestDelay() / config.sampleRate);
+    // Enough passes through MEMORY to fall by 60 dB. Every pass takes one delay and one grain.
+    const double once = furthest + longestLength() / config.sampleRate;
+    const double passes = std::max (1.0, std::log (0.001) / std::log (static_cast<double> (std::clamp (MemoryLoop::mostReturned * returned, 1.0e-6f, 0.99f))));
+    return std::min (once * passes, std::max (once, longestTailSeconds)) + 0.5;
 }
 
 float GrainEngine::effectiveReachMs() const { return static_cast<float> (reach * 1000.0 / config.sampleRate); }

@@ -90,6 +90,9 @@ public:
     // minimum delay.
     float effectivePositionMs() const;
     float effectiveSizeMs() const;
+    // How long sound can go on after the input stops.
+    double tailSeconds() const;
+
     float effectiveReachMs() const;   // how far DRIFT goes past the position above
 
     bool isFrozen() const { return recorder.isFrozen(); }
@@ -134,6 +137,7 @@ private:
     double overlap = 0.0;         // after modulation, like the next two
     float texture = 0.0f;
     float wetAmount = 0.0f;
+    float shape = 0.0f, reverse = 0.0f, stretch = 0.0f, returned = 0.0f;   // after modulation
     std::array<FreePhase, 2> phases;
     double reach = 0.0;             // samples, after modulation and limits
     double reachStep = 0.0;         // samples, or 0 to glide

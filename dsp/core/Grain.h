@@ -38,6 +38,14 @@ private:
 
 inline const WindowTable hannWindow;
 
+// Where the window of a grain is loudest. shape is from -1, a swell, to 1, an attack of at least 3 ms.
+inline float windowPeak (float shape, double lengthMs)
+{
+    const double sharpest = std::min (0.5, 3.0 / lengthMs);
+    const auto edge = static_cast<float> (0.5 * std::pow (sharpest / 0.5, std::abs (static_cast<double> (shape))));
+    return shape < 0.0f ? 1.0f - edge : edge;
+}
+
 // One short, windowed excerpt of the recording, always at its original speed.
 // Its settings are fixed when it starts.
 struct Grain

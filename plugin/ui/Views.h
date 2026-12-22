@@ -57,6 +57,20 @@ private:
     Knob rate, depth, phase;
 };
 
+// What the grains are made of: their window, direction, memory and stretch. One row across ADV.
+class GrainPanel final : public juce::Component
+{
+public:
+    explicit GrainPanel (NebulaProcessor&);
+    void setSynced (bool synced) { stretchTime.setSynced (synced); }
+    void showModulation (const Modulation&, const MovedTargets&);
+    void resized() override;
+    void paint (juce::Graphics&) override;
+
+private:
+    Knob shape, reverse, memory, stretch, stretchTime;
+};
+
 // The ORBITAL algorithm in use and its settings. DRIFT is the only one so far.
 class AlgorithmPanel final : public juce::Component
 {
@@ -76,16 +90,17 @@ private:
     bool synced = false;
 };
 
-// For now ADV holds only what exists in the engine: the algorithm and the two LFOs.
+// For now ADV holds only what exists in the engine: the grains, the algorithm and the two LFOs.
 class AdvView final : public juce::Component
 {
 public:
     AdvView (NebulaProcessor&, juce::LookAndFeel& menuLook);
     void setSynced (bool);
-    void showModulation (const Modulation& m, const MovedTargets& moved) { algorithm.showModulation (m, moved); }
+    void showModulation (const Modulation& m, const MovedTargets& moved) { grain.showModulation (m, moved); algorithm.showModulation (m, moved); }
     void resized() override;
 
 private:
+    GrainPanel grain;
     AlgorithmPanel algorithm;
     LfoPanel first, second;
 };

@@ -36,7 +36,8 @@ const char* usage =
     "  --size-note n      1/64 to 1/2, with D for dotted or T for triplet, 1 BAR, 2 BARS, 4 BARS (1/8)\n"
     "  --density-note n   one grain every n (1/8)\n"
     "  --position-note n  (1/4), or 0\n"
-    "  --lfo-target 0..7  off, size, density, position, texture, mix, reach, wander (0)\n"
+    "  --lfo-target 0..11  off, size, density, position, texture, mix, reach, wander,\n"
+    "                     shape, reverse, memory, stretch (0)\n"
     "  --lfo-shape 0..4   sine, triangle, ramp up, ramp down, square (0)\n"
     "  --lfo-rate Hz      (0.5), or with --bpm: --lfo-note n (1 BAR)\n"
     "  --lfo-depth -1..1  (0.5)\n"
@@ -134,7 +135,7 @@ int main (int argc, char** argv)
     params.drift.rateHz = static_cast<float> (options["--drift-rate"]);
     params.drift.wander = static_cast<float> (options["--drift-wander"]);
     params.drift.reverse = options["--drift-reverse"] >= 0.5;
-    params.lfos[0].target = static_cast<nebula::ModTarget> (std::clamp (static_cast<int> (options["--lfo-target"]), 0, 7));
+    params.lfos[0].target = static_cast<nebula::ModTarget> (std::clamp (static_cast<int> (options["--lfo-target"]), 0, static_cast<int> (nebula::numModTargets) - 1));
     params.lfos[0].shape = static_cast<nebula::LfoShape> (std::clamp (static_cast<int> (options["--lfo-shape"]), 0, 4));
     params.lfos[0].rateHz = static_cast<float> (options["--lfo-rate"]);
     params.lfos[0].depth = static_cast<float> (options["--lfo-depth"]);

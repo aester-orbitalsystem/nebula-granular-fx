@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cstddef>
 
 namespace nebula
@@ -92,20 +93,18 @@ public:
     // What the LFOs add now, for the controls. Always up to date, even while the picture is closed.
     Modulation modulation() const
     {
-        return { size.load (relaxed), density.load (relaxed), position.load (relaxed), textureShift.load (relaxed),
-                 mixShift.load (relaxed), reach.load (relaxed), wander.load (relaxed) };
+        std::array<float, numShifts> values;
+        for (std::size_t i = 0; i < numShifts; ++i)
+            values[i] = shifts[i].load (relaxed);
+        return std::bit_cast<Modulation> (values);
     }
 
     // Audio thread.
     void setModulation (const Modulation& m)
     {
-        size.store (m.size, relaxed);
-        density.store (m.density, relaxed);
-        position.store (m.position, relaxed);
-        textureShift.store (m.texture, relaxed);
-        mixShift.store (m.mix, relaxed);
-        reach.store (m.reach, relaxed);
-        wander.store (m.wander, relaxed);
+        const auto values = std::bit_cast<std::array<float, numShifts>> (m);
+        for (std::size_t i = 0; i < numShifts; ++i)
+            shifts[i].store (values[i], relaxed);
     }
     bool wantsData() const { return isOpen.load (std::memory_order_acquire); }
     void grainStarted (const GrainEvent& event) { grains.push (&event, 1); }
@@ -122,6 +121,7 @@ public:
     }
 
 private:
+    static constexpr std::size_t numShifts = sizeof (Modulation) / sizeof (float);
     static constexpr auto relaxed = std::memory_order_relaxed;
 
     SpscQueue<float, audioCapacity> audio;
@@ -130,7 +130,7 @@ private:
     std::atomic<double> sampleRate { 48000.0 };
     std::atomic<float> sizeMs { 0.0f }, overlap { 0.0f }, texture { 0.0f }, mix { 0.0f }, pitchSemitones { 0.0f };
     std::atomic<bool> freeze { false };
-    std::atomic<float> size { 0.0f }, density { 0.0f }, position { 0.0f }, textureShift { 0.0f }, mixShift { 0.0f }, reach { 0.0f }, wander { 0.0f };
+    std::array<std::atomic<float>, numShifts> shifts {};
 };
 
 } // namespace nebula

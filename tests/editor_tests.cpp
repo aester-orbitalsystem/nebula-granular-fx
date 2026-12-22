@@ -199,6 +199,16 @@ TEST_CASE ("a control that an LFO moves shows where it is now, and keeps its own
     CHECK ((moved == doctest::Approx (note.getValueForText ("1/4")) || moved == doctest::Approx (note.getValueForText ("1/16"))));
 }
 
+TEST_CASE ("the grain colours are off at first, and SYNC gives RETURN a note")
+{
+    Window w;
+    for (const char* id : { "shape", "reverse", "memory", "stretch" })
+        CHECK (w.value (id).text() == "0 %");
+    CHECK (w.value ("stretchTime").text() == "2.00 s");
+    dynamic_cast<juce::Button&> (w.control ("sync")).setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.value ("stretchTime").text() == "1 BAR");
+}
+
 TEST_CASE ("no algorithm is active at first, and choosing DRIFT shows its settings")
 {
     Window w;

@@ -20,6 +20,7 @@ class MemoryLoop
 {
 public:
     static constexpr int returnDelay = 64;
+    static constexpr float mostReturned = 0.92f;
 
     void prepare (double sampleRate)
     {
@@ -92,7 +93,6 @@ public:
     }
 
 private:
-    static constexpr float mostReturned = 0.92f;
     static constexpr float diffusion = 0.6f;
     static constexpr double drainSeconds = 2.0;
     // Four per side, with different lengths so that the sides drift apart.

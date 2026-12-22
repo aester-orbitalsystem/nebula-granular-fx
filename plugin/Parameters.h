@@ -30,6 +30,13 @@ inline const juce::ParameterID driftRateNote { "driftRateNote", 1 };
 inline const juce::ParameterID driftWander { "driftWander", 1 };
 inline const juce::ParameterID driftReverse { "driftReverse", 1 };
 
+inline const juce::ParameterID shape { "shape", 1 };
+inline const juce::ParameterID reverse { "reverse", 1 };
+inline const juce::ParameterID memory { "memory", 1 };
+inline const juce::ParameterID stretch { "stretch", 1 };
+inline const juce::ParameterID stretchTime { "stretchTime", 1 };
+inline const juce::ParameterID stretchTimeNote { "stretchTimeNote", 1 };
+
 // lfo is 1 or 2. For example, lfo (2, "Depth") is "lfo2Depth".
 inline juce::ParameterID lfo (int number, const char* setting) { return { "lfo" + juce::String (number) + setting, 1 }; }
 }
@@ -79,6 +86,12 @@ private:
     const std::atomic<float>& driftRateNote;
     const std::atomic<float>& driftWander;
     const std::atomic<float>& driftReverse;
+    const std::atomic<float>& shape;
+    const std::atomic<float>& reverse;
+    const std::atomic<float>& memory;
+    const std::atomic<float>& stretch;
+    const std::atomic<float>& stretchTime;
+    const std::atomic<float>& stretchTimeNote;
     std::array<LfoReader, 2> lfos;
 };
 

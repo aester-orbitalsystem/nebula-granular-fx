@@ -12,6 +12,7 @@
 #include "output/Limiter.h"
 #include "output/LinearRamp.h"
 #include "output/MemoryLoop.h"
+#include "output/StereoField.h"
 #include "scheduler/GrainScheduler.h"
 #include "scheduler/GridClock.h"
 #include "scheduler/NoteDivision.h"
@@ -62,6 +63,22 @@ struct EngineParams
     AfterimageParams afterimage {};
 
     bool freezeLoops = false;   // FREEZE repeats the last bar instead of holding one moment
+
+    // Parts of TEXTURE on their own, 0 to 1. TEXTURE adds to both.
+    float spread = 0.0f;    // grains apart in stereo
+    float jitter = 0.0f;    // uneven lengths, levels and, in FREE, starts
+    float rangeMs = 0.0f;   // grains read from POSITION to this much further back. TEXTURE adds to it.
+    NoteLength rangeNote {};   // the same in SYNC, in steps on the grid
+
+    float roam = 0.0f;      // the place where grains read slowly moves back and forth by itself, 0 to 1
+
+    // The stereo image of the processed sound.
+    float width = 1.0f;      // 0 = mono, 2 = twice as wide
+    float pan = 0.0f;        // -1 to 1
+    float monoLowHz = 0.0f;  // below this the sound is mono. Off below 20.
+
+    float inGain = 1.0f;     // before the recording and the dry signal
+    float outGain = 1.0f;    // after MIX
 };
 
 struct EngineConfig
@@ -169,13 +186,20 @@ private:
     double grainDelay() const;
     double longestDelay() const;
     double spreadSeconds (bool frozen) const;
+    double unrelatedSeconds() const;
+    bool readsOneMoment() const;
+    double rangeSteps() const { return params.sync && range >= 1.0 ? std::floor (range / rangeStep + 1.0e-6) : 0.0; }
+    double longestRoam() const;
+    double roamDelay() const;
+    float lengthJitter() const;
     int longestLength() const;
     double stretchDelay() const;
     std::int64_t alignedStart (const Lane&, std::int64_t wanted, int length) const;
     std::int64_t alignedFrozenStart (Lane&, std::int64_t wanted, int length) const;
     void alignSatellite (Lane&, std::int64_t inner, std::int64_t wanted) const;
-    void reportGrain (double delay, float pan);
+    void reportGrain (double delay, float pan, int length, float level, bool backwards, bool isPlain = true);
     void reportValues();
+    void reportRecorded (int numSamples);
     void processSegment (const float* const* input, int numInputs,
                          float* const* output, int numOutputs, int offset, int numSamples);
 
@@ -186,6 +210,8 @@ private:
     double wantedDelay = 0.0;     // samples
     double overlap = 0.0;         // after modulation, like the next two
     float texture = 0.0f;
+    float spread = 0.0f, jitter = 0.0f;   // with what TEXTURE adds
+    float ownJitter = 0.0f;               // without
     float wetAmount = 0.0f;
     float shape = 0.0f, reverse = 0.0f, stretch = 0.0f, returned = 0.0f;   // after modulation
     std::array<FreePhase, 2> phases;
@@ -220,6 +246,17 @@ private:
     std::uint64_t started = 0;
     MemoryLoop memory;
     double frozenStretch = 0.0;     // samples STRETCH had fallen behind when FREEZE began
+    double frozenRoam = 0.0;        // the same for ROAM
+    double range = 0.0;             // samples
+    double rangeStep = 1.0;         // samples from one place of RANGE to the next in SYNC
+    float roam = 0.0f;
+    float width = 1.0f, pan = 0.0f;
+    FreePhase roamPhase;
+    StereoField field;
+    LinearRamp inGain, outGain;
+    Limiter outLimiter;             // works only while IN or OUT boost
+    float peak = 0.0f, wetPeak = 0.0f, peakDecay = 0.0f;   // for the picture
+    int untilPeak = 0;
     double stretchTime = 0.0;       // samples since the reading point last returned, in FREE
     std::array<Lane, orbit::numSatellites> lanes {};
     VisualFeed* feed = nullptr;

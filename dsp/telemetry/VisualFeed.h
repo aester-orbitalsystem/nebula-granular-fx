@@ -54,6 +54,9 @@ struct GrainEvent
 {
     float delaySeconds = 0.0f;   // how far back it reads: from now, or from the freeze point
     float pan = 0.0f;            // -1 = left, 1 = right
+    float seconds = 0.0f;        // how long it lasts
+    float level = 1.0f;          // 1, or less for the quieter grains of JITTER
+    bool backwards = false;
 };
 
 // What the engine is using now, after modulation. SYNC values are converted to ms and overlap.
@@ -68,13 +71,25 @@ struct VisualValues
     bool freeze = false;
 };
 
+// Where grains read now, with everything that moves it, in seconds before the present.
+struct ReadZone
+{
+    float start = 0.0f;
+    float length = 0.0f;              // from there further back
+    float secondsPerQuarter = 0.5f;
+};
+
 // Carries what the engine really does from the audio thread to the picture. When the picture is closed
-// nothing is written, and when it falls behind the newest data is dropped.
+// nothing is written, and when it falls behind the newest data is dropped. The nebula and ADV each have a queue of
+// grains, because they are drawn on different threads.
 class VisualFeed
 {
 public:
     static constexpr int audioCapacity = 32768;
     static constexpr int grainCapacity = 1024;
+    static constexpr int peaksPerSecond = 100;
+    static constexpr int numPeaks = 4 * peaksPerSecond;
+    using Peaks = std::array<float, numPeaks>;
 
     // Reading side. One thread at a time.
     void open()
@@ -84,6 +99,31 @@ public:
         isOpen.store (true, std::memory_order_release);
     }
     void close() { isOpen.store (false, std::memory_order_release); }
+
+    // The same for ADV, on its own thread.
+    void openGrains()
+    {
+        plainGrains.discard();
+        grainsAreOpen.store (true, std::memory_order_release);
+    }
+    void closeGrains() { grainsAreOpen.store (false, std::memory_order_release); }
+    int readPlainGrains (GrainEvent* events, int most) { return plainGrains.pop (events, most); }
+
+    // Always up to date, like the modulation below.
+    ReadZone zone() const { return { zoneStart.load (relaxed), zoneLength.load (relaxed), quarter.load (relaxed) }; }
+    float grainMs() const { return shownMs.load (relaxed); }
+    float grainOverlap() const { return shownOverlap.load (relaxed); }
+    float level() const { return wetLevel.load (relaxed); }          // of the processed sound: its peaks, falling slowly
+    unsigned timesProcessed() const { return processed.load (relaxed); }
+    // The last four seconds of the recording, the newest first. Returns how many peaks were ever added.
+    unsigned readPeaks (Peaks& newestFirst) const
+    {
+        const auto end = peaksAdded.load (std::memory_order_acquire);
+        for (unsigned i = 0; i < newestFirst.size(); ++i)
+            newestFirst[i] = i < end ? peaks[(end - 1 - i) % peaks.size()].load (relaxed) : 0.0f;
+        return end;
+    }
+
     int readAudio (float* mono, int most) { return audio.pop (mono, most); }
     int readGrains (GrainEvent* events, int most) { return grains.pop (events, most); }
     VisualValues values() const
@@ -144,7 +184,36 @@ public:
             shifts[i].store (values[i], relaxed);
     }
     bool wantsData() const { return isOpen.load (std::memory_order_acquire); }
-    void grainStarted (const GrainEvent& event) { grains.push (&event, 1); }
+    bool wantsGrains() const { return grainsAreOpen.load (std::memory_order_acquire); }
+    void grainStarted (const GrainEvent& event, bool isPlain)
+    {
+        if (wantsData())
+            grains.push (&event, 1);
+        if (isPlain && wantsGrains())
+            plainGrains.push (&event, 1);
+    }
+    void setZone (const ReadZone& z)
+    {
+        zoneStart.store (z.start, relaxed);
+        zoneLength.store (z.length, relaxed);
+        quarter.store (z.secondsPerQuarter, relaxed);
+    }
+    void setSize (float ms, float overlapping)
+    {
+        shownMs.store (ms, relaxed);
+        shownOverlap.store (overlapping, relaxed);
+    }
+    void setLevel (float peakNow)
+    {
+        wetLevel.store (peakNow, relaxed);
+        processed.fetch_add (1, relaxed);
+    }
+    void addPeak (float value)
+    {
+        const auto n = peaksAdded.load (relaxed);
+        peaks[n % peaks.size()].store (value, relaxed);
+        peaksAdded.store (n + 1, std::memory_order_release);
+    }
     void addAudio (const float* mono, int count) { audio.push (mono, count); }
     void setValues (const VisualValues& v)
     {
@@ -162,8 +231,11 @@ private:
     static constexpr auto relaxed = std::memory_order_relaxed;
 
     SpscQueue<float, audioCapacity> audio;
-    SpscQueue<GrainEvent, grainCapacity> grains;
-    std::atomic<bool> isOpen { false };
+    SpscQueue<GrainEvent, grainCapacity> grains, plainGrains;
+    std::atomic<bool> isOpen { false }, grainsAreOpen { false };
+    std::atomic<float> zoneStart { 0.0f }, zoneLength { 0.0f }, quarter { 0.5f }, shownMs { 0.0f }, shownOverlap { 0.0f }, wetLevel { 0.0f };
+    std::atomic<unsigned> processed { 0 }, peaksAdded { 0 };
+    std::array<std::atomic<float>, 512> peaks {};   // more than are shown, so writing never reaches the oldest one shown
     std::atomic<double> sampleRate { 48000.0 };
     std::atomic<float> sizeMs { 0.0f }, overlap { 0.0f }, texture { 0.0f }, mix { 0.0f }, pitchSemitones { 0.0f };
     std::atomic<bool> freeze { false };

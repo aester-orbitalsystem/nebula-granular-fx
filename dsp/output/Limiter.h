@@ -18,6 +18,8 @@ public:
 
     void reset() { envelope = 1.0f; }
 
+    bool isAtRest() const { return envelope <= 1.0f; }
+
     void process (float& left, float& right)
     {
         envelope = std::max ({ 1.0f, envelope * release, std::abs (left), std::abs (right) });

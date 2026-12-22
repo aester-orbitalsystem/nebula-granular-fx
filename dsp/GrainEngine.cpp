@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace nebula
 {
@@ -37,6 +38,12 @@ constexpr float clearlyAlike = 0.7f;              // it moves only for a sound t
 constexpr float worthMoving = 0.2f;               // and only when that helps this much
 constexpr double orbitTailSeconds = 0.1;
 constexpr float alignedTexture = 0.1f;   // above this, grains are meant to be unrelated
+constexpr double alignedRangeSeconds = 0.04;   // and with RANGE above this
+// ROAM at full moves back by up to 2 seconds in FREE and 1 bar in SYNC, always slower than time passes.
+constexpr double roamSeconds = 2.0;
+constexpr double roamHz = 0.08;
+constexpr double roamBars = 8.0;
+constexpr double peakFallSeconds = 0.1;
 
 double textureSpread (float texture)
 {
@@ -44,12 +51,6 @@ double textureSpread (float texture)
     return t * (textureSpreadSeconds + textureExtraSeconds * t);
 }
 
-// How unrelated TEXTURE makes the grains, for their level. In SYNC, the share of grains that stay on
-// the same step is still related.
-double levelSpread (float texture, bool sync)
-{
-    return sync ? relatedSeconds * std::log (1.0 + textureSteps * static_cast<double> (texture)) : textureSpread (texture);
-}
 // DRIFT moves into the past more slowly than time passes, so the reading as a whole still goes forwards.
 // With REVERSE it may go backwards, up to normal speed.
 constexpr double fastestDrift = 0.9;
@@ -99,12 +100,17 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     grains.assign (static_cast<std::size_t> (std::max (1, config.maxGrains)), Grain {});
     transpose.prepare (config.sampleRate, maxSegment);
     limiter.prepare (config.sampleRate);
+    outLimiter.prepare (config.sampleRate);
+    field.prepare (config.sampleRate);
+    roamPhase.setCyclesPerSample (roamHz / config.sampleRate);
+    peakDecay = static_cast<float> (std::exp (-1.0 / (peakFallSeconds * config.sampleRate)));
     memory.prepare (config.sampleRate);
     orbitMixer.prepare (config.sampleRate);
     haloMixer.prepare (config.sampleRate);
     tideMixer.prepare (config.sampleRate);
     afterimageMixer.prepare (config.sampleRate);
-    mix.prepare (std::max (1, static_cast<int> (mixRampSeconds * config.sampleRate)));
+    for (auto* ramp : { &mix, &inGain, &outGain })
+        ramp->prepare (std::max (1, static_cast<int> (mixRampSeconds * config.sampleRate)));
     setParams (params);
     reset();
 }
@@ -131,7 +137,13 @@ void GrainEngine::reset()
     random.seed (config.seed);
     transpose.reset();
     limiter.reset();
-    mix.jumpToTarget();
+    outLimiter.reset();
+    field.reset();
+    roamPhase.reset();
+    peak = wetPeak = 0.0f;
+    untilPeak = 0;
+    for (auto* ramp : { &mix, &inGain, &outGain })
+        ramp->jumpToTarget();
     started = 0;
     memory.reset();
     haloMixer.reset();
@@ -149,6 +161,18 @@ void GrainEngine::setParams (const EngineParams& p)
     params.positionMs = limit (p.positionMs, 0.0f, 120000.0f, defaults.positionMs);
     params.pitchSemitones = limit (p.pitchSemitones, -24.0f, 24.0f, defaults.pitchSemitones);
     params.texture = limit (p.texture, 0.0f, 1.0f, defaults.texture);
+    params.spread = limit (p.spread, 0.0f, 1.0f, defaults.spread);
+    params.jitter = limit (p.jitter, 0.0f, 1.0f, defaults.jitter);
+    params.rangeMs = limit (p.rangeMs, 0.0f, 120000.0f, defaults.rangeMs);
+    params.rangeNote = p.rangeNote;
+    params.roam = limit (p.roam, 0.0f, 1.0f, defaults.roam);
+    params.width = limit (p.width, 0.0f, 2.0f, defaults.width);
+    params.pan = limit (p.pan, -1.0f, 1.0f, defaults.pan);
+    params.monoLowHz = limit (p.monoLowHz, 0.0f, StereoField::highestHz, defaults.monoLowHz);
+    params.inGain = limit (p.inGain, 0.0f, 4.0f, defaults.inGain);
+    params.outGain = limit (p.outGain, 0.0f, 4.0f, defaults.outGain);
+    inGain.setTarget (params.inGain);
+    outGain.setTarget (params.outGain);
     params.mix = limit (p.mix, 0.0f, 1.0f, defaults.mix);
     params.freeze = p.freeze;
     params.freezeLoops = p.freezeLoops;
@@ -301,6 +325,20 @@ void GrainEngine::updateTiming()
         scheduler.setGrainsPerSample (overlap / grainLength);
     }
     texture = std::clamp (params.texture + modulation.texture, 0.0f, 1.0f);
+    spread = std::clamp (texture + params.spread + modulation.spread, 0.0f, 1.0f);
+    ownJitter = std::clamp (params.jitter + modulation.jitter, 0.0f, 1.0f);
+    jitter = std::clamp (texture + params.jitter + modulation.jitter, 0.0f, 1.0f);
+    const double rangeScale = std::max (0.0, 1.0 + static_cast<double> (modulation.range));
+    range = params.sync ? halvedToFit (params.rangeNote.inQuarters (clock.quartersPerBar()) * std::round (4.0 * rangeScale) / 4.0, longest)
+                        : std::min (params.rangeMs * rangeScale * samplesPerMs, longest);
+    // Halving a step that is too long for RANGE keeps it on the grid.
+    rangeStep = grainInterval;
+    while (range >= 1.0 && rangeStep > range * (1.0 + 1.0e-6))
+        rangeStep *= 0.5;
+    roam = std::clamp (params.roam + modulation.roam, 0.0f, 1.0f);
+    width = std::clamp (params.width + modulation.width, 0.0f, 2.0f);
+    pan = std::clamp (params.pan + modulation.pan, -1.0f, 1.0f);
+    field.set (width, pan, params.monoLowHz);
     wetAmount = std::clamp (params.mix + modulation.mix, 0.0f, 1.0f);
     mix.setTarget (wetAmount);
     shape = std::clamp (params.shape + modulation.shape, -1.0f, 1.0f);
@@ -308,7 +346,7 @@ void GrainEngine::updateTiming()
     stretch = std::clamp (params.stretch + modulation.stretch, 0.0f, mostStretch);
     returned = std::clamp (params.memory + modulation.memory, 0.0f, 1.0f);
     memory.set (returned, params.freeze);
-    grainGain = gainForOverlap (static_cast<float> (overlap), levelSpread (texture, params.sync), reverse, holds());
+    grainGain = gainForOverlap (static_cast<float> (overlap), unrelatedSeconds(), reverse, holds());
     updateDrift();
     updateAfterimage();
 }
@@ -367,7 +405,7 @@ void GrainEngine::moveAfterimage()
     const auto heard = now - static_cast<std::int64_t> (std::min (grainDelay(), 0.5 * static_cast<double> (recorder.capacity())));
     afterimageMixer.advance (recorder.source (recorder.isFrozen()), now, heard, static_cast<std::int64_t> (std::floor (cycles)), recorder.isFrozen() && holds());
     if (const auto* grain = afterimageMixer.startedGrain(); grain != nullptr)
-        reportGrain (std::min (static_cast<double> (now - grain->start), longestDelay()), grain->pan);
+        reportGrain (std::min (static_cast<double> (now - grain->start), longestDelay()), grain->pan, grainLength, 1.0f, false, false);
 }
 
 void GrainEngine::updateOrbit()
@@ -515,6 +553,44 @@ double GrainEngine::spreadSeconds (bool frozen) const
     return std::max (fromTexture, freezeSpreadSeconds * buzz);
 }
 
+// How far apart the grains read, for their level. In SYNC, the share of grains that stay on the same step is
+// still related.
+double GrainEngine::unrelatedSeconds() const
+{
+    return params.sync ? relatedSeconds * std::log (1.0 + textureSteps * static_cast<double> (texture) + rangeSteps())
+                       : textureSpread (texture) + range / config.sampleRate;
+}
+
+// Only then does it help to line up the waves of the grains.
+bool GrainEngine::readsOneMoment() const
+{
+    return texture < alignedTexture && range < alignedRangeSeconds * config.sampleRate;
+}
+
+double GrainEngine::longestRoam() const
+{
+    return static_cast<double> (roam) * (params.sync ? clock.quartersPerBar() / clock.quartersPerSample() : roamSeconds * config.sampleRate);
+}
+
+// Nothing here is random. In SYNC it comes from the place in the song and moves by steps of the grid. A held
+// moment does not move.
+double GrainEngine::roamDelay() const
+{
+    if (holds() && recorder.isFrozen())
+        return frozenRoam;
+    const double most = longestRoam();
+    if (most < 1.0)
+        return 0.0;
+    if (! params.sync)
+        return most * std::clamp (drift::sharedFree.at (roamPhase.cyclesSinceReset()).place, 0.0, 1.0);
+    const double cycles = clock.songPosition (wetDelay() + 1.0) / (roamBars * clock.quartersPerBar());
+    const double place = std::clamp (drift::sharedSynced.at (cycles).place, 0.0, 1.0);
+    double step = grainInterval;
+    while (step > most * (1.0 + 1.0e-6))
+        step *= 0.5;
+    return step * std::min (std::round (place * most / step), std::floor (most / step + 1.0e-6));
+}
+
 double GrainEngine::wetDelay() const
 {
     return (transpose.isEngaged() ? transpose.latency() : 0.0) + (tideMixer.isEngaged() ? tideMixer.latency() : 0.0);
@@ -548,6 +624,7 @@ void GrainEngine::updateFreeze()
     if (params.freeze && recorder.canFreeze (needed))
     {
         frozenStretch = stretchDelay();
+        frozenRoam = roamDelay();
         recorder.freeze();
         // So far the held buffer is the same as the live one, so grains go on from those already playing.
         for (auto& lane : lanes)
@@ -561,6 +638,7 @@ void GrainEngine::updateFreeze()
     else if (! params.freezeLoops && recorder.canStopLoop())
     {
         frozenStretch = stretchDelay();
+        frozenRoam = roamDelay();
         std::int64_t end = recorder.heldTime();
         for (const auto& g : grains)
             if (readsHeld (g))
@@ -576,13 +654,15 @@ std::int64_t GrainEngine::barLength() const
     return std::llround (halvedToFit (clock.quartersPerBar(), static_cast<double> (recorder.capacity() / 2)));
 }
 
-// TEXTURE makes some grains longer, up to twice.
+// How much the grains differ in length, in octaves. In SYNC only JITTER itself does that, because TEXTURE keeps
+// the lengths in time.
+float GrainEngine::lengthJitter() const { return params.sync ? ownJitter : jitter; }
+
+// Some grains get longer, up to twice.
 int GrainEngine::longestLength() const
 {
-    if (params.sync)
-        return grainLength;
     const auto most = static_cast<double> (std::max<std::int64_t> (recorder.capacity(), 4) / 2);
-    return static_cast<int> (std::min (grainLength * std::exp2 (static_cast<double> (texture)), most));
+    return static_cast<int> (std::min (grainLength * std::exp2 (static_cast<double> (lengthJitter())), most));
 }
 
 // How far STRETCH has fallen behind the present, in samples. A frozen sound does not move, so
@@ -763,7 +843,7 @@ void GrainEngine::alignSatellite (Lane& lane, std::int64_t inner, std::int64_t w
 // How well frozen grains go on from each other, over all lanes in use.
 float GrainEngine::frozenLikeness() const
 {
-    if (texture >= alignedTexture || ! recorder.isFrozen() || ! holds())
+    if (! readsOneMoment() || ! recorder.isFrozen() || ! holds())
         return 0.0f;
     return isOrbiting() ? (lanes[0].continues + lanes[1].continues + lanes[2].continues) / 3.0f : lanes[0].continues;
 }
@@ -775,13 +855,13 @@ float GrainEngine::gainFor (const Shift& shift) const
     {
         const bool together = playsTogether();
         const float gain = gainForSatellites (together ? orbit::numSatellites * density : density, gap / config.sampleRate,
-                                              0.5f * (lanes[1].alike + lanes[2].alike), levelSpread (texture, params.sync), reverse, holds(), frozenLikeness());
+                                              0.5f * (lanes[1].alike + lanes[2].alike), unrelatedSeconds(), reverse, holds(), frozenLikeness());
         // Three grains at once are no louder than one at a time.
         return together ? std::min (gain, 1.0f / std::numbers::sqrt3_v<float>) : gain;
     }
     if (recorder.isFrozen() && holds())
         return gainForOverlap (density, 0.0, reverse, true, frozenLikeness());
-    return shift.spreadSeconds > 0.0 ? gainForOverlap (density, levelSpread (texture, params.sync) + shift.spreadSeconds, reverse, holds()) : grainGain;
+    return shift.spreadSeconds > 0.0 ? gainForOverlap (density, unrelatedSeconds() + shift.spreadSeconds, reverse, holds()) : grainGain;
 }
 
 void GrainEngine::startGrain()
@@ -793,7 +873,7 @@ void GrainEngine::startGrain()
     if (params.sync)
         clock.grainStarted();
     else
-        scheduler.grainStarted (texture, draw.timing);
+        scheduler.grainStarted (jitter, draw.timing);
 
     if (playsTogether())
         for (int i = 0; i < orbit::numSatellites; ++i)
@@ -813,30 +893,30 @@ void GrainEngine::playGrain (const Draw& draw, const Shift& shift)
     const bool frozen = recorder.isFrozen() && holds();
     const bool reversed = draw.direction < reverse;
     int length = grainLength;
-    double spread = spreadSeconds (frozen) * config.sampleRate * static_cast<double> (place);
+    double further = (spreadSeconds (frozen) * config.sampleRate + (params.sync ? 0.0 : range)) * static_cast<double> (place);
     if (params.sync)
     {
         // Whole steps, so what TEXTURE brings back stays in time. A frozen sound keeps its fine spread.
         if (! frozen)
-            spread = std::floor (static_cast<double> (place) * (1.0 + textureSteps * static_cast<double> (texture))) * grainInterval;
+            further = std::floor (static_cast<double> (place) * (1.0 + textureSteps * static_cast<double> (texture) * (grainInterval / rangeStep) + rangeSteps())) * rangeStep;
+        else if (range >= 1.0)
+            further += std::floor (static_cast<double> (place) * (1.0 + rangeSteps())) * rangeStep;
     }
-    else
-    {
-        length = std::clamp (static_cast<int> (grainLength * std::exp2 (static_cast<double> (texture * (2.0f * draw.duration - 1.0f)))),
+    if (const float uneven = lengthJitter(); uneven > 0.0f)
+        length = std::clamp (static_cast<int> (grainLength * std::exp2 (static_cast<double> (uneven * (2.0f * draw.duration - 1.0f)))),
                              2, std::max (2, longestLength()));
-    }
 
     // Many backwards grains at even distances cancel a held note. A little spread prevents that.
     if (reversed)
-        spread = std::max (spread, reverseSpreadSeconds * std::clamp ((overlap - 3.0) / 3.0, 0.0, 1.0)
+        further = std::max (further, reverseSpreadSeconds * std::clamp ((overlap - 3.0) / 3.0, 0.0, 1.0)
                                        * config.sampleRate * static_cast<double> (place));
 
     // REVERSE makes room for its grains. DRIFT reads forwards where there is none.
-    const double stretched = stretchDelay();
+    const double stretched = stretchDelay() + roamDelay();
     const double shortest = reversed || frozen ? length : 0.0;
     const double furthest = longestDelay() - (reversed && ! frozen ? length : 0.0);
-    const double delay = std::max (shortest, std::min (std::max (shortest, grainDelay() + stretched + shift.delay) + spread, furthest));
-    const float pan = texture * (2.0f * draw.side - 1.0f);
+    const double delay = std::max (shortest, std::min (std::max (shortest, grainDelay() + stretched + shift.delay) + further, furthest));
+    const float side = spread * (2.0f * draw.side - 1.0f);
 
     *slot = Grain {};
     slot->startTime = grainTime() - static_cast<std::int64_t> (std::llround (delay));
@@ -847,15 +927,16 @@ void GrainEngine::playGrain (const Draw& draw, const Shift& shift)
     // The end of its excerpt has to be recorded before a grain can start there, and its start must not be
     // overwritten before the grain gets to it.
     slot->backwards = (reversed || shift.backwards) && delay >= length && (frozen || delay + length <= longestDelay());
-    if (texture < alignedTexture && ! slot->backwards && frozen)
+    if (readsOneMoment() && ! slot->backwards && frozen)
     {
         if (reach < 1.0)
             slot->startTime = alignedFrozenStart (lane, slot->startTime, length);
     }
-    else if (texture < alignedTexture && ! slot->backwards)
+    else if (readsOneMoment() && ! slot->backwards)
     {
         // The four readings of DRIFT are separate, so there is no one wave to continue.
-        if (stretched > lane.stretch && reach < 1.0)
+        const bool roams = ! params.sync && roam > 0.0f && stretched != lane.stretch;
+        if ((stretched > lane.stretch || roams) && reach < 1.0)
             slot->startTime = alignedStart (lane, slot->startTime, length);
         else if (shift.satellite > 0 && ! frozen && stretched == 0.0)
         {
@@ -870,26 +951,56 @@ void GrainEngine::playGrain (const Draw& draw, const Shift& shift)
         lane.began = slot->backwards ? -1 : recorder.now();
         lane.readsHeld = recorder.isFrozen();
     }
-    const float gain = variedLevel (texture, draw.loudness) * gainFor (shift);
-    slot->gainLeft = gain * std::sqrt (1.0f - pan);
-    slot->gainRight = gain * std::sqrt (1.0f + pan);
+    const float gain = variedLevel (jitter, draw.loudness) * gainFor (shift);
+    slot->gainLeft = gain * std::sqrt (1.0f - side);
+    slot->gainRight = gain * std::sqrt (1.0f + side);
     ++started;
-    reportGrain (delay, std::clamp (pan + (shift.satellite >= 0 ? satellites[static_cast<std::size_t> (shift.satellite)].pan : 0.0f), -1.0f, 1.0f));
+    reportGrain (delay, side + (shift.satellite >= 0 ? satellites[static_cast<std::size_t> (shift.satellite)].pan : 0.0f), length,
+                 1.0f - textureLevels * jitter * draw.loudness, slot->backwards);
 }
 
-void GrainEngine::reportGrain (double delay, float pan)
+// Grains of the engine itself are plain. Those of AFTERIMAGE follow rules of their own.
+void GrainEngine::reportGrain (double delay, float place, int length, float level, bool backwards, bool isPlain)
 {
-    if (feed == nullptr || ! feed->wantsData())
+    if (feed == nullptr || ! (feed->wantsData() || feed->wantsGrains()))
         return;
     const double added = recorder.isFrozen() && holds() ? 0.0 : wetDelay();
-    feed->grainStarted ({ static_cast<float> ((delay + added) / config.sampleRate), pan });
+    feed->grainStarted ({ static_cast<float> ((delay + added) / config.sampleRate), std::clamp (width * place + pan, -1.0f, 1.0f),
+                          static_cast<float> (length / config.sampleRate), level, backwards }, isPlain);
 }
 
 void GrainEngine::reportValues()
 {
-    if (feed != nullptr && feed->wantsData())
+    if (feed == nullptr)
+        return;
+    if (feed->wantsData())
         feed->setValues ({ config.sampleRate, effectiveSizeMs(), static_cast<float> (overlap), texture, wetAmount,
                            params.pitchSemitones, holds() });
+    const double start = std::min (grainDelay() + stretchDelay() + roamDelay(), longestDelay()) + (holds() ? 0.0 : wetDelay());
+    const double fromTexture = params.sync ? std::floor (textureSteps * static_cast<double> (texture)) * grainInterval : textureSpread (texture) * config.sampleRate;
+    feed->setZone ({ static_cast<float> (start / config.sampleRate), static_cast<float> ((fromTexture + range) / config.sampleRate),
+                     static_cast<float> (1.0 / (clock.quartersPerSample() * config.sampleRate)) });
+    feed->setSize (effectiveSizeMs(), static_cast<float> (overlap));
+    feed->setLevel (wetPeak);
+}
+
+// The waveform in ADV shows what the grains can read: the recording, or the bar that repeats. A held moment
+// stands still.
+void GrainEngine::reportRecorded (int numSamples)
+{
+    if (feed == nullptr || (recorder.isFrozen() && ! recorder.isLooping()))
+        return;
+    const auto& source = recorder.source (recorder.isFrozen());
+    const auto first = grainTime() - numSamples;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        peak = std::max ({ peak, std::abs (source.readLeft (first + i)), std::abs (source.readRight (first + i)) });
+        if (--untilPeak <= 0)
+        {
+            untilPeak = static_cast<int> (config.sampleRate / VisualFeed::peaksPerSecond);
+            feed->addPeak (std::exchange (peak, 0.0f));
+        }
+    }
 }
 
 void GrainEngine::process (const float* const* input, int numInputs,
@@ -932,6 +1043,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
         orbitPhase.advance (n);
         tidePhase.advance (n);
         afterimagePhase.advance (n);
+        roamPhase.advance (n);
         untilModulation -= n;
         stretchTime = std::fmod (stretchTime + n, static_cast<double> (params.stretchMs) * config.sampleRate / 1000.0);
         processSegment (input, numInputs, output, numOutputs, offset, n);
@@ -949,17 +1061,20 @@ void GrainEngine::process (const float* const* input, int numInputs,
 void GrainEngine::processSegment (const float* const* input, int numInputs,
                                   float* const* output, int numOutputs, int offset, int numSamples)
 {
-    const float* inLeft = input[0] + offset;
-    const float* inRight = input[numInputs > 1 ? 1 : 0] + offset;
+    const float* rawLeft = input[0] + offset;
+    const float* rawRight = input[numInputs > 1 ? 1 : 0] + offset;
+    float inLeft[maxSegment], inRight[maxSegment];
     for (int i = 0; i < numSamples; ++i)
     {
         float returnedLeft = 0.0f, returnedRight = 0.0f;
         memory.read (i, returnedLeft, returnedRight);
-        const float left = std::isfinite (inLeft[i]) ? inLeft[i] : 0.0f;
-        const float right = std::isfinite (inRight[i]) ? inRight[i] : 0.0f;
-        recorder.write (left + returnedLeft, right + returnedRight);
+        const float gain = inGain.next();
+        inLeft[i] = std::isfinite (rawLeft[i]) ? gain * rawLeft[i] : 0.0f;
+        inRight[i] = std::isfinite (rawRight[i]) ? gain * rawRight[i] : 0.0f;
+        recorder.write (inLeft[i] + returnedLeft, inRight[i] + returnedRight);
     }
     recorder.catchUp (numSamples);
+    reportRecorded (numSamples);
 
     float wetLeft[maxSegment] {}, wetRight[maxSegment] {}, mono[maxSegment];
     if (isOrbiting() || orbitTail > 0)
@@ -1002,16 +1117,20 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
     tideMixer.process (wetLeft, wetRight, numSamples);
     afterimageMixer.process (wetLeft, wetRight, numSamples);
     transpose.process (wetLeft, wetRight, numSamples);
+    field.process (wetLeft, wetRight, numSamples);
 
+    const bool boosts = params.inGain > 1.0f || params.outGain > 1.0f || ! outLimiter.isAtRest();
     for (int i = 0; i < numSamples; ++i)
     {
         limiter.process (wetLeft[i], wetRight[i]);
         const float wet = mix.next();
         const float dry = 1.0f - wet;
-        const float dryLeft = std::isfinite (inLeft[i]) ? inLeft[i] : 0.0f;
-        const float dryRight = std::isfinite (inRight[i]) ? inRight[i] : 0.0f;
-        const float left = dry * dryLeft + wet * wetLeft[i];
-        const float right = dry * dryRight + wet * wetRight[i];
+        wetPeak = std::max ({ wetPeak * peakDecay, std::abs (wetLeft[i]), std::abs (wetRight[i]) });
+        const float gain = outGain.next();
+        float left = gain * (dry * inLeft[i] + wet * wetLeft[i]);
+        float right = gain * (dry * inRight[i] + wet * wetRight[i]);
+        if (boosts)
+            outLimiter.process (left, right);
         mono[i] = 0.5f * (left + right);
         if (numOutputs > 1)
         {
@@ -1042,7 +1161,8 @@ double GrainEngine::tailSeconds() const
     const double window = params.sync ? params.stretchNote.inQuarters (clock.quartersPerBar()) / clock.quartersPerSample() / config.sampleRate
                                       : params.stretchMs / 1000.0;
     const double spread = params.sync ? textureSteps * texture * grainInterval / config.sampleRate : textureSpread (texture);
-    const double furthest = std::min ((effectivePositionMs() + effectiveReachMs()) / 1000.0 + (orbit::numSatellites - 1) * gap / config.sampleRate + stretch * window + spread, longestDelay() / config.sampleRate);
+    const double wanders = (range + longestRoam()) / config.sampleRate;
+    const double furthest = std::min ((effectivePositionMs() + effectiveReachMs()) / 1000.0 + (orbit::numSatellites - 1) * gap / config.sampleRate + stretch * window + spread + wanders, longestDelay() / config.sampleRate);
     // Enough passes through MEMORY to fall by 60 dB. Every pass takes one delay and one grain.
     const double once = furthest + longestLength() / config.sampleRate;
     const double passes = std::max (1.0, std::log (0.001) / std::log (static_cast<double> (std::clamp (MemoryLoop::mostReturned * returned, 1.0e-6f, 0.99f))));

@@ -58,6 +58,8 @@ inline const juce::ParameterID tideRateNote { "tideRateNote", 1 };
 inline const juce::ParameterID tideSwell { "tideSwell", 1 };
 inline const juce::ParameterID tideWaves { "tideWaves", 1 };
 
+inline const juce::ParameterID spread { "spread", 1 };
+inline const juce::ParameterID jitter { "jitter", 1 };
 inline const juce::ParameterID afterExpose { "afterExpose", 1 };
 inline const juce::ParameterID afterRate { "afterRate", 1 };
 inline const juce::ParameterID afterRateNote { "afterRateNote", 1 };
@@ -141,6 +143,8 @@ private:
     const std::atomic<float>& tideSwell;
     const std::atomic<float>& tideWaves;
     const std::atomic<float>& freezeMode;
+    const std::atomic<float>& spread;
+    const std::atomic<float>& jitter;
     const std::atomic<float>& afterExpose;
     const std::atomic<float>& afterRate;
     const std::atomic<float>& afterRateNote;

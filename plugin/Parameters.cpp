@@ -108,7 +108,7 @@ float indexOfNote (double quarters, int from = 0)
 namespace
 {
 // In the order of ModTarget and LfoShape. Add new ones at the end, because projects store the index.
-const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap", "Glow", "Diffuse", "Tint", "Flow", "Swell", "Waves", "Expose", "Blur" };
+const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap", "Glow", "Diffuse", "Tint", "Flow", "Swell", "Waves", "Expose", "Blur", "Spread", "Jitter" };
 const juce::StringArray algorithmNames { "Off", "Drift", "Orbit", "Halo", "Tide", "Afterimage" };   // in the order of Algorithm
 const juce::StringArray resonanceNames { "1:1:1", "1:2:4", "2:3:4" };   // in the order of Resonance
 const juce::StringArray shapeNames { "Sine", "Triangle", "Ramp up", "Ramp down", "Square" };
@@ -174,6 +174,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         number (id::tideSwell, "Tide Swell", { 0.0f, 100.0f, 0.1f }, 40.0f, "%"),
         number (id::tideWaves, "Tide Waves", range (tide::fewestWaves, tide::mostWaves, 1.5f, 0.01f), 1.0f, "", 2),
         std::make_unique<juce::AudioParameterChoice> (id::freezeMode, "Freeze Mode", juce::StringArray { "Hold", "Loop bar" }, 0),
+        number (id::spread, "Spread", { 0.0f, 100.0f, 0.1f }, 0.0f, "%"),
+        number (id::jitter, "Jitter", { 0.0f, 100.0f, 0.1f }, 0.0f, "%"),
         number (id::afterExpose, "Afterimage Expose", { 0.0f, 100.0f, 0.1f }, 68.0f, "%"),
         number (id::afterRate, "Afterimage Rate", range (0.1f, 4.0f, 1.0f, 0.001f), 1.1f, "Hz", 2),
         notes (id::afterRateNote, "Afterimage Rate (Sync)", "1/4D", eighthNote),
@@ -219,6 +221,8 @@ float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool s
         case ModTarget::waves:    return place (value * scale (m.waves));
         case ModTarget::expose:   return place (value + 100.0f * m.expose);
         case ModTarget::blur:     return place (value + 100.0f * m.blur);
+        case ModTarget::spread:   return place (value + 100.0f * m.spread);
+        case ModTarget::jitter:   return place (value + 100.0f * m.jitter);
         case ModTarget::off:      break;
     }
     return p.getValue();
@@ -288,6 +292,8 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
       tideSwell (*state.getRawParameterValue (id::tideSwell.getParamID())),
       tideWaves (*state.getRawParameterValue (id::tideWaves.getParamID())),
       freezeMode (*state.getRawParameterValue (id::freezeMode.getParamID())),
+      spread (*state.getRawParameterValue (id::spread.getParamID())),
+      jitter (*state.getRawParameterValue (id::jitter.getParamID())),
       afterExpose (*state.getRawParameterValue (id::afterExpose.getParamID())),
       afterRate (*state.getRawParameterValue (id::afterRate.getParamID())),
       afterRateNote (*state.getRawParameterValue (id::afterRateNote.getParamID())),
@@ -349,7 +355,9 @@ EngineParams ParameterReader::read() const
                              .blur = afterBlur / 100.0f,
                              .rateNote = noteAt (afterRateNote, eighthNote),
                              .lingerNote = lingerAt (afterLingerNote) },
-             .freezeLoops = freezeMode > 0.5f };
+             .freezeLoops = freezeMode > 0.5f,
+             .spread = spread / 100.0f,
+             .jitter = jitter / 100.0f };
 }
 
 } // namespace nebula

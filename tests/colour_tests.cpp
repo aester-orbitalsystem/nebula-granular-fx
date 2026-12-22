@@ -348,3 +348,113 @@ TEST_CASE ("the reported tail lasts as long as the sound")
             CHECK (peak (Mono (out.end() - 48000, out.end())) < 0.002 * before);
         }
 }
+
+TEST_CASE ("SPREAD places the grains in stereo and leaves the rest alone")
+{
+    const auto in = tone (110, 6);
+    const auto side = [&] (float spread, float texture)
+    {
+        auto p = wet();
+        p.spread = spread;
+        p.texture = texture;
+        const auto out = play (p, in);
+        Mono difference (in.size());
+        for (std::size_t i = 0; i < in.size(); ++i)
+            difference[i] = out.left[i] - out.right[i];
+        return rms (difference);
+    };
+    CHECK (side (0, 0) == 0.0);
+    CHECK (side (1, 0) > 0.03);
+    CHECK (side (0.3f, 0) > 0.005);
+    CHECK (side (0.5f, 0.5f) > side (0, 0.5f));
+
+    // A click comes back when it would without SPREAD, and only its place changes.
+    auto p = wet();
+    p.density = 1;
+    const auto click = clickAt (30000, 60000);
+    const auto centred = play (p, click);
+    p.spread = 1;
+    const auto apart = play (p, click);
+    for (std::size_t i = 0; i < click.size(); ++i)
+        CHECK_UNARY ((centred.left[i] == 0.0f) == (apart.left[i] + apart.right[i] == 0.0f));
+}
+
+TEST_CASE ("JITTER makes the grains uneven, and in SYNC they still start on the grid")
+{
+    // The levels of single grains, one after the other, without overlap.
+    const auto loudest = [] (const nebula::EngineParams& p, double seconds)
+    {
+        const auto out = play (p, Mono (static_cast<std::size_t> (seconds * 48000.0), 0.3f)).left;
+        std::vector<std::pair<std::size_t, float>> starts;   // when each sound begins, and its peak
+        for (std::size_t i = 24001; i < out.size(); ++i)
+        {
+            if (out[i] != 0.0f && out[i - 1] == 0.0f)
+                starts.emplace_back (i, 0.0f);
+            if (! starts.empty())
+                starts.back().second = std::max (starts.back().second, out[i]);
+        }
+        return starts;
+    };
+    auto p = wet();
+    p.sync = true;
+    p.sizeNote = { .quarters = 0.25 };
+    p.densityNote = { .quarters = 1.0 };   // 24000 samples at 120 BPM
+    p.jitter = 1;
+    const auto synced = loudest (p, 10);
+    REQUIRE (synced.size() > 10);
+    float low = 1.0f, high = 0.0f;
+    for (const auto& [start, peak] : synced)
+    {
+        const auto offset = start % 24000;
+        CHECK (std::min (offset, 24000 - offset) <= 2);
+        low = std::min (low, peak);
+        high = std::max (high, peak);
+    }
+    CHECK (high > 1.5f * low);
+
+    auto free = wet();
+    free.density = 0.25f;
+    free.jitter = 0;
+    const auto even = loudest (free, 10);
+    free.jitter = 1;
+    const auto uneven = loudest (free, 10);
+    const auto variety = [] (const auto& starts)
+    {
+        std::size_t shortest = 1u << 30, longest = 0;
+        for (std::size_t i = 1; i < starts.size(); ++i)
+        {
+            shortest = std::min (shortest, starts[i].first - starts[i - 1].first);
+            longest = std::max (longest, starts[i].first - starts[i - 1].first);
+        }
+        return static_cast<double> (longest) / static_cast<double> (shortest);
+    };
+    CHECK (variety (even) < 1.01);
+    CHECK (variety (uneven) > 1.5);
+}
+
+TEST_CASE ("SPREAD and JITTER keep the level, at every buffer size and with bad values")
+{
+    const auto in = tone (110, 6);
+    for (const bool sync : { false, true })
+        for (const auto& [spread, jitter] : { std::pair { 1.0f, 0.0f }, std::pair { 0.0f, 0.3f }, std::pair { 0.0f, 1.0f }, std::pair { 1.0f, 1.0f } })
+        {
+            auto p = wet();
+            p.density = 8;
+            p.sync = sync;
+            p.densityNote = { .quarters = 0.0625 };
+            p.spread = spread;
+            p.jitter = jitter;
+            const auto out = play (p, in);
+            CAPTURE (sync);
+            CAPTURE (spread);
+            CAPTURE (jitter);
+            const double level = std::sqrt (0.5 * (std::pow (rms (out.left, 96000), 2.0) + std::pow (rms (out.right, 96000), 2.0)));
+            CHECK (std::abs (20.0 * std::log10 (level / rms (in, 96000))) < 3.0);
+            CHECK (play (p, in, 37).left == out.left);
+        }
+    auto p = wet();
+    p.spread = std::numeric_limits<float>::quiet_NaN();
+    p.jitter = 1.0e9f;
+    for (float v : play (p, in).left)
+        CHECK_UNARY (std::isfinite (v));
+}

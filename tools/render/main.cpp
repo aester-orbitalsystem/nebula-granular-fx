@@ -59,6 +59,10 @@ const char* usage =
     "  --tide-rate Hz     (0.15), or with --bpm: --tide-rate-note n (2 BARS)\n"
     "  --tide-swell 0..1  (0.4)\n"
     "  --tide-waves 0.5..4  (1)\n"
+    "  --spread 0..1, --jitter 0..1, --range MS  parts of TEXTURE on their own (0)\n"
+    "  --roam 0..1  the place where grains read moves by itself (0)\n"
+    "  --width 0..2, --pan -1..1, --mono-low HZ  the stereo image (1, 0, off)\n"
+    "  --in GAIN, --out GAIN (1)\n"
     "  --after-expose 0..1  turns AFTERIMAGE on (off)\n"
     "  --after-rate Hz    (1.1), or with --bpm: --after-rate-note n (1/4D)\n"
     "  --after-linger ms  (10000), or with --bpm: --after-linger-note n (4 BARS)\n"
@@ -87,7 +91,7 @@ int main (int argc, char** argv)
         { "--orbit-radius", -1 }, { "--orbit-rate", 0.1 }, { "--orbit-gap", 250 }, { "--orbit-resonance", 1 }, { "--orbit-together", 0 },
         { "--halo-glow", -1 }, { "--halo-diffuse", 0.15 }, { "--halo-bloom", 2000 }, { "--halo-tint", 0 },
         { "--tide-flow", -1 }, { "--tide-rate", 0.15 }, { "--tide-swell", 0.4 }, { "--tide-waves", 1 },
-        { "--after-expose", -1 }, { "--after-rate", 1.1 }, { "--after-linger", 10000 }, { "--after-blur", 0.6 },
+        { "--spread", 0 }, { "--jitter", 0 }, { "--range", 0 }, { "--roam", 0 }, { "--width", 1 }, { "--pan", 0 }, { "--mono-low", 0 }, { "--in", 1 }, { "--out", 1 }, { "--after-expose", -1 }, { "--after-rate", 1.1 }, { "--after-linger", 10000 }, { "--after-blur", 0.6 },
         { "--lfo-target", 0 }, { "--lfo-shape", 0 }, { "--lfo-rate", 0.5 }, { "--lfo-depth", 0.5 }, { "--freeze-at", never }, { "--release-at", never }, { "--freeze-loops", 0 }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
     };
     nebula::EngineParams params;
@@ -151,6 +155,15 @@ int main (int argc, char** argv)
     params.texture = static_cast<float> (options["--texture"]);
     params.mix = static_cast<float> (options["--mix"]);
     params.sync = options["--bpm"] > 0;
+    params.spread = static_cast<float> (options["--spread"]);
+    params.jitter = static_cast<float> (options["--jitter"]);
+    params.rangeMs = static_cast<float> (options["--range"]);
+    params.roam = static_cast<float> (options["--roam"]);
+    params.width = static_cast<float> (options["--width"]);
+    params.pan = static_cast<float> (options["--pan"]);
+    params.monoLowHz = static_cast<float> (options["--mono-low"]);
+    params.inGain = static_cast<float> (options["--in"]);
+    params.outGain = static_cast<float> (options["--out"]);
     params.shape = static_cast<float> (options["--shape"]);
     params.reverse = static_cast<float> (options["--reverse"]);
     params.memory = static_cast<float> (options["--memory"]);

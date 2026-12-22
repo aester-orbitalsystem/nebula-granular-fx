@@ -30,6 +30,7 @@ public:
     // A ring answers to the mouse only on the ring. Its name counts here too.
     static const juce::Component* controlAt (const juce::Component& under, juce::Point<int>);
     void showHintOf (const juce::Component*);   // what a control in ADV does, or nothing
+    LfoLinks& lfoLinks() { return links; }
     void showSound (float seconds);   // moves the pictures in ADV
 
 private:
@@ -38,9 +39,17 @@ private:
         explicit HoverListener (NebulaEditor& e) : editor (e) {}
         void mouseEnter (const juce::MouseEvent& e) override { editor.showHintOf (controlAt (*e.eventComponent, e.getPosition())); }
         void mouseMove (const juce::MouseEvent& e) override { mouseEnter (e); }
+        void mouseDrag (const juce::MouseEvent& e) override { if (! editor.links.carry.has_value()) mouseEnter (e); }
+        void mouseUp (const juce::MouseEvent& e) override { mouseDrag (e); }
         void mouseExit (const juce::MouseEvent&) override { editor.showHintOf (nullptr); }
         NebulaEditor& editor;
     };
+
+    // An LFO on its way from its tab to a control.
+    void followCarried();
+    void dropCarried();
+    void endCarry();
+    void showLinks();
 
     void showSettings();
     void updateHint();
@@ -50,6 +59,7 @@ private:
     NebulaProcessor& processor;
     juce::SharedResourcePointer<Typefaces> typefaces;
     MenuLook menuLook;
+    LfoLinks links { processor, menuLook };
     juce::Component content;   // scaled
     NebulaView nebula;         // not scaled, because it draws at the screen's own resolution. Both views lie on it.
     Header header;
@@ -57,8 +67,12 @@ private:
     PresetLibrary library;
     PresetBrowser browser;
     AdvView adv;
+    CarriedLfo carriedOverHeader { links }, carriedOverViews { links };   // the nebula has a window of its own, so it takes two
+    std::vector<ValueControl*> controls;    // all of them
+    const NavButton* held = nullptr;        // the view that an LFO is being held over, and since when
+    double heldSince = 0.0;
     HoverListener hover { *this };
-    juce::String hoverHint, menuHint;   // an open menu comes first
+    juce::String carryHint, hoverHint, menuHint;
     juce::ParameterAttachment sync;
     ViewFade fade;
     ViewFade browserFade;   // from the controls of MAIN to the presets

@@ -38,14 +38,19 @@ private:
 };
 }
 
-bool showHostMenu (juce::Component& component, juce::RangedAudioParameter& parameter)
+static std::unique_ptr<juce::HostProvidedContextMenu> hostMenuFor (juce::Component& component, juce::RangedAudioParameter& parameter)
 {
     auto* editor = component.findParentComponentOfClass<juce::AudioProcessorEditor>();
     auto* host = editor != nullptr ? editor->getHostContext() : nullptr;
-    const auto menu = host != nullptr ? host->getContextMenuForParameter (&parameter) : nullptr;
+    return host != nullptr ? host->getContextMenuForParameter (&parameter) : nullptr;
+}
+
+bool showHostMenu (juce::Component& component, juce::RangedAudioParameter& parameter)
+{
+    const auto menu = hostMenuFor (component, parameter);
     if (menu == nullptr)
         return false;
-    menu->showNativeMenu (editor->getMouseXYRelative());
+    menu->showNativeMenu (component.findParentComponentOfClass<juce::AudioProcessorEditor>()->getMouseXYRelative());
     return true;
 }
 
@@ -99,6 +104,102 @@ void ValueControl::showLive (float now)
     repaint();
 }
 
+void ValueControl::setLinks (LfoLinks& l)
+{
+    links = &l;
+    showLinks();
+}
+
+void ValueControl::showLinks()
+{
+    if (links == nullptr)
+        return;
+    Look now;
+    const bool isLfoSetting = parameter().getParameterID().startsWith ("lfo");
+    if (target != ModTarget::off)
+        for (int lfo = 0; lfo < numLfos; ++lfo)
+        {
+            now.amounts[static_cast<std::size_t> (lfo)] = links->amount ({ lfo, target });
+            now.depths[static_cast<std::size_t> (lfo)] = links->depth (lfo);
+        }
+    if (links->carry.has_value())
+    {
+        now.carried = links->carry->lfo;
+        now.isUnder = target != ModTarget::off && links->under == target;
+        now.visible = target != ModTarget::off ? 1.0f : link::faded;
+    }
+    else if (links->hovered >= 0 && ! isLfoSetting)
+        now.visible = target != ModTarget::off && now.amounts[static_cast<std::size_t> (links->hovered)].has_value() ? 1.0f : link::faded;
+    now.inUse = lfoInUse().value_or (-1);
+    if (now == look && bounce() <= 0.0f)
+        return;
+    look = now;
+    setAlpha (look.visible);
+    repaint();
+}
+
+int ValueControl::numLinks() const
+{
+    return static_cast<int> (std::count_if (look.amounts.begin(), look.amounts.end(), [] (const auto& amount) { return amount.has_value(); }));
+}
+
+std::pair<float, float> ValueControl::reach (int lfo, float amount) const
+{
+    const float far = std::abs (amount * links->depth (lfo));
+    const auto placeWith = [&] (float shift)
+    {
+        Modulation m;
+        m.add (target, shift);
+        return movedByLfos (parameter(), target, synced && second != nullptr, m);
+    };
+    const float a = placeWith (-far), b = placeWith (far);
+    return { juce::jmin (a, b), juce::jmax (a, b) };
+}
+
+std::vector<ValueControl::Reach> ValueControl::reaches (bool withCarried) const
+{
+    std::vector<Reach> result;
+    if (links == nullptr || target == ModTarget::off)
+        return result;
+    for (int lfo = 0; lfo < numLfos; ++lfo)
+    {
+        auto amount = links->amount ({ lfo, target });
+        if (! amount.has_value() && withCarried && look.isUnder && look.carried == lfo)
+            amount = link::firstAmount;
+        if (! amount.has_value())
+            continue;
+        const auto [from, to] = reach (lfo, *amount);
+        result.push_back ({ lfo, *amount, from, to });
+    }
+    return result;
+}
+
+std::optional<int> ValueControl::lfoInUse() const
+{
+    if (linkDrag.has_value())
+        return linkDrag->grip.lfo;
+    if (links == nullptr || links->carry.has_value() || dragging != nullptr)
+        return {};
+    if (hovered.has_value())
+        return hovered->lfo;
+    if (const auto dropped = links->dropped(); dropped.has_value() && dropped->target == target)
+        return dropped->lfo;
+    return {};
+}
+
+float ValueControl::bounce() const
+{
+    const bool isNew = links != nullptr && target != ModTarget::off && ! linkDrag.has_value() && links->dropped().has_value() && links->dropped()->target == target;
+    return isNew ? 1.3f + 1.25f * static_cast<float> (std::sin (0.007 * juce::Time::getMillisecondCounterHiRes())) : 0.0f;
+}
+
+juce::Colour ValueControl::carriedTint() const
+{
+    if (look.carried < 0 || target == ModTarget::off)
+        return juce::Colours::transparentBlack;
+    return link::colourOf (look.carried).withAlpha (look.isUnder ? link::tintUnderMouse : link::tint);
+}
+
 bool ValueControl::isInUse() const
 {
     return dragging != nullptr || isMouseOver() || hasKeyboardFocus (false);
@@ -131,17 +232,107 @@ void ValueControl::endDrag()
         std::exchange (dragging, nullptr)->attachment.endGesture();
 }
 
-void ValueControl::mouseDown (const juce::MouseEvent& e)
+void ValueControl::setHovered (std::optional<Grip> grip)
 {
-    if (e.mods.isPopupMenu())
+    if (std::exchange (hovered, grip) == grip)
+        return;
+    setHelpText (grip.has_value() ? LfoLinks::hintFor ({ grip->lfo, target }, grip->isArc ? "Pull the arc" : "Drag up or down") : hintFor (first->parameter.getParameterID()));
+    setMouseCursor (! grip.has_value() ? juce::MouseCursor::NormalCursor : grip->isArc ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::UpDownResizeCursor);
+    changed();
+}
+
+void ValueControl::mouseMove (const juce::MouseEvent& e) { setHovered (links != nullptr ? gripAt (e.position) : std::nullopt); }
+
+void ValueControl::mouseExit (const juce::MouseEvent&)
+{
+    setHovered ({});
+    changed();
+}
+
+// The LFOs first, then what the host offers for the parameter.
+void ValueControl::showMenu()
+{
+    if (links == nullptr || target == ModTarget::off)
     {
         showHostMenu (*this, parameter());
+        return;
+    }
+    juce::PopupMenu menu;
+    menu.setLookAndFeel (&links->menuLook);
+    for (int lfo = 0; lfo < numLfos; ++lfo)
+    {
+        const LfoLinks::Link l { lfo, target };
+        const auto amount = links->amount (l);
+        const auto name = " LFO " + juce::String (lfo + 1);
+        juce::PopupMenu::Item item { amount.has_value() ? "Remove" + name + " (" + shownAmount (*amount) + ")" : "Move with" + name };
+        item.setColour (link::colourOf (lfo));
+        item.action = [safe = juce::Component::SafePointer<ValueControl> { this }, l, isLinked = amount.has_value()]
+        {
+            if (safe != nullptr)
+                isLinked ? safe->links->remove (l) : safe->links->drop (l);
+        };
+        menu.addItem (std::move (item));
+    }
+    if (const auto host = hostMenuFor (*this, parameter()))
+    {
+        const auto theirs = host->getEquivalentPopupMenu();
+        menu.addSeparator();
+        for (juce::PopupMenu::MenuItemIterator i { theirs }; i.next();)
+            menu.addItem (i.getItem());
+    }
+    menu.showMenuAsync (juce::PopupMenu::Options {}.withMousePosition());
+}
+
+// The end of the arc follows the mouse. The dot counts how far the mouse goes.
+void ValueControl::dragLink (const juce::MouseEvent& e)
+{
+    auto& drag = *linkDrag;
+    if (! drag.started && e.position.getDistanceFrom (last) < 2.0f)
+        return;
+    drag.started = true;
+    const float ratio = e.mods.isShiftDown() ? link::fine : 1.0f;
+    const int lfo = drag.grip.lfo;
+    if (drag.grip.isArc)
+    {
+        drag.place += ratio * (placeAt (e.position) - placeAt (last));
+        const float wanted = drag.place + drag.offset;
+        const bool isUpper = wanted >= proportion();
+        float low = 0.0f, high = 1.0f;
+        for (int i = 0; i < 16; ++i)
+        {
+            const float middle = 0.5f * (low + high);
+            const auto [from, to] = reach (lfo, middle);
+            ((isUpper ? to < wanted : from > wanted) ? low : high) = middle;
+        }
+        drag.exact = std::copysign (high, drag.exact);
+    }
+    else
+        drag.exact = juce::jlimit (-1.0f, 1.0f, drag.exact - ratio * (e.position.y - last.y) / link::dragForAll);
+    last = e.position;
+    links->set ({ lfo, target }, std::abs (drag.exact) < link::snap ? 0.0f : drag.exact);
+    showLinks();
+}
+
+void ValueControl::mouseDown (const juce::MouseEvent& e)
+{
+    pressBefore = std::exchange (press, links != nullptr ? gripAt (e.position) : std::nullopt);
+    if (e.mods.isPopupMenu())
+    {
+        showMenu();
+        return;
+    }
+    last = e.position;
+    if (press.has_value())
+    {
+        const float amount = links->amount ({ press->lfo, target }).value_or (0.0f), place = placeAt (e.position);
+        const auto [from, to] = reach (press->lfo, amount);
+        linkDrag = LinkDrag { *press, amount, (place >= proportion() ? to : from) - place, place };
+        changed();
         return;
     }
     dragging = &active();
     dragging->attachment.beginGesture();
     exact = proportion();
-    last = e.position;
     if (const float place = clicked (e.position); place >= 0.0f && ! e.mods.isShiftDown())
         setProportion (place);
     changed();
@@ -149,6 +340,8 @@ void ValueControl::mouseDown (const juce::MouseEvent& e)
 
 void ValueControl::mouseDrag (const juce::MouseEvent& e)
 {
+    if (linkDrag.has_value())
+        return dragLink (e);
     if (dragging == nullptr)
         return;
     const float ratio = e.mods.isShiftDown() ? fineRatio : 1.0f;
@@ -158,16 +351,25 @@ void ValueControl::mouseDrag (const juce::MouseEvent& e)
 
 void ValueControl::mouseUp (const juce::MouseEvent&)
 {
+    if (const auto drag = std::exchange (linkDrag, {}); drag.has_value() && drag->started)
+        links->finish();
     endDrag();
     changed();
 }
 
 void ValueControl::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (e.mods.isPopupMenu())
+    if (e.mods.isPopupMenu() || press != pressBefore)
         return;
+    linkDrag.reset();
     endDrag();   // the second click also began a drag
-    setInOneStep (parameter().getDefaultValue());
+    if (press.has_value())
+    {
+        links->remove ({ press->lfo, target });
+        setHovered ({});
+        return;
+    }
+    setInOneStep (resetTo >= 0.0f ? resetTo : parameter().getDefaultValue());
 }
 
 float ValueControl::wholeSteps() const
@@ -178,7 +380,7 @@ float ValueControl::wholeSteps() const
 
 void ValueControl::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (dragging != nullptr)
+    if (dragging != nullptr || linkDrag.has_value())
         return;
     // Small movements add up until they reach the next step.
     const auto now = juce::Time::getMillisecondCounter();

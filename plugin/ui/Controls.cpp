@@ -31,16 +31,55 @@ Knob::Knob (const juce::String& title, juce::RangedAudioParameter& p, Format for
 {
 }
 
-int Knob::height() const { return juce::roundToInt (style.diameter + style.gap + 1.3f * style.nameSize); }
+int Knob::height() const { return juce::roundToInt (link::room + style.diameter + style.gap + 1.3f * style.nameSize); }
 
 juce::Rectangle<float> Knob::ring() const
 {
-    return getLocalBounds().toFloat().removeFromTop (style.diameter).withSizeKeepingCentre (style.diameter, style.diameter);
+    return getLocalBounds().toFloat().withTrimmedTop (link::room).removeFromTop (style.diameter).withSizeKeepingCentre (style.diameter, style.diameter);
 }
 
 bool Knob::hitTest (int x, int y)
 {
-    return ring().getCentre().getDistanceFrom (juce::Point { x, y }.toFloat()) <= 0.5f * style.diameter;
+    const auto p = juce::Point { x, y }.toFloat();
+    return ring().getCentre().getDistanceFrom (p) <= 0.5f * style.diameter || gripAt (p).has_value();
+}
+
+float Knob::arcRadius (int lfo) const
+{
+    const float edge = 0.5f * style.diameter;
+    return lfo == 0 ? edge + link::arcGap : edge - ringThickness * style.diameter - link::arcGap;
+}
+
+// In the gap at the bottom of the ring, where the value never goes.
+juce::Point<float> Knob::dotAt (int index, bool isRaised) const
+{
+    const auto area = ring();
+    return { area.getCentreX() + link::dotDistance * (static_cast<float> (index) - 0.5f * static_cast<float> (numLinks() - 1)),
+             area.getBottom() - 1.0f - (isRaised && style.valueAlwaysVisible ? link::lift : 0.0f) };
+}
+
+float Knob::placeAt (juce::Point<float> p) const
+{
+    return juce::jlimit (0.0f, 1.0f, (ring().getCentre().getAngleToPoint (p) - startAngle) / sweep);
+}
+
+std::optional<ValueControl::Grip> Knob::gripAt (juce::Point<float> p) const
+{
+    if (numLinks() == 0)
+        return {};
+    const auto linked = reaches (false);
+    for (int i = 0; i < static_cast<int> (linked.size()); ++i)
+        if (const auto& l = linked[static_cast<std::size_t> (i)]; dotAt (i, lfoInUse() == l.lfo).getDistanceFrom (p) <= dotRadius() + 3.0f)
+            return Grip { l.lfo, false };
+    const float distance = ring().getCentre().getDistanceFrom (p), place = (ring().getCentre().getAngleToPoint (p) - startAngle) / sweep;
+    for (const auto& l : linked)
+    {
+        const float away = distance - arcRadius (l.lfo);
+        const bool isNear = l.lfo == 0 ? away >= -3.0f && away <= 6.0f : away >= -4.0f && away <= 3.0f;
+        if (isNear && l.to - l.from > 0.004f && place >= l.from - 0.02f && place <= l.to + 0.02f)
+            return Grip { l.lfo, true };
+    }
+    return {};
 }
 
 void Knob::paint (juce::Graphics& g)
@@ -48,14 +87,17 @@ void Knob::paint (juce::Graphics& g)
     const auto area = ring();
     const auto centre = area.getCentre();
     const float unit = style.diameter / 100.0f, stroke = ringThickness * style.diameter, radius = 0.5f * (style.diameter - stroke);
-    const auto arc = [&] (float from, float to, juce::Colour c)
+    const auto arcAt = [&] (float distance, float width, float from, float to, juce::Colour c)
     {
         juce::Path path;
-        path.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, startAngle + sweep * from, startAngle + sweep * to, true);
+        path.addCentredArc (centre.x, centre.y, distance, distance, 0.0f, startAngle + sweep * from, startAngle + sweep * to, true);
         g.setColour (c);
-        g.strokePath (path, juce::PathStrokeType { stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded });
+        g.strokePath (path, juce::PathStrokeType { width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded });
     };
+    const auto arc = [&] (float from, float to, juce::Colour c) { arcAt (radius, stroke, from, to, c); };
     const float value = proportion();
+    g.setColour (carriedTint());
+    g.fillEllipse (area);
     g.setColour (colour::ring);
     g.drawEllipse (juce::Rectangle<float> { 2.0f * radius, 2.0f * radius }.withCentre (centre), stroke);
     const float origin = style.fromCentre ? 0.5f : 0.0f;
@@ -65,18 +107,44 @@ void Knob::paint (juce::Graphics& g)
         arc (juce::jmin (origin, value), juce::jmax (origin, value), valueColour (travelled));
     }
 
+    const auto inUse = lfoInUse();
+    const auto linked = reaches (true);
+    for (const auto& l : linked)
+    {
+        const auto c = link::colourOf (l.lfo);
+        arcAt (arcRadius (l.lfo), link::arcWidth, 0.0f, 1.0f, c.withAlpha (link::restOfArc));
+        if (l.to - l.from > 0.002f)
+            arcAt (arcRadius (l.lfo), inUse == l.lfo ? link::arcWidthInUse : link::arcWidth, l.from, l.to, c);
+    }
     if (live() >= 0.0f)
     {
         const float size = style.valueAlwaysVisible ? 6.0f : 8.0f;   // it must not touch the value
-        const auto mark = centre.getPointOnCircumference ((style.valueAlwaysVisible ? 32.5f : 34.0f) * unit, startAngle + sweep * live());
+        const auto mark = centre.getPointOnCircumference (32.5f * unit, startAngle + sweep * live());
         g.setColour (colour::focus);
         g.fillEllipse (juce::Rectangle<float> { size, size }.withCentre (mark));
     }
 
-    if (style.valueAlwaysVisible || isInUse())
-        drawText (g, text(), textFont (style.valueSize), colour::ink, area);
-    const auto name = getLocalBounds().toFloat().withTrimmedTop (style.diameter + style.gap);
-    drawText (g, getTitle(), textFont (style.nameSize, 0.1f), colour::ink, name, juce::Justification::centredTop);
+    const auto name = getLocalBounds().toFloat().withTrimmedTop (link::room + style.diameter + style.gap);
+    const auto used = std::find_if (linked.begin(), linked.end(), [&] (const Reach& l) { return inUse == l.lfo; });
+    if (used != linked.end())
+    {
+        drawText (g, shownAmount (used->amount), mediumFont (style.valueSize), link::colourOf (used->lfo), area);
+        drawText (g, "AMOUNT", textFont (style.nameSize, 0.06f), link::colourOf (used->lfo), name, juce::Justification::centredTop);
+    }
+    else
+    {
+        if (style.valueAlwaysVisible || isInUse())
+            drawText (g, text(), textFont (style.valueSize), colour::ink, area);
+        drawText (g, getTitle(), textFont (style.nameSize, 0.1f), colour::ink, name, juce::Justification::centredTop);
+    }
+    int index = 0;
+    for (const auto& l : reaches (false))
+    {
+        const auto dot = dotAt (index++, inUse == l.lfo);
+        drawDot (g, dot, l.lfo, dotRadius());
+        if (inUse == l.lfo)
+            drawArrows (g, dot, l.lfo, dotRadius(), bounce());
+    }
     if (hasKeyboardFocus (false))
     {
         g.setColour (colour::focus);
@@ -96,33 +164,90 @@ constexpr float barMargin = 10.0f;                       // from the control's e
 constexpr float grip = 9.0f;
 }
 
-float MixSlider::travel() const { return juce::jmax (1.0f, static_cast<float> (getWidth()) - 2.0f * barMargin); }
+float MixSlider::travel() const { return juce::jmax (1.0f, static_cast<float> (getWidth() - nameWidth) - 2.0f * barMargin); }
 float MixSlider::dragged (juce::Point<float> distance) const { return distance.x / travel(); }
+float MixSlider::placeAt (juce::Point<float> p) const { return juce::jlimit (0.0f, 1.0f, (p.x - barMargin) / travel()); }
 
 float MixSlider::clicked (juce::Point<float> p) const
 {
-    const float place = juce::jlimit (0.0f, 1.0f, (p.x - barMargin) / travel());
+    const float place = placeAt (p);
     // Grabbing the end of the bar beside its exact place must not move it.
     return std::abs (place - proportion()) * travel() <= grip ? -1.0f : place;
 }
 
+float MixSlider::lineHeight (int lfo) const { return 0.5f * static_cast<float> (getHeight()) + (lfo == 0 ? -10.0f : 10.0f); }
+
+// Between the bar and the name, which leaves room for a value such as "100 %".
+juce::Point<float> MixSlider::dotAt (int index) const
+{
+    return { static_cast<float> (getWidth()) - 62.0f - 22.0f * static_cast<float> (numLinks() - 1 - index), 0.5f * static_cast<float> (getHeight()) };
+}
+
+bool MixSlider::hitTest (int x, int y)
+{
+    return (x <= getWidth() - nameWidth && std::abs (y - getHeight() / 2) <= 14) || gripAt (juce::Point { x, y }.toFloat()).has_value();
+}
+
+std::optional<ValueControl::Grip> MixSlider::gripAt (juce::Point<float> p) const
+{
+    const auto linked = reaches (false);
+    for (int i = 0; i < static_cast<int> (linked.size()); ++i)
+        if (dotAt (i).getDistanceFrom (p) <= link::dotOnMain + 1.0f)
+            return Grip { linked[static_cast<std::size_t> (i)].lfo, false };
+    const float place = (p.x - barMargin) / travel();
+    for (const auto& l : linked)
+        if (std::abs (p.y - lineHeight (l.lfo)) <= 3.5f && l.to - l.from > 0.004f && place >= l.from - 0.005f && place <= l.to + 0.005f)
+            return Grip { l.lfo, true };
+    return {};
+}
+
 void MixSlider::paint (juce::Graphics& g)
 {
-    const auto area = getLocalBounds().toFloat();
-    const auto bar = [&] (float to, juce::Colour c)
+    const auto all = getLocalBounds().toFloat();
+    const auto area = all.withTrimmedRight (static_cast<float> (nameWidth));
+    const auto line = [&] (float middle, float thickness, float from, float to, juce::Colour c)
     {
         g.setColour (c);
-        g.fillRoundedRectangle (barMargin - 0.5f * barThickness, area.getCentreY() - 0.5f * barThickness, to * travel() + barThickness, barThickness, 0.5f * barThickness);
+        g.fillRoundedRectangle (barMargin + from * travel() - 0.5f * thickness, middle - 0.5f * thickness, (to - from) * travel() + thickness, thickness, 0.5f * thickness);
     };
+    const auto bar = [&] (float to, juce::Colour c) { line (area.getCentreY(), barThickness, 0.0f, to, c); };
+    g.setColour (carriedTint());
+    g.fillRoundedRectangle (area.withSizeKeepingCentre (area.getWidth(), 36.0f), 18.0f);
     bar (1.0f, colour::ring);
     if (proportion() > 0.002f)
         bar (proportion(), valueColour (proportion()));
+
+    const auto inUse = lfoInUse();
+    const auto linked = reaches (true);
+    for (const auto& l : linked)
+    {
+        line (lineHeight (l.lfo), link::arcWidth, 0.0f, 1.0f, link::colourOf (l.lfo).withAlpha (link::restOfArc));
+        line (lineHeight (l.lfo), inUse == l.lfo ? link::arcWidthInUse : link::arcWidth, l.from, l.to, link::colourOf (l.lfo));
+    }
     if (live() >= 0.0f)
     {
+        const juce::Point at { barMargin + live() * travel(), area.getCentreY() };
+        g.setColour (colour::background);
+        g.fillEllipse (juce::Rectangle<float> { 11.0f, 11.0f }.withCentre (at));
         g.setColour (colour::focus);
-        g.fillEllipse (juce::Rectangle<float> { 8.0f, 8.0f }.withCentre ({ barMargin + live() * travel(), area.getBottom() - 4.0f }));
+        g.fillEllipse (juce::Rectangle<float> { 8.0f, 8.0f }.withCentre (at));
     }
-    drawFocus (g, *this, area, 4.0f);
+
+    int index = 0;
+    for (const auto& l : reaches (false))
+    {
+        const auto dot = dotAt (index++);
+        drawDot (g, dot, l.lfo, link::dotOnMain);
+        if (inUse == l.lfo)
+            drawArrows (g, dot, l.lfo, link::dotOnMain, bounce());
+    }
+    const auto used = std::find_if (linked.begin(), linked.end(), [&] (const Reach& l) { return inUse == l.lfo; });
+    const auto name = all.withLeft (area.getRight());
+    if (used != linked.end())
+        drawText (g, shownAmount (used->amount), mediumFont (16.0f), link::colourOf (used->lfo), name, juce::Justification::centredRight);
+    else
+        drawText (g, isInUse() ? text() : getTitle(), textFont (16.0f, isInUse() ? 0.0f : 0.09f), colour::ink, name, juce::Justification::centredRight);
+    drawFocus (g, *this, area.withSizeKeepingCentre (area.getWidth(), 28.0f), 4.0f);
 }
 
 LevelBar::LevelBar (const juce::String& title, juce::RangedAudioParameter& p) : ValueControl (title, p, inDecibels) {}
@@ -145,45 +270,6 @@ void LevelBar::paint (juce::Graphics& g)
     drawText (g, isInUse() ? text() : getTitle(), textFont (15.0f, isInUse() ? 0.0f : 0.1f), colour::ink, { 0.0f, bottom + 18.0f, width, 24.0f });
     if (hasKeyboardFocus (false))
         drawFocus (g, *this, juce::Rectangle<float> { 24.0f, travel + 20.0f }.withCentre ({ centre, 0.5f * (top + bottom) }), 6.0f);
-}
-
-Tabs::Tabs (const juce::String& a, const juce::String& b) : first (a), second (b)
-{
-    for (auto* tab : { &first, &second })
-    {
-        tab->setComponentID (tab->getName());
-        tab->setTitle (tab->getName());
-        tab->setHelpText ("Shows the settings of " + tab->getName());
-        tab->setMouseClickGrabsKeyboardFocus (false);
-        tab->setClickingTogglesState (true);
-        tab->setRadioGroupId (1);
-        addAndMakeVisible (tab);
-    }
-    first.setToggleState (true, juce::dontSendNotification);
-    second.onStateChange = [this, last = 0] () mutable
-    {
-        if (std::exchange (last, chosen()) != chosen())
-            juce::NullCheckedInvocation::invoke (onChange);
-    };
-}
-
-void Tabs::resized()
-{
-    auto area = getLocalBounds();
-    first.setBounds (area.removeFromLeft (getWidth() / 2));
-    second.setBounds (area);
-}
-
-void Tabs::Tab::paintButton (juce::Graphics& g, bool highlighted, bool)
-{
-    const auto area = getLocalBounds().toFloat();
-    const bool on = getToggleState();
-    g.setColour (on ? colour::accentFill : colour::field);
-    g.fillRoundedRectangle (area, 6.0f);
-    g.setColour (on ? colour::accent : colour::line);
-    g.drawRoundedRectangle (area.reduced (0.5f), 6.0f, 1.0f);
-    drawText (g, getName(), textFont (15.0f, 0.03f), on ? colour::ink : brighterWhen (highlighted, colour::muted), area);
-    drawFocus (g, *this, area, 6.0f);
 }
 
 static juce::Font choiceFont() { return textFont (16.0f, 0.05f); }
@@ -291,6 +377,13 @@ int NavButton::bestWidth() const
     return juce::roundToInt (juce::GlyphArrangement::getStringWidth (textFont (16.0f, 0.09f), getName())) + 40;
 }
 
+void NavButton::setHeld (float amount, juce::Colour c)
+{
+    heldColour = c;
+    if (std::abs (std::exchange (held, amount) - amount) > 0.0f)
+        repaint();
+}
+
 void NavButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
     const auto area = getLocalBounds().toFloat();
@@ -300,6 +393,12 @@ void NavButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     {
         g.setColour (colour::accent);
         g.fillRect (area.reduced (4.0f, 0.0f).withTop (area.getBottom() - 4.0f).withHeight (3.0f));
+    }
+    else if (held > 0.0f)
+    {
+        const auto line = area.reduced (4.0f, 0.0f).withTop (area.getBottom() - 4.0f).withHeight (3.0f);
+        g.setColour (heldColour);
+        g.fillRect (line.withWidth (held * line.getWidth()));
     }
     drawFocus (g, *this, area, 4.0f);
 }

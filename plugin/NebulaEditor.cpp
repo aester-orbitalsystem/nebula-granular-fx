@@ -21,7 +21,7 @@ int firstWidth()
 }
 
 NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
-    : AudioProcessorEditor (p), processor (p), nebula (p.visualFeed(), p.nebulaOpening), header (p), main (p), library (presetsFolder), browser (p, library), adv (p, menuLook),
+    : AudioProcessorEditor (p), processor (p), nebula (p.visualFeed(), p.nebulaOpening), header (p), main (p), library (presetsFolder), browser (p, library), adv (p, menuLook, links),
       sync (p.parameter (id::sync), [this] (float on)
       {
           main.setSynced (on >= 0.5f);
@@ -61,6 +61,27 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
     showPreset();
     header.adv.onClick = [this] { showAdv (true); };
     adv.addMouseListener (&hover, true);
+    main.addMouseListener (&hover, true);
+    content.addAndMakeVisible (carriedOverHeader);
+    nebula.addAndMakeVisible (carriedOverViews);
+    for (auto* carried : { &carriedOverHeader, &carriedOverViews })
+        carried->setBounds (content.getLocalBounds());
+    const std::function<void (juce::Component&)> findControls = [&] (juce::Component& in)
+    {
+        for (auto* child : in.getChildren())
+        {
+            if (auto* control = dynamic_cast<ValueControl*> (child))
+                controls.push_back (control);
+            findControls (*child);
+        }
+    };
+    findControls (main);
+    findControls (adv);
+    for (auto* control : controls)
+        control->setLinks (links);
+    links.onChoose = [this] (int lfo) { adv.chooseLfo (lfo); };
+    links.onCarry = [this] { followCarried(); };
+    links.onDrop = [this] { dropCarried(); };
     menuLook.onHint = [this] (const juce::String& hint)
     {
         menuHint = hint;
@@ -82,16 +103,71 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
 
 void NebulaEditor::showModulation()
 {
-    MovedTargets moved {};
-    for (int i = 1; i <= 2; ++i)
-        if (processor.parameter (id::lfo (i, "Depth")).getValue() != 0.5f)
-        {
-            const auto& target = processor.parameter (id::lfo (i, "Target"));
-            moved[static_cast<std::size_t> (juce::roundToInt (target.convertFrom0to1 (target.getValue())))] = true;
-        }
+    links.refresh();
+    const auto moved = links.moved();
     const auto modulation = processor.visualFeed().modulation();
     main.showModulation (modulation, moved);
     adv.showModulation (modulation, moved);
+    showLinks();
+}
+
+void NebulaEditor::showLinks()
+{
+    for (auto* control : controls)
+        control->showLinks();
+    adv.showLinks();
+    updateHint();
+}
+
+namespace
+{
+constexpr double secondsToSwitch = 0.38;   // with an LFO held over MAIN or ADV
+}
+
+void NebulaEditor::followCarried()
+{
+    const bool isInAdv = header.adv.getToggleState();
+    auto& view = isInAdv ? static_cast<juce::Component&> (adv) : main;
+    const auto place = links.carry->now;
+    const auto* control = dynamic_cast<const ValueControl*> (view.getComponentAt (place));
+    links.under = control != nullptr ? control->modTarget() : ModTarget::off;
+
+    const NavButton* over = nullptr;
+    for (const auto* button : { &header.main, &header.adv })
+        if (button->getBounds().toFloat().contains (place) && ! button->getToggleState())
+            over = button;
+    if (std::exchange (held, over) != over)
+        heldSince = 0.001 * juce::Time::getMillisecondCounterHiRes();
+    carryHint = links.under != ModTarget::off ? juce::String {}
+                : control != nullptr          ? "An LFO cannot move " + control->getTitle()
+                                              : juce::String { "Drop it on a knob, or hold it over " } + (isInAdv ? "MAIN" : "ADV");
+    for (auto* carried : { &carriedOverHeader, &carriedOverViews })
+        carried->follow (isInAdv);
+    showLinks();
+}
+
+void NebulaEditor::endCarry()
+{
+    links.carry.reset();
+    links.under = ModTarget::off;
+    links.hovered = -1;
+    held = nullptr;
+    carryHint.clear();
+    for (auto* button : { &header.main, &header.adv })
+        button->setHeld (0.0f, {});
+    for (auto* carried : { &carriedOverHeader, &carriedOverViews })
+        carried->follow (false);
+    showLinks();
+}
+
+void NebulaEditor::dropCarried()
+{
+    followCarried();   // the control under the last place of the mouse
+    const LfoLinks::Link link { links.carry->lfo, links.under };
+    endCarry();
+    if (link.target != ModTarget::off)
+        links.drop (link);
+    showLinks();
 }
 
 const juce::Component* NebulaEditor::controlAt (const juce::Component& under, juce::Point<int> place)
@@ -106,11 +182,21 @@ const juce::Component* NebulaEditor::controlAt (const juce::Component& under, ju
 
 void NebulaEditor::showHintOf (const juce::Component* control)
 {
-    hoverHint = control != nullptr ? control->getHelpText() : juce::String {};
+    // In MAIN, only the LFOs' dots and arcs need a word.
+    const auto* value = dynamic_cast<const ValueControl*> (control);
+    const bool isQuiet = control != nullptr && main.isParentOf (control) && (value == nullptr || ! value->isOnLink());
+    hoverHint = control != nullptr && ! isQuiet ? control->getHelpText() : juce::String {};
     updateHint();
 }
 
-void NebulaEditor::updateHint() { header.showHint (menuHint.isNotEmpty() ? menuHint : hoverHint); }
+void NebulaEditor::updateHint()
+{
+    for (const auto& hint : { carryHint, links.note(), menuHint, hoverHint })
+        if (hint.isNotEmpty())
+            return header.showHint (hint);
+    if (! header.isShowingOwnHint())
+        header.showHint ({});
+}
 
 void NebulaEditor::showSound (float seconds)
 {
@@ -123,6 +209,22 @@ void NebulaEditor::timerCallback()
     showModulation();
     const double now = juce::Time::getMillisecondCounterHiRes();
     const auto passed = static_cast<float> (0.001 * (now - std::exchange (lastTick, now)));
+    if (links.carry.has_value() && juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::escapeKey))
+        endCarry();
+    if (held != nullptr)
+    {
+        const double part = (0.001 * now - heldSince) / secondsToSwitch;
+        for (auto* button : { &header.main, &header.adv })
+            button->setHeld (button == held ? static_cast<float> (juce::jmin (1.0, part)) : 0.0f, link::colourOf (links.carry->lfo));
+        if (part >= 1.0)
+        {
+            showAdv (held == &header.adv);
+            followCarried();
+        }
+    }
+    else
+        for (auto* button : { &header.main, &header.adv })
+            button->setHeld (0.0f, {});
     if (fade.isMoving() || browserFade.isMoving())
     {
         fade.advance (juce::jmin (0.05f, passed));
@@ -148,7 +250,7 @@ void NebulaEditor::resized()
     auto panels = adv.panels();
     for (auto& panel : panels)
         panel *= scale;
-    for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &adv })
+    for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &adv, &carriedOverViews })
         view->setTransform (juce::AffineTransform::scale (scale).translated (0.0f, static_cast<float> (-strip.getY())));
     nebula.setPlaces (strip, getLocalBounds().withTop (strip.getY()), panels, panelCorner * scale);
     processor.windowWidth = getWidth();

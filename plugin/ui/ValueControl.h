@@ -1,7 +1,6 @@
 #pragma once
 
-#include "Parameters.h"
-#include "Theme.h"
+#include "LfoLinks.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -20,6 +19,7 @@ public:
 
     void setSyncedParameter (juce::RangedAudioParameter& parameter, Format format = {});
     void setSynced (bool shouldUseSyncedParameter);
+    void setResetValue (float proportion) { resetTo = proportion; }   // for a double-click, instead of the parameter's default
 
     juce::RangedAudioParameter& parameter() const { return active().parameter; }
     float proportion() const { return parameter().getValue(); }
@@ -31,6 +31,11 @@ public:
     void showLive (float place);   // the same, worked out elsewhere
     float live() const { return liveValue; }
 
+    void setLinks (LfoLinks&);   // the window does this for every control
+    void showLinks();            // redraws if an LFO's link to this control, or the gesture on it, changed
+    ModTarget modTarget() const { return target; }
+    bool isOnLink() const { return hovered.has_value(); }   // the mouse is on a dot or an arc of an LFO
+
     // Hovered, focused or being dragged.
     bool isInUse() const;
 
@@ -40,7 +45,8 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseEnter (const juce::MouseEvent&) override { changed(); }
-    void mouseExit (const juce::MouseEvent&) override { changed(); }
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed (const juce::KeyPress&) override;
@@ -54,7 +60,41 @@ protected:
     // Where a click puts the value. Negative leaves it alone.
     virtual float clicked (juce::Point<float>) const { return -1.0f; }
 
+    // A place to take hold of an LFO's link: its dot, or the arc that shows how far it reaches.
+    struct Grip
+    {
+        int lfo;
+        bool isArc;
+        bool operator== (const Grip&) const = default;
+    };
+    virtual std::optional<Grip> gripAt (juce::Point<float>) const { return {}; }
+    virtual float placeAt (juce::Point<float>) const { return 0.0f; }   // along the control's travel, for an arc
+
+    struct Reach { int lfo; float amount, from, to; };   // from and to are places on the control
+    std::vector<Reach> reaches (bool withCarried) const;   // LFO 1 first
+    int numLinks() const;
+    std::optional<int> lfoInUse() const;   // the one whose amount is shown instead of the value
+    float bounce() const;                  // of the arrows, just after a drop
+    juce::Colour carriedTint() const;      // transparent unless this control can take the LFO being carried
+
 private:
+    std::pair<float, float> reach (int lfo, float amount) const;
+    struct Look
+    {
+        std::array<std::optional<float>, numLfos> amounts;
+        std::array<float, numLfos> depths {};
+        int carried = -1, inUse = -1;
+        bool isUnder = false;
+        float visible = 1.0f;
+        bool operator== (const Look&) const = default;
+    };
+    struct LinkDrag
+    {
+        Grip grip;
+        float exact, offset, place;   // the amount before it snaps; from the mouse to the end of the arc; where the mouse is, slowed by Shift
+        bool started = false;
+    };
+
     struct Binding
     {
         Binding (ValueControl& owner, juce::RangedAudioParameter& p, Format f)
@@ -68,6 +108,9 @@ private:
     Binding& active() const { return synced && second != nullptr ? *second : *first; }
     void changed();
     void setProportion (float);        // inside a gesture
+    void setHovered (std::optional<Grip>);
+    void dragLink (const juce::MouseEvent&);
+    void showMenu();
     void setInOneStep (float);
     float wholeSteps() const;
     void endDrag();
@@ -80,6 +123,12 @@ private:
     juce::uint32 lastWheel = 0;
     ModTarget target = ModTarget::off;
     float liveValue = -1.0f;
+    float resetTo = -1.0f;
+    LfoLinks* links = nullptr;
+    Look look;
+    std::optional<Grip> hovered;
+    std::optional<LinkDrag> linkDrag;
+    std::optional<Grip> press, pressBefore;   // where the last two clicks were, because a double-click needs both on one thing
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ValueControl)
 };

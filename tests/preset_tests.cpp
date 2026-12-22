@@ -152,6 +152,91 @@ TEST_CASE ("a file received from a friend appears wherever it is put, and broken
     CHECK (library.presets().size() == size);
 }
 
+TEST_CASE ("what the LFOs move is saved in the project and in presets")
+{
+    using nebula::ModTarget;
+    NebulaProcessor from;
+    from.setLfoAmount (0, ModTarget::size, 0.3f);
+    from.setLfoAmount (0, ModTarget::orbitRate, -0.45f);
+    from.setLfoAmount (1, ModTarget::monoLow, 0.0f);
+    juce::MemoryBlock data;
+    from.getStateInformation (data);
+    NebulaProcessor project, preset;
+    project.setLfoAmount (1, ModTarget::pan, 1.0f);   // goes when the project opens
+    project.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
+    CHECK (project.lfoAmounts().isCloseTo (from.lfoAmounts()));
+
+    const auto read = Preset::fromJson (from.capturePreset ("Test", "Zoe").toJson());
+    REQUIRE (read.has_value());
+    CHECK (preset.differsFrom (*read));
+    preset.loadPreset (*read);
+    CHECK (preset.lfoAmounts().isCloseTo (from.lfoAmounts()));
+    CHECK (preset.lfoAmounts().count (0) == 2);
+    CHECK (preset.lfoAmounts().get (1, ModTarget::monoLow) == 0.0f);
+    CHECK_FALSE (preset.differsFrom (*read));
+    preset.setLfoAmount (0, ModTarget::size, 0.31f);
+    CHECK (preset.differsFrom (*read));
+    CHECK (preset.settings().lfos[0].amounts[static_cast<std::size_t> (ModTarget::size)] == 0.31f);
+}
+
+TEST_CASE ("an LFO from alpha 1 keeps its target and its DEPTH")
+{
+    using nebula::ModTarget;
+    const auto old = Preset::fromJson (R"({ "nebulaPreset": 1, "name": "Old", "artist": "Zoe", "values": { "lfo1Target": "Density", "lfo2Depth": 50, "lfo2Target": "Off" } })");
+    REQUIRE (old.has_value());
+    NebulaProcessor p;
+    CHECK (p.settings().lfos[0].depth == 1.0f);   // a new LFO starts at full depth
+    p.loadPreset (*old);
+    CHECK (p.settings().lfos[0].depth == 0.5f);   // left out, so it is what it was then
+    CHECK (p.settings().lfos[0].target == ModTarget::density);
+    CHECK (p.settings().lfos[1].depth == 1.0f);   // it moves nothing
+    CHECK (p.lfoAmounts().get (0, ModTarget::density) == 1.0f);
+    CHECK_FALSE (p.differsFrom (*old));
+
+    // Once its amount is set, it leaves the old parameter, and is never counted twice.
+    p.setLfoAmount (0, ModTarget::density, 0.6f);
+    CHECK (shown (p, nebula::id::lfo (1, "Target")) == "Off");
+    CHECK (p.lfoAmounts().get (0, ModTarget::density) == 0.6f);
+    CHECK (p.lfoAmounts().count (0) == 1);
+    CHECK (p.differsFrom (*old));
+    p.setLfoAmount (0, ModTarget::density, 1.0f);
+    CHECK_FALSE (p.differsFrom (*old));
+    set (p, nebula::id::lfo (1, "Target"), "Density");   // automation of the old parameter
+    CHECK (p.settings().lfos[0].target == ModTarget::off);
+    CHECK (p.lfoAmounts().count (0) == 1);
+    p.setLfoAmount (0, ModTarget::density, {});
+    CHECK (p.lfoAmounts().count (0) == 0);
+
+    // The same in a project, which has no word of connections either.
+    set (p, nebula::id::lfo (2, "Target"), "Pan");
+    set (p, nebula::id::lfo (2, "Depth"), "-20");
+    p.setLfoAmount (0, ModTarget::size, 0.5f);
+    juce::MemoryBlock data;
+    p.getStateInformation (data);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (data.getData(), static_cast<int> (data.getSize()));
+    REQUIRE (xml != nullptr);
+    CHECK (xml->hasAttribute ("connections"));
+    xml->removeAttribute ("connections");
+    xml->removeChildElement (xml->getChildByAttribute ("id", "lfo1Depth"), true);
+    juce::AudioProcessor::copyXmlToBinary (*xml, data);
+    NebulaProcessor opened;
+    opened.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
+    CHECK (opened.settings().lfos[0].depth == 0.5f);
+    CHECK (opened.settings().lfos[1].depth == doctest::Approx (-0.2));
+    CHECK (opened.settings().lfos[1].target == ModTarget::pan);
+    CHECK (opened.lfoAmounts().count (0) == 0);
+}
+
+TEST_CASE ("wrong amounts in a file are left out")
+{
+    const auto read = Preset::fromJson (R"({ "nebulaPreset": 1, "name": "Odd", "artist": "Zoe", "values": {}, "connections": { "lfo1": { "size": 900, "pan": "far", "nothing": 3 }, "lfo2": [1, 2], "lfo3": {} } })");
+    REQUIRE (read.has_value());
+    REQUIRE (read->connections.has_value());
+    CHECK (read->connections->count (0) == 1);
+    CHECK (read->connections->get (0, nebula::ModTarget::size) == 1.0f);
+    CHECK (read->connections->count (1) == 0);
+}
+
 TEST_CASE ("the project remembers its preset, and tells whether it was changed")
 {
     juce::MemoryBlock project;

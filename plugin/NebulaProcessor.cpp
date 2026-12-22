@@ -9,6 +9,7 @@ const juce::Identifier versionProperty { "version" };
 const juce::Identifier windowWidthProperty { "windowWidth" };
 const juce::Identifier nebulaModeProperty { "nebulaMode" };
 const juce::Identifier presetProperty { "preset" };
+const juce::Identifier connectionsProperty { "connections" };
 
 // Every value is optional, because hosts differ. The engine keeps its last tempo for a zero.
 nebula::Transport readTransport (juce::AudioPlayHead* playHead)
@@ -43,6 +44,9 @@ NebulaProcessor::NebulaProcessor()
       state (*this, nullptr, "Nebula", nebula::createParameterLayout())
 {
     engine.setVisualFeed (&feed);
+    // The parameter's own default is 50 %, which projects and presets of alpha 1 count on when they leave it out.
+    for (int number = 1; number <= nebula::numLfos; ++number)
+        parameter (nebula::id::lfo (number, "Depth")).setValueNotifyingHost (1.0f);
 }
 
 juce::RangedAudioParameter& NebulaProcessor::parameter (const juce::ParameterID& id) const
@@ -140,6 +144,31 @@ void NebulaProcessor::visitPresetParameters (Visit&& visit) const
             visit (*parameter);
 }
 
+nebula::LfoAmounts NebulaProcessor::lfoAmounts() const
+{
+    const auto old = [this] (int number) {
+        const auto& p = parameter (nebula::id::lfo (number, "Target"));
+        return nebula::targetOf (p.convertFrom0to1 (p.getValue()));
+    };
+    return nebula::withOldTargets (connections.read(), { old (1), old (2) });
+}
+
+void NebulaProcessor::setLfoAmount (int lfo, nebula::ModTarget target, std::optional<float> amount)
+{
+    if (amount.has_value())
+        connections.set (lfo, target, amount);   // first, because it then stands for the old parameter
+    if (auto& old = parameter (nebula::id::lfo (lfo + 1, "Target")); nebula::targetOf (old.convertFrom0to1 (old.getValue())) == target)
+    {
+        old.beginChangeGesture();
+        old.setValueNotifyingHost (0.0f);
+        old.endChangeGesture();
+    }
+    if (! amount.has_value())
+        connections.set (lfo, target, {});
+}
+
+void NebulaProcessor::lfoAmountsChanged() { updateHostDisplay (ChangeDetails {}.withNonParameterStateChanged (true)); }
+
 nebula::Preset NebulaProcessor::preset() const
 {
     const juce::ScopedLock lock { presetLock };
@@ -166,6 +195,7 @@ void NebulaProcessor::loadPreset (const nebula::Preset& p)
         parameter.setValueNotifyingHost (place);
         parameter.endChangeGesture();
     });
+    connections.write (p.connections.value_or (nebula::LfoAmounts {}));
     setPreset (p);
 }
 
@@ -175,14 +205,20 @@ nebula::Preset NebulaProcessor::capturePreset (const juce::String& name, const j
     p.name = name;
     p.artist = artist;
     visitPresetParameters ([&] (juce::RangedAudioParameter& parameter) { p.values.set (parameter.getParameterID(), nebula::presetValue (parameter)); });
+    p.connections = connections.read();
     return p;
 }
 
 bool NebulaProcessor::differsFrom (const nebula::Preset& p) const
 {
-    bool differs = false;
+    const auto moved = lfoAmounts();
+    bool differs = ! moved.isCloseTo (nebula::movedInPreset (p, parameter (nebula::id::lfo (1, "Target")), parameter (nebula::id::lfo (2, "Target"))));
     visitPresetParameters ([&] (juce::RangedAudioParameter& parameter)
     {
+        // What the LFOs move is compared above, and the DEPTH of one that moves nothing makes no difference.
+        for (int lfo = 0; lfo < nebula::numLfos; ++lfo)
+            if (const auto id = parameter.getParameterID(); id == nebula::id::lfo (lfo + 1, "Target").getParamID() || (moved.count (lfo) == 0 && id == nebula::id::lfo (lfo + 1, "Depth").getParamID()))
+                return;
         differs = differs || std::abs (parameter.getValue() - nebula::placeInPreset (parameter, p)) > 0.0005f;
     });
     return differs;
@@ -204,6 +240,7 @@ void NebulaProcessor::getStateInformation (juce::MemoryBlock& data)
     tree.setProperty (versionProperty, stateVersion, nullptr);
     tree.setProperty (windowWidthProperty, windowWidth.load(), nullptr);
     tree.setProperty (nebulaModeProperty, nebulaMode.load(), nullptr);
+    tree.setProperty (connectionsProperty, juce::JSON::toString (connections.read().toVar(), true), nullptr);
     const auto current = preset();
     tree.setProperty (presetProperty, current.name.isEmpty() ? juce::String {} : current.toJson(), nullptr);
     if (const auto xml = tree.createXml())
@@ -223,6 +260,7 @@ void NebulaProcessor::setStateInformation (const void* data, int size)
                 currentPreset = std::move (restored);
             }
             state.replaceState (juce::ValueTree::fromXml (*xml));
+            connections.write (nebula::LfoAmounts::fromVar (juce::JSON::parse (xml->getStringAttribute (connectionsProperty))));
         }
 }
 

@@ -38,6 +38,12 @@ public:
     // For the window.
     juce::RangedAudioParameter& parameter (const juce::ParameterID&) const;
     nebula::EngineParams settings() const { return parameters.read(); }
+
+    // What the LFOs move. Not parameters, so the host cannot automate them and its list stays short.
+    nebula::LfoAmounts lfoAmounts() const;
+    void setLfoAmount (int lfo, nebula::ModTarget, std::optional<float> amount);   // nothing removes it
+    void lfoAmountsChanged();   // tells the host that the project changed; once per gesture
+
     double hostTempo() const { return tempo; }        // 0 until the host reports one
     nebula::VisualFeed& visualFeed() { return feed; }
 
@@ -60,7 +66,8 @@ private:
     template <typename Visit> void visitPresetParameters (Visit&&) const;
 
     juce::AudioProcessorValueTreeState state;
-    nebula::ParameterReader parameters { state };
+    nebula::SharedLfoAmounts connections;
+    nebula::ParameterReader parameters { state, connections };
     nebula::VisualFeed feed;
     nebula::GrainEngine engine;
     juce::AudioBuffer<float> latest;   // the end of the input, as long as the latency, for when the host switches Nebula off

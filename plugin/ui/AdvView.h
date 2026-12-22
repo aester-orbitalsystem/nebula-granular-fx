@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AlgorithmPanel.h"
+#include "LfoTabs.h"
 
 namespace nebula::ui
 {
@@ -87,24 +88,32 @@ private:
 class ModulationPanel final : public juce::Component
 {
 public:
-    ModulationPanel (NebulaProcessor&, MenuLook& menuLook);
+    ModulationPanel (NebulaProcessor&, MenuLook& menuLook, LfoLinks&);
     void setSynced (bool);
+    void showLinks (const juce::String& algorithmInUse);
+    void choose (int lfo) { tabs.choose (lfo); }
+    void showList (bool);
     void resized() override;
     void paint (juce::Graphics&) override;
 
 private:
     struct Lfo
     {
-        Lfo (NebulaProcessor&, int number, MenuLook&);
-        std::array<juce::Component*, 5> parts() { return { &target, &shape, &rate, &depth, &phase }; }
+        Lfo (NebulaProcessor&, int number, MenuLook&, LfoLinks&);
+        std::array<juce::Component*, 5> parts() { return { &shape, &targets, &rate, &depth, &phase }; }
 
-        ChoiceBox target, shape;
+        ChoiceBox shape;
+        TargetsButton targets;
         Knob rate, depth, phase;
     };
-    void drawCurve (juce::Graphics&, const Lfo&, bool inFront) const;
+    void drawCurve (juce::Graphics&, int lfo, bool inFront) const;
+    void showChosen();
 
-    Tabs tabs { "LFO 1", "LFO 2" };
-    std::array<Lfo, 2> lfos;
+    LfoLinks& links;
+    LfoTabs tabs;
+    std::array<Lfo, numLfos> lfos;
+    std::array<bool, numLfos> isMoving {};   // whether each one moves anything
+    TargetList list;
 };
 
 // The stereo image from above, with the listener at the bottom and each grain where it is heard.
@@ -127,10 +136,12 @@ private:
 class AdvView final : public juce::Component
 {
 public:
-    AdvView (NebulaProcessor&, MenuLook& menuLook);
+    AdvView (NebulaProcessor&, MenuLook& menuLook, LfoLinks&);
     ~AdvView() override;
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);
+    void showLinks();
+    void chooseLfo (int lfo) { modulation.choose (lfo); }
     void advance (float seconds);   // moves the pictures; call about 30 times a second while visible
     void resized() override;
     void visibilityChanged() override;

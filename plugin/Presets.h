@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Connections.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <optional>
@@ -19,6 +21,7 @@ struct Preset
     juce::String group;                  // Factory only: its column in the menu
     juce::NamedValueSet values;          // by parameter ID
     juce::File file;                     // only for a preset in the presets folder
+    std::optional<LfoAmounts> connections = {};   // absent from the presets of alpha 1
 
     bool isFactory() const { return artist.isEmpty(); }
     bool isSameAs (const Preset& other) const { return name.equalsIgnoreCase (other.name) && artist.equalsIgnoreCase (other.artist); }
@@ -30,6 +33,8 @@ struct Preset
 // Every parameter of MAIN and ADV except the FREEZE button, which is played by hand. Its mode is included.
 bool belongsToPresets (const juce::RangedAudioParameter&);
 juce::var presetValue (const juce::RangedAudioParameter&);
+// All that the LFOs move in a preset, the old Target parameters included.
+LfoAmounts movedInPreset (const Preset&, const juce::RangedAudioParameter& firstTarget, const juce::RangedAudioParameter& secondTarget);
 // Where a preset puts a parameter, from 0 to 1.
 float placeInPreset (const juce::RangedAudioParameter&, const Preset&);
 

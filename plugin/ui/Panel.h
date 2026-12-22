@@ -6,8 +6,6 @@
 namespace nebula::ui
 {
 
-using MovedTargets = std::array<bool, numModTargets>;
-
 // What the panels in ADV share: a title, a picture, up to three boxes on the right and one row of knobs.
 inline constexpr Knob::Style panelKnob { .diameter = 80.0f, .valueSize = 15.0f, .gap = 12.0f, .nameSize = 15.0f, .valueAlwaysVisible = true };
 Knob::Style centred (Knob::Style);

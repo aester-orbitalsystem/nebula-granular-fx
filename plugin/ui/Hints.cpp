@@ -55,10 +55,9 @@ const std::map<juce::String, const char*> controls
     { "afterLinger", "How long the images stay before they are gone" },
     { "afterBlur", "How much the images darken and dissolve with age" },
 
-    { "lfoTarget", "The control that this LFO moves" },
     { "lfoShape", "The path that the LFO follows" },
     { "lfoRate", "How fast the LFO moves" },
-    { "lfoDepth", "How far the LFO moves its target. Below zero, it goes the other way" },
+    { "lfoDepth", "Scales everything that this LFO moves. Below zero, it all goes the other way" },
     { "lfoPhase", "Shifts where the LFO starts in its cycle" },
 
     { "width", "From mono to extra wide, without touching the dry sound" },
@@ -89,11 +88,6 @@ const std::map<juce::String, std::vector<const char*>> choices
                     "Falls steadily, then jumps back up", "Jumps between two values" } },
 };
 
-// What each LFO target moves, in the order of ModTarget.
-const std::vector<const char*> targets { nullptr, "size", "density", "position", "texture", "mix", "driftReach", "driftWander", "shape", "reverse",
-                                         "memory", "stretch", "orbitRadius", "orbitGap", "haloGlow", "haloDiffuse", "haloTint", "tideFlow",
-                                         "tideSwell", "tideWaves", "afterExpose", "afterBlur", "spread", "jitter", "range", "roam", "width", "pan" };
-
 // "lfo2Rate" and "lfo1Rate" are both "lfoRate".
 juce::String plain (const juce::String& id) { return id.startsWith ("lfo") ? "lfo" + id.substring (4) : id; }
 }
@@ -108,8 +102,6 @@ juce::String hintForChoice (const juce::String& parameterID, int choice)
 {
     const auto id = plain (parameterID);
     const auto index = static_cast<std::size_t> (choice);
-    if (id == "lfoTarget")
-        return choice == 0 ? "The LFO moves nothing" : index < targets.size() ? hintFor (targets[index]) : juce::String {};
     const auto found = choices.find (id);
     return found != choices.end() && index < found->second.size() ? found->second[index] : "";
 }

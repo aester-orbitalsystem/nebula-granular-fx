@@ -165,6 +165,7 @@ PositionPanel::PositionPanel (NebulaProcessor& p, MenuLook& menuLook)
     position.setModTarget (ModTarget::position);
     roam.setModTarget (ModTarget::roam);
     stretch.setModTarget (ModTarget::stretch);
+    stretchTime.setModTarget (ModTarget::returns);
     memory.setModTarget (ModTarget::memory);
     for (auto* knob : { &position, &range, &roam, &stretch, &stretchTime, &memory })
         addAndMakeVisible (knob);
@@ -190,7 +191,7 @@ void PositionPanel::setSynced (bool shouldBeSynced)
 
 void PositionPanel::showModulation (const Modulation& modulation, const MovedTargets& moved)
 {
-    for (auto* knob : { &position, &roam, &stretch, &memory })
+    for (auto* knob : { &position, &roam, &stretch, &stretchTime, &memory })
         knob->showModulation (modulation, moved);
 }
 
@@ -258,35 +259,62 @@ void PositionPanel::paint (juce::Graphics& g)
     }
 }
 
-ModulationPanel::Lfo::Lfo (NebulaProcessor& p, int number, MenuLook& menuLook)
-    : target ("TARGET", p.parameter (id::lfo (number, "Target")), menuLook),
-      shape ("SHAPE", p.parameter (id::lfo (number, "Shape")), menuLook),
+ModulationPanel::Lfo::Lfo (NebulaProcessor& p, int number, MenuLook& menuLook, LfoLinks& links)
+    : shape ("SHAPE", p.parameter (id::lfo (number, "Shape")), menuLook),
+      targets (links, number - 1),
       rate ("RATE", p.parameter (id::lfo (number, "Rate")), inHz, panelKnob),
       depth ("DEPTH", p.parameter (id::lfo (number, "Depth")), inSignedPercent, centred (panelKnob)),
       phase ("PHASE", p.parameter (id::lfo (number, "Phase")), inDegrees, panelKnob)
 {
     rate.setSyncedParameter (p.parameter (id::lfo (number, "RateNote")));
+    depth.setResetValue (1.0f);
 }
 
-ModulationPanel::ModulationPanel (NebulaProcessor& p, MenuLook& menuLook)
-    : lfos { Lfo { p, 1, menuLook }, Lfo { p, 2, menuLook } }
+ModulationPanel::ModulationPanel (NebulaProcessor& p, MenuLook& menuLook, LfoLinks& l)
+    : links (l), tabs (l), lfos { Lfo { p, 1, menuLook, l }, Lfo { p, 2, menuLook, l } }, list (l)
 {
     setTitle ("MODULATION");
     addAndMakeVisible (tabs);
+    addChildComponent (list);
     for (auto& lfo : lfos)
     {
         for (auto* part : lfo.parts())
             addChildComponent (part);
-        lfo.target.onChange = lfo.shape.onChange = lfo.depth.onChange = lfo.phase.onChange = [this] { repaint(); };
+        lfo.shape.onChange = lfo.depth.onChange = lfo.phase.onChange = [this] { repaint(); };
+        lfo.targets.onClick = [this] { showList (true); };
     }
-    tabs.onChange = [this]
+    list.onClose = [this] { showList (false); };
+    tabs.onChange = [this] { showChosen(); };
+    showChosen();
+}
+
+void ModulationPanel::showChosen()
+{
+    for (int i = 0; i < numLfos; ++i)
+        for (auto* part : lfos[static_cast<std::size_t> (i)].parts())
+            part->setVisible (i == tabs.chosen() && ! list.isVisible());
+    list.setLfo (tabs.chosen());
+    repaint();
+}
+
+void ModulationPanel::showList (bool shouldShow)
+{
+    list.setVisible (shouldShow);
+    showChosen();
+}
+
+void ModulationPanel::showLinks (const juce::String& algorithmInUse)
+{
+    std::array<bool, numLfos> moving {};
+    for (int i = 0; i < numLfos; ++i)
     {
-        for (int i = 0; i < 2; ++i)
-            for (auto* part : lfos[static_cast<std::size_t> (i)].parts())
-                part->setVisible (i == tabs.chosen());
+        moving[static_cast<std::size_t> (i)] = ! links.targetsOf (i).empty();
+        lfos[static_cast<std::size_t> (i)].targets.showCount();
+    }
+    if (std::exchange (isMoving, moving) != moving)
         repaint();
-    };
-    tabs.onChange();
+    if (list.isVisible())
+        list.showLinks (algorithmInUse);
 }
 
 void ModulationPanel::setSynced (bool synced)
@@ -297,11 +325,12 @@ void ModulationPanel::setSynced (bool synced)
 
 void ModulationPanel::resized()
 {
-    placeSideBox (*this, tabs, 0);
+    tabs.setBounds (getWidth() - 212, 17, 184, 34);
+    list.setBounds (getLocalBounds().withTrimmedTop (66));
     for (auto& lfo : lfos)
     {
-        placeSideBox (*this, lfo.target, 1);
-        placeSideBox (*this, lfo.shape, 2);
+        placeSideBox (*this, lfo.shape, 1);
+        placeSideBox (*this, lfo.targets, 2);
         placeKnobs (*this, { &lfo.rate, &lfo.depth, &lfo.phase });
     }
 }
@@ -309,19 +338,22 @@ void ModulationPanel::resized()
 void ModulationPanel::paint (juce::Graphics& g)
 {
     drawPanel (g, *this);
-    const auto chosen = static_cast<std::size_t> (tabs.chosen());
-    drawBoxName (g, lfos[chosen].target);
-    drawBoxName (g, lfos[chosen].shape);
+    if (list.isVisible())
+        return;
+    const auto& chosen = lfos[static_cast<std::size_t> (tabs.chosen())];
+    drawBoxName (g, chosen.shape);
+    drawBoxName (g, chosen.targets);
     const auto area = pictureArea (*this, true);
     g.setColour (colour::line);
     g.fillRect (area.withSizeKeepingCentre (area.getWidth(), 1.0f));
-    drawCurve (g, lfos[1 - chosen], false);
-    drawCurve (g, lfos[chosen], true);
+    drawCurve (g, 1 - tabs.chosen(), false);
+    drawCurve (g, tabs.chosen(), true);
 }
 
-// Two cycles, as the engine computes them. Off is dimmed, because nothing moves.
-void ModulationPanel::drawCurve (juce::Graphics& g, const Lfo& lfo, bool inFront) const
+// Two cycles, as the engine computes them. An LFO that moves nothing is dimmed.
+void ModulationPanel::drawCurve (juce::Graphics& g, int index, bool inFront) const
 {
+    const auto& lfo = lfos[static_cast<std::size_t> (index)];
     const auto area = pictureArea (*this, true);
     const auto shape = static_cast<LfoShape> (juce::roundToInt (lfo.shape.value()));
     const float depth = 2.0f * lfo.depth.proportion() - 1.0f;
@@ -334,10 +366,10 @@ void ModulationPanel::drawCurve (juce::Graphics& g, const Lfo& lfo, bool inFront
                                area.getCentreY() - 0.48f * area.getHeight() * depth * lfoValue (shape, 2.0 * x + lfo.phase.proportion()) };
         i == 0 ? curve.startNewSubPath (at) : curve.lineTo (at);
     }
-    const bool isOff = juce::roundToInt (lfo.target.value()) == static_cast<int> (ModTarget::off);
+    const bool isOff = ! isMoving[static_cast<std::size_t> (index)];
     if (isOff && ! inFront)
         return;
-    g.setColour (colour::accent.withAlpha (inFront ? (isOff ? 0.4f : 1.0f) : 0.32f));
+    g.setColour (link::colourOf (index).withAlpha (inFront ? (isOff ? 0.4f : 1.0f) : 0.28f));
     g.strokePath (curve, juce::PathStrokeType { inFront ? 2.0f : 1.5f, juce::PathStrokeType::curved });
 }
 
@@ -349,6 +381,7 @@ SpatialPanel::SpatialPanel (NebulaProcessor& p)
     setTitle ("SPATIAL");
     width.setModTarget (ModTarget::width);
     pan.setModTarget (ModTarget::pan);
+    monoLow.setModTarget (ModTarget::monoLow);
     for (auto* knob : { &width, &pan, &monoLow })
         addAndMakeVisible (knob);
 }
@@ -357,6 +390,7 @@ void SpatialPanel::showModulation (const Modulation& modulation, const MovedTarg
 {
     width.showModulation (modulation, moved);
     pan.showModulation (modulation, moved);
+    monoLow.showModulation (modulation, moved);
 }
 
 void SpatialPanel::resized() { placeKnobs (*this, { &width, &pan, &monoLow }); }
@@ -403,9 +437,9 @@ void SpatialPanel::paint (juce::Graphics& g)
     g.fillEllipse (juce::Rectangle<float> { 7.0f, 7.0f }.withCentre (centre));
 }
 
-AdvView::AdvView (NebulaProcessor& p, MenuLook& menuLook)
+AdvView::AdvView (NebulaProcessor& p, MenuLook& menuLook, LfoLinks& links)
     : processor (p), in ("IN", p.parameter (id::inLevel)), out ("OUT", p.parameter (id::outLevel)), grain (p), position (p, menuLook),
-      algorithm (p, menuLook), modulation (p, menuLook), spatial (p)
+      algorithm (p, menuLook), modulation (p, menuLook, links), spatial (p)
 {
     for (auto* c : std::initializer_list<juce::Component*> { &in, &grain, &position, &algorithm, &modulation, &spatial, &out })
         addAndMakeVisible (c);
@@ -447,6 +481,8 @@ void AdvView::showModulation (const Modulation& m, const MovedTargets& movedByLf
     algorithm.showModulation (shown, moved);
     spatial.showModulation (shown, moved);
 }
+
+void AdvView::showLinks() { modulation.showLinks (processor.parameter (id::algorithm).getCurrentValueAsText().toUpperCase()); }
 
 void AdvView::advance (float seconds)
 {

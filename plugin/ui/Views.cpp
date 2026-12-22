@@ -109,7 +109,6 @@ MainView::MainView (NebulaProcessor& p) : freeze (p.parameter (id::freeze)), mix
     mix.setModTarget (ModTarget::mix);
     addAndMakeVisible (freeze);
     addAndMakeVisible (mix);
-    mix.onChange = [this] { repaint (1198, 600, 110, 84); };
 }
 
 void MainView::setSynced (bool synced)
@@ -130,15 +129,9 @@ void MainView::resized()
     // Names are wider than some rings, so each knob gets more room than its ring.
     constexpr int width = 140;
     for (int i = 0; i < knobs.size(); ++i)
-        knobs[i]->setBounds (juce::roundToInt (236.0f + 242.5f * static_cast<float> (i)) - width / 2, 432, width, knobs[i]->height());
+        knobs[i]->setBounds (juce::roundToInt (236.0f + 242.5f * static_cast<float> (i)) - width / 2, 432 - static_cast<int> (link::room), width, knobs[i]->height());
     freeze.setBounds (150, 618, 150, 48);
-    mix.setBounds (302, 628, 898, 28);
-}
-
-void MainView::paint (juce::Graphics& g)
-{
-    drawText (g, mix.isInUse() ? mix.text() : juce::String { "MIX" }, textFont (16.0f, 0.09f), colour::ink, { 1198.0f, 618.0f, 92.0f, 48.0f },
-              juce::Justification::centredRight);
+    mix.setBounds (302, 612, 898 + MixSlider::nameWidth, 60);
 }
 
 } // namespace nebula::ui

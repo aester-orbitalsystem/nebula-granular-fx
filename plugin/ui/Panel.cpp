@@ -15,7 +15,8 @@ void placeKnobs (const juce::Component& panel, std::initializer_list<Knob*> knob
     float x = 28.0f;
     for (auto* knob : knobs)
     {
-        knob->setBounds (juce::Rectangle<float> { x, static_cast<float> (panel.getHeight()) - 134.0f, cell, static_cast<float> (knob->height()) }.toNearestInt());
+        // The arcs of the LFOs need a little more room than the ring, on every side.
+        knob->setBounds (juce::Rectangle<float> { x - 4.0f, static_cast<float> (panel.getHeight()) - 134.0f - link::room, cell + 8.0f, static_cast<float> (knob->height()) }.toNearestInt());
         x += cell;
     }
 }

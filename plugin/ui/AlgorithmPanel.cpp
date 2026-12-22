@@ -35,6 +35,12 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, MenuLook& menuLook)
     orbitRate.setSyncedParameter (p.parameter (id::orbitRateNote));
     gap.setSyncedParameter (p.parameter (id::orbitGapNote));
     reach.setModTarget (ModTarget::reach);
+    rate.setModTarget (ModTarget::driftRate);
+    orbitRate.setModTarget (ModTarget::orbitRate);
+    tideRate.setModTarget (ModTarget::tideRate);
+    afterRate.setModTarget (ModTarget::imageRate);
+    bloom.setModTarget (ModTarget::bloom);
+    linger.setModTarget (ModTarget::linger);
     wander.setModTarget (ModTarget::wander);
     radius.setModTarget (ModTarget::radius);
     gap.setModTarget (ModTarget::gap);
@@ -86,7 +92,7 @@ void AlgorithmPanel::setSynced (bool shouldBeSynced)
 
 void AlgorithmPanel::showModulation (const Modulation& modulation, const MovedTargets& moved)
 {
-    for (auto* knob : { &reach, &wander, &radius, &gap, &glow, &diffuse, &tint, &flow, &swell, &waves, &expose, &blur })
+    for (auto* knob : { &reach, &rate, &wander, &radius, &orbitRate, &gap, &glow, &diffuse, &bloom, &tint, &flow, &tideRate, &swell, &waves, &expose, &afterRate, &linger, &blur })
         knob->showModulation (modulation, moved);
 }
 

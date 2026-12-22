@@ -23,24 +23,39 @@ public:
     bool hitTest (int x, int y) override;
     void paint (juce::Graphics&) override;
 
+protected:
+    std::optional<Grip> gripAt (juce::Point<float>) const override;
+    float placeAt (juce::Point<float>) const override;
+
 private:
     juce::Rectangle<float> ring() const;
+    float arcRadius (int lfo) const;
+    juce::Point<float> dotAt (int index, bool isRaised) const;   // counted from the left
+    float dotRadius() const { return style.valueAlwaysVisible ? link::dot : link::dotOnMain; }
 
     Style style;
 };
 
+// The bar, and beside it its name, or its value while it is in use.
 class MixSlider final : public ValueControl
 {
 public:
     explicit MixSlider (juce::RangedAudioParameter&);
+    bool hitTest (int x, int y) override;
     void paint (juce::Graphics&) override;
 
+    static constexpr int nameWidth = 90;   // on the right
+
 protected:
+    std::optional<Grip> gripAt (juce::Point<float>) const override;
+    float placeAt (juce::Point<float>) const override;
     float dragged (juce::Point<float> distance) const override;
     float clicked (juce::Point<float>) const override;
 
 private:
     float travel() const;
+    float lineHeight (int lfo) const;
+    juce::Point<float> dotAt (int index) const;
 };
 
 // From white to violet along a control's travel.
@@ -59,25 +74,6 @@ public:
 
 protected:
     float dragged (juce::Point<float> distance) const override;
-};
-
-// Two buttons in one box, to choose what a panel shows. Not a parameter.
-class Tabs final : public juce::Component
-{
-public:
-    Tabs (const juce::String& first, const juce::String& second);
-    int chosen() const { return second.getToggleState() ? 1 : 0; }
-    std::function<void()> onChange;
-    void resized() override;
-
-private:
-    class Tab final : public juce::Button
-    {
-    public:
-        explicit Tab (const juce::String& name) : Button (name) {}
-        void paintButton (juce::Graphics&, bool highlighted, bool down) override;
-    };
-    Tab first, second;
 };
 
 // Shows the current choice of a parameter and opens a menu of the others.
@@ -124,7 +120,12 @@ class NavButton final : public PushButton
 public:
     using PushButton::PushButton;
     int bestWidth() const;
+    void setHeld (float amount, juce::Colour);   // how long an LFO has been held over it, from 0 to 1 when it opens
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    float held = 0.0f;
+    juce::Colour heldColour;
 };
 
 // An arrow to step through presets.

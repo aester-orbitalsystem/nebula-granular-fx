@@ -79,6 +79,7 @@ if(NEBULA_BUILD_PLUGIN)
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE)
   target_sources(Nebula PRIVATE
+    plugin/Connections.cpp
     plugin/NebulaEditor.cpp
     plugin/NebulaProcessor.cpp
     plugin/Parameters.cpp
@@ -88,6 +89,8 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/ui/Controls.cpp
     plugin/ui/Glass.cpp
     plugin/ui/Hints.cpp
+    plugin/ui/LfoLinks.cpp
+    plugin/ui/LfoTabs.cpp
     plugin/ui/NebulaView.cpp
     plugin/ui/Panel.cpp
     plugin/ui/PresetBrowser.cpp

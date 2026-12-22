@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Connections.h"
 #include "GrainEngine.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -92,19 +93,25 @@ float movedByLfos (const juce::RangedAudioParameter&, ModTarget, bool synced, co
 // Where a length of time is on a control for RANGE, from 0 to 1. In SYNC the control is in notes.
 float placeOfSeconds (const juce::RangedAudioParameter&, bool synced, double seconds, double secondsPerQuarter);
 
+// The target that a value of an LFO's old Target parameter stands for. The menu is gone, but projects, presets and
+// automation from alpha 1 still use it. It moves its target by the whole DEPTH, unless there is an amount for it.
+ModTarget targetOf (float parameterValue);
+
 // Reads the current values without locking, for the audio thread.
 class ParameterReader
 {
 public:
-    explicit ParameterReader (juce::AudioProcessorValueTreeState& state);
+    ParameterReader (juce::AudioProcessorValueTreeState& state, const SharedLfoAmounts& amounts);
     EngineParams read() const;
 
 private:
     struct LfoReader
     {
-        LfoReader (juce::AudioProcessorValueTreeState& state, int number);
+        LfoReader (juce::AudioProcessorValueTreeState& state, const SharedLfoAmounts& amounts, int number);
         LfoParams read() const;
 
+        const SharedLfoAmounts& amounts;
+        const int index;
         const std::atomic<float>& target;
         const std::atomic<float>& shape;
         const std::atomic<float>& rate;

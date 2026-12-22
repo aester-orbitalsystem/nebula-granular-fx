@@ -2,6 +2,7 @@
 #include "NebulaShaders.h"
 #include "ui/Controls.h"
 #include "ui/Hints.h"
+#include "ui/LfoTabs.h"
 
 #include <doctest.h>
 
@@ -125,7 +126,7 @@ TEST_CASE ("MIX jumps to a click and follows the drag, but grabbing its end does
 {
     Window w;
     auto& mix = w.control ("mix");
-    const auto width = static_cast<float> (mix.getWidth());
+    const auto width = static_cast<float> (mix.getWidth() - MixSlider::nameWidth);
     Window::drag (mix, { width / 2 + 5, 12 }, { 0, 0 });
     CHECK (w.actual (nebula::id::mix) == doctest::Approx (50));
     Window::drag (mix, { 10 + (width - 20) * 0.25f, 12 }, { (width - 20) * 0.5f, 0 });
@@ -152,8 +153,8 @@ TEST_CASE ("ADV reaches every LFO setting, and every parameter has a control")
     CHECK_FALSE (w.control ("size").getParentComponent()->isVisible());
     CHECK (w.control ("lfo1Depth").getParentComponent()->getParentComponent()->isVisible());
     Window::drag (w.control ("lfo2Depth"), { 70, 50 }, { 0, 300 });
-    CHECK (w.actual (nebula::id::lfo (2, "Depth")) == doctest::Approx (-50).epsilon (0.02));
-    CHECK (w.actual (nebula::id::lfo (1, "Depth")) == doctest::Approx (50));
+    CHECK (w.actual (nebula::id::lfo (2, "Depth")) == doctest::Approx (0).epsilon (0.02));
+    CHECK (w.actual (nebula::id::lfo (1, "Depth")) == doctest::Approx (100));
 
     for (auto* p : w.processor.getParameters())
     {
@@ -382,7 +383,7 @@ TEST_CASE ("every choice fits in its box")
 {
     Window w;
     w.editor->showAdv (true);
-    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Target", "lfo1Shape" })
+    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape" })
     {
         auto& box = dynamic_cast<nebula::ui::ChoiceBox&> (w.control (id));
         for (const auto& name : w.processor.parameter ({ id, 1 }).getAllValueStrings())
@@ -514,6 +515,196 @@ TEST_CASE ("the LFO tabs show one LFO at a time")
     CHECK (w.control ("lfo2Rate").isVisible());
     CHECK (w.control ("lfo2Target").isVisible());
     dynamic_cast<juce::Button&> (w.control ("LFO 1")).setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.control ("lfo1Rate").isVisible());
+}
+
+namespace
+{
+juce::Point<float> middleOf (juce::Component& c) { return c.getLocalBounds().toFloat().getCentre(); }
+juce::Point<float> ringOf (juce::Component& c) { return { 0.5f * static_cast<float> (c.getWidth()), 46.0f }; }   // in ADV
+juce::Point<float> dotOf (juce::Component& c) { return ringOf (c).translated (0.0f, 39.0f); }
+
+// From an LFO's tab to a place on another control, and lets go.
+void carry (Window& w, const char* tab, juce::Component& to, juce::Point<float> place, bool letGo = true)
+{
+    auto& from = w.control (tab);
+    const auto end = from.getLocalPoint (&to, place);
+    from.mouseDown (Window::mouse (from, { 40, 17 }));
+    from.mouseDrag (Window::mouse (from, { 60, 17 }));
+    from.mouseDrag (Window::mouse (from, end));
+    if (letGo)
+        from.mouseUp (Window::mouse (from, end));
+}
+
+void click (juce::Component& c, juce::Point<float> at)
+{
+    c.mouseDown (Window::mouse (c, at));
+    c.mouseUp (Window::mouse (c, at));
+}
+
+void doubleClick (juce::Component& c, juce::Point<float> at)
+{
+    click (c, at);
+    click (c, at);
+    c.mouseDoubleClick (Window::mouse (c, at));
+}
+}
+
+TEST_CASE ("an LFO is dragged from its tab onto the controls that it moves")
+{
+    using nebula::ModTarget;
+    Window w;
+    w.editor->showAdv (true);
+    choose (w, "Orbit");
+    auto& spread = w.control ("spread");
+    carry (w, "LFO 2", spread, ringOf (spread));
+    carry (w, "LFO 2", w.control ("orbitRate"), ringOf (w.control ("orbitRate")));
+    CHECK (w.processor.lfoAmounts().get (1, ModTarget::spread) == 0.3f);
+    CHECK (w.processor.lfoAmounts().get (1, ModTarget::orbitRate) == 0.3f);
+    CHECK (w.processor.lfoAmounts().count (0) == 0);
+    CHECK (w.control ("lfo2Rate").isVisible());   // the tab follows
+    w.editor->showModulation();
+    CHECK (w.control ("lfo2Target").getHelpText() == "LFO 2 moves SPREAD, RATE");
+
+    // Again on the same one changes nothing, and neither does a place that no LFO reaches.
+    w.processor.setLfoAmount (1, ModTarget::spread, -0.7f);
+    carry (w, "LFO 2", spread, ringOf (spread));
+    CHECK (w.processor.lfoAmounts().get (1, ModTarget::spread) == -0.7f);
+    carry (w, "LFO 1", w.control ("inLevel"), middleOf (w.control ("inLevel")));
+    carry (w, "LFO 1", w.control ("lfo2Rate"), ringOf (w.control ("lfo2Rate")));
+    carry (w, "LFO 1", w.control ("algorithm"), middleOf (w.control ("algorithm")));
+    CHECK (w.processor.lfoAmounts().count (0) == 0);
+
+    // A small slip of the mouse is still a click.
+    auto& tab = w.control ("LFO 1");
+    Window::drag (tab, { 40, 17 }, { 4, 0 });
+    CHECK (w.processor.lfoAmounts().count (0) == 0);
+}
+
+TEST_CASE ("while an LFO is carried, the controls that it cannot move fade")
+{
+    Window w;
+    w.editor->showAdv (true);
+    auto& spread = w.control ("spread");
+    carry (w, "LFO 1", spread, ringOf (spread), false);
+    CHECK (spread.getAlpha() == 1.0f);
+    CHECK (w.control ("outLevel").getAlpha() < 0.5f);
+    CHECK (w.control ("lfo1Rate").getAlpha() < 0.5f);
+    CHECK (w.control ("pitch").getAlpha() < 0.5f);
+    auto& header = dynamic_cast<Header&> (*w.control ("sync").getParentComponent());
+    CHECK (header.shownHint() == "Release to move SPREAD with LFO 1");
+    auto& tab = w.control ("LFO 1");
+    tab.mouseUp (Window::mouse (tab, tab.getLocalPoint (&spread, ringOf (spread))));
+    CHECK (w.control ("outLevel").getAlpha() == 1.0f);
+}
+
+TEST_CASE ("the dot sets how far an LFO moves a control, from -100 to 100 %, and a double-click removes it")
+{
+    using nebula::ModTarget;
+    Window w;
+    w.editor->showAdv (true);
+    auto& jitter = w.value ("jitter");
+    const auto amount = [&] { return w.processor.lfoAmounts().get (0, ModTarget::jitter); };
+    w.processor.setLfoAmount (0, ModTarget::jitter, 0.3f);
+    w.editor->showModulation();
+    const float before = jitter.proportion();
+    CHECK (jitter.hitTest (jitter.getWidth() / 2, 90));   // the part of the dot below the ring
+    click (jitter, dotOf (jitter));
+    CHECK (amount() == 0.3f);
+    Window::drag (jitter, dotOf (jitter), { 0, -45 });
+    CHECK (*amount() == doctest::Approx (0.6).epsilon (0.01));
+    Window::drag (jitter, dotOf (jitter), { 0, 75 }, juce::ModifierKeys::shiftModifier);
+    CHECK (*amount() == doctest::Approx (0.5).epsilon (0.01));
+    Window::drag (jitter, dotOf (jitter), { 0, 400 });
+    CHECK (amount() == -1.0f);
+    Window::drag (jitter, dotOf (jitter), { 0, -149 });
+    CHECK (amount() == 0.0f);   // it settles on zero, and stays
+    CHECK (jitter.proportion() == before);
+
+    // Two clicks on two different things are no double-click.
+    click (jitter, dotOf (jitter));
+    click (jitter, ringOf (jitter));
+    jitter.mouseDoubleClick (Window::mouse (jitter, ringOf (jitter)));
+    CHECK (amount().has_value());
+    doubleClick (jitter, dotOf (jitter));
+    CHECK_FALSE (amount().has_value());
+    CHECK (jitter.proportion() == before);
+}
+
+TEST_CASE ("the end of an arc follows the mouse")
+{
+    using nebula::ModTarget;
+    Window w;
+    w.editor->showAdv (true);
+    set (w, nebula::id::spread, "50");
+    auto& spread = w.value ("spread");
+    w.processor.setLfoAmount (0, ModTarget::spread, 0.2f);
+    w.editor->showModulation();
+    const auto at = [&] (double place, float radius)   // on the control's travel
+    {
+        return ringOf (spread).getPointOnCircumference (radius, static_cast<float> ((-0.75 + 1.5 * place) * juce::MathConstants<double>::pi));
+    };
+    const float outside = 43.6f;
+    CHECK (spread.hitTest (juce::roundToInt (at (0.65, outside).x), juce::roundToInt (at (0.65, outside).y)));
+    spread.mouseDown (Window::mouse (spread, at (0.69, outside)));
+    for (double place = 0.7; place < 0.895; place += 0.01)
+        spread.mouseDrag (Window::mouse (spread, at (place, outside)));
+    spread.mouseUp (Window::mouse (spread, at (0.89, outside)));
+    CHECK (*w.processor.lfoAmounts().get (0, ModTarget::spread) == doctest::Approx (0.4).epsilon (0.02));
+    CHECK (spread.proportion() == doctest::Approx (0.5));
+}
+
+TEST_CASE ("on MAIN, assigned controls show their dots, and MIX has them beside its name")
+{
+    using nebula::ModTarget;
+    Window w;
+    auto& mix = w.value ("mix");
+    CHECK_FALSE (mix.hitTest (mix.getWidth() - 62, mix.getHeight() / 2));
+    w.processor.setLfoAmount (1, ModTarget::mix, 0.3f);
+    w.editor->showModulation();
+    CHECK (mix.hitTest (mix.getWidth() - 62, mix.getHeight() / 2));
+    Window::drag (mix, { static_cast<float> (mix.getWidth()) - 62.0f, 30.0f }, { 0, -30 });
+    CHECK (*w.processor.lfoAmounts().get (1, ModTarget::mix) == doctest::Approx (0.5).epsilon (0.01));
+    CHECK (mix.proportion() == doctest::Approx (0.5));
+    // Dropped there from ADV, in the view that the carried LFO opened.
+    w.editor->showAdv (true);
+    auto& size = w.control ("size");
+    auto& tab = w.control ("LFO 1");
+    carry (w, "LFO 1", w.control ("spread"), ringOf (w.control ("spread")), false);
+    w.editor->showAdv (false);
+    const auto place = tab.getLocalPoint (&size, juce::Point<float> { 70.0f, 58.0f });
+    tab.mouseDrag (Window::mouse (tab, place));
+    tab.mouseUp (Window::mouse (tab, place));
+    CHECK (w.processor.lfoAmounts().get (0, ModTarget::size) == 0.3f);
+}
+
+TEST_CASE ("TARGETS lists what an LFO moves, sets how far and removes")
+{
+    using nebula::ModTarget;
+    Window w;
+    w.editor->showAdv (true);
+    for (const auto t : { ModTarget::size, ModTarget::orbitRate, ModTarget::pan, ModTarget::linger, ModTarget::range, ModTarget::monoLow, ModTarget::returns })
+        w.processor.setLfoAmount (0, t, 0.3f);
+    w.editor->showModulation();
+    auto& list = dynamic_cast<TargetList&> (w.control ("targets"));
+    CHECK_FALSE (list.isVisible());
+    juce::NullCheckedInvocation::invoke (dynamic_cast<juce::Button&> (w.control ("lfo1Target")).onClick);
+    w.editor->showModulation();
+    CHECK (list.isVisible());
+    CHECK_FALSE (w.control ("lfo1Rate").isVisible());
+
+    const auto amounts = [&] { return w.processor.lfoAmounts(); };
+    Window::drag (list, list.bar (0).getCentre(), { -53, 0 });   // half the bar
+    CHECK (*amounts().get (0, ModTarget::size) == doctest::Approx (-0.7).epsilon (0.01));
+    click (list, list.cross (0).getCentre());
+    CHECK_FALSE (amounts().get (0, ModTarget::size).has_value());
+    CHECK (amounts().count (0) == 6);
+    list.mouseWheelMove (Window::mouse (list, list.bar (1).getCentre(), {}), { 0.0f, -0.23f, false, false, false });
+    doubleClick (list, list.bar (0).getCentre());   // the second of the six
+    CHECK (amounts().count (0) == 5);
+    CHECK (amounts().get (0, ModTarget::position) == std::nullopt);
+    click (list, list.back().getCentre());
+    CHECK_FALSE (list.isVisible());
     CHECK (w.control ("lfo1Rate").isVisible());
 }
 
@@ -715,7 +906,24 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
         }
     };
     check (adv);
-    CHECK (count == 54);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 12 for the LFOs, 3 for SPATIAL, IN and OUT
+    CHECK (count == 55);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 12 for the LFOs and their list, 3 for SPATIAL, IN and OUT
+
+    // The longest names in what the LFOs say.
+    auto& links = w.editor->lfoLinks();
+    for (std::size_t i = 1; i < nebula::numModTargets; ++i)
+    {
+        const LfoLinks::Link link { 1, static_cast<nebula::ModTarget> (i) };
+        for (int twice = 0; twice < 2; ++twice)
+        {
+            links.drop (link);
+            CHECK_MESSAGE (fits (links.note()), links.note().toStdString());
+        }
+        for (const char* gesture : { "Drag up or down", "Pull the arc", "Drag sideways" })
+            CHECK (fits (LfoLinks::hintFor (link, gesture)));
+    }
+    w.editor->showModulation();
+    CHECK_MESSAGE (fits (w.control ("lfo2Target").getHelpText()), w.control ("lfo2Target").getHelpText().toStdString());
+    links.say ({}, 0.0f);
     // The name below a ring counts as the ring, and a hidden control does not count.
     auto& size = *w.control ("shape").getParentComponent()->getChildComponent (1);
     const auto name = size.getBounds().getCentre().withY (size.getBottom() - 8);
@@ -728,7 +936,7 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
     w.editor->showHintOf (nullptr);
     CHECK (header.shownHint().isEmpty());
 
-    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Target", "lfo2Target", "lfo1Shape", "lfo2Shape" })
+    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape", "lfo2Shape" })
     {
         juce::StringArray seen;
         const auto names = w.processor.parameter ({ id, 1 }).getAllValueStrings();
@@ -739,6 +947,4 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
         }
         CHECK (seen.size() == names.size());
     }
-    CHECK (hintForChoice ("lfo1Target", 27) == hintFor ("pan"));
-    CHECK (hintForChoice ("lfo1Target", 28).isEmpty());
 }

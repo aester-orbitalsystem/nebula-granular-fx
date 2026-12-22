@@ -27,6 +27,7 @@ public:
     // One line beside SYNC, or nothing. In MAIN it goes below the preset's name.
     void showHint (const juce::String&);
     const juce::String& shownHint() const { return hint; }
+    bool isShowingOwnHint() const { return sync.isOver() || main.isOver() || adv.isOver(); }
     juce::Rectangle<float> hintArea() const;   // in ADV
     static juce::Font hintFont() { return textFont (15.0f); }
 
@@ -42,7 +43,6 @@ public:
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);
     void resized() override;
-    void paint (juce::Graphics&) override;
 
 private:
     juce::OwnedArray<Knob> knobs;

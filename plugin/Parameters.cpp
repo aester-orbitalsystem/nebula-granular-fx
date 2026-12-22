@@ -142,7 +142,8 @@ float indexOfNote (double quarters, int from = 0)
 
 namespace
 {
-// In the order of ModTarget and LfoShape. Add new ones at the end, because projects store the index.
+// In the order of ModTarget and LfoShape. Add new shapes at the end, because projects store the index. Never add a
+// target: hosts store automation as a fraction of the list. Newer targets are reached through LfoAmounts only.
 const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap", "Glow", "Diffuse", "Tint", "Flow", "Swell", "Waves", "Expose", "Blur", "Spread", "Jitter", "Range", "Roam", "Width", "Pan" };
 const juce::StringArray algorithmNames { "Off", "Drift", "Orbit", "Halo", "Tide", "Afterimage" };   // in the order of Algorithm
 const juce::StringArray resonanceNames { "1:1:1", "1:2:4", "2:3:4" };   // in the order of Resonance
@@ -247,6 +248,12 @@ float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool s
     };
     const auto quarters = [&] (int from = 0) { return noteAt (value, from).inQuarters (4.0); };
     const auto scale = [] (float amount) { return std::max (0.0f, 1.0f + amount); };
+    const auto length = [&] (float octaves, int from) {
+        return synced ? placeOfNote (quarters (from) * std::exp2 (std::round (octaves)), from) : place (value * std::exp2 (octaves));
+    };
+    const auto rate = [&] (float octaves, int from) {   // the note is one turn, so a faster rate is a shorter note
+        return synced ? length (-octaves, from) : place (value * std::exp2 (octaves));
+    };
     switch (target)
     {
         case ModTarget::size:     return synced ? placeOfNote (quarters() * std::exp2 (std::round (m.size)), 0) : place (value * std::exp2 (m.size));
@@ -276,6 +283,24 @@ float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool s
         case ModTarget::roam:     return place (value + 100.0f * m.roam);
         case ModTarget::width:    return place (value + 100.0f * m.width);
         case ModTarget::pan:      return place (value + 100.0f * m.pan);
+        case ModTarget::driftRate:
+        case ModTarget::orbitRate:
+        case ModTarget::tideRate:  return rate (target == ModTarget::driftRate ? m.driftRate : target == ModTarget::orbitRate ? m.orbitRate : m.tideRate, quarterNote);
+        case ModTarget::imageRate: return rate (m.imageRate, eighthNote);
+        case ModTarget::bloom:     return length (m.bloom, eighthNote);
+        case ModTarget::returns:   return length (m.returns, 0);
+        case ModTarget::linger:
+        {
+            if (! synced)
+                return place (value * std::exp2 (m.linger));
+            // LINGER has a longer note than the others.
+            const double moved = lingerAt (value).inQuarters (4.0) * std::exp2 (std::round (m.linger));
+            const auto last = static_cast<float> (noteDivisions.size()) - quarterNote - 1.0f;
+            const double longest = noteDivisions.back().length.inQuarters (4.0);
+            const float index = moved > longest ? last + static_cast<float> (std::log2 (moved / longest)) : indexOfNote (moved, quarterNote);
+            return juce::jlimit (0.0f, 1.0f, index / p.getNormalisableRange().end);
+        }
+        case ModTarget::monoLow:  return place (std::max (value, StereoField::lowestHz) * std::exp2 (m.monoLow));
         case ModTarget::off:      break;
     }
     return p.getValue();
@@ -289,8 +314,12 @@ float placeOfSeconds (const juce::RangedAudioParameter& p, bool synced, double s
     return p.convertTo0to1 (juce::jlimit (range.start, range.end, static_cast<float> (1000.0 * seconds)));
 }
 
-ParameterReader::LfoReader::LfoReader (juce::AudioProcessorValueTreeState& state, int number)
-    : target (*state.getRawParameterValue (id::lfo (number, "Target").getParamID())),
+ModTarget targetOf (float value) { return static_cast<ModTarget> (juce::jlimit (0, targetNames.size() - 1, juce::roundToInt (value))); }
+
+ParameterReader::LfoReader::LfoReader (juce::AudioProcessorValueTreeState& state, const SharedLfoAmounts& a, int number)
+    : amounts (a),
+      index (number - 1),
+      target (*state.getRawParameterValue (id::lfo (number, "Target").getParamID())),
       shape (*state.getRawParameterValue (id::lfo (number, "Shape").getParamID())),
       rate (*state.getRawParameterValue (id::lfo (number, "Rate").getParamID())),
       rateNote (*state.getRawParameterValue (id::lfo (number, "RateNote").getParamID())),
@@ -301,15 +330,20 @@ ParameterReader::LfoReader::LfoReader (juce::AudioProcessorValueTreeState& state
 
 LfoParams ParameterReader::LfoReader::read() const
 {
-    return { .target = static_cast<ModTarget> (juce::jlimit (0, targetNames.size() - 1, juce::roundToInt (target.load()))),
+    std::array<float, numModTargets> shares {};
+    for (std::size_t t = 1; t < numModTargets; ++t)
+        shares[t] = amounts.get (index, static_cast<ModTarget> (t)).value_or (0.0f);
+    const auto old = targetOf (target);
+    return { .target = amounts.get (index, old).has_value() ? ModTarget::off : old,
              .shape = static_cast<LfoShape> (juce::jlimit (0, shapeNames.size() - 1, juce::roundToInt (shape.load()))),
              .rateHz = rate,
              .rateNote = noteAt (rateNote),
              .depth = depth / 100.0f,
-             .phase = phase / 360.0f };
+             .phase = phase / 360.0f,
+             .amounts = shares };
 }
 
-ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
+ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state, const SharedLfoAmounts& amounts)
     : size (*state.getRawParameterValue (id::size.getParamID())),
       density (*state.getRawParameterValue (id::density.getParamID())),
       position (*state.getRawParameterValue (id::position.getParamID())),
@@ -371,7 +405,7 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
       afterLinger (*state.getRawParameterValue (id::afterLinger.getParamID())),
       afterLingerNote (*state.getRawParameterValue (id::afterLingerNote.getParamID())),
       afterBlur (*state.getRawParameterValue (id::afterBlur.getParamID())),
-      lfos { LfoReader { state, 1 }, LfoReader { state, 2 } }
+      lfos { LfoReader { state, amounts, 1 }, LfoReader { state, amounts, 2 } }
 {
 }
 

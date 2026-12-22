@@ -73,6 +73,8 @@ juce::String Preset::toJson() const
     for (const auto& value : values)
         list->setProperty (value.name, value.value);
     content->setProperty ("values", list);
+    if (connections.has_value())
+        content->setProperty ("connections", connections->toVar());
     return juce::JSON::toString (json) + "\n";
 }
 
@@ -86,6 +88,8 @@ std::optional<Preset> Preset::fromJson (const juce::String& text)
     if (values == nullptr || preset.name.isEmpty())
         return std::nullopt;
     preset.values = values->getProperties();
+    if (json.hasProperty ("connections"))
+        preset.connections = LfoAmounts::fromVar (json["connections"]);
     return preset;
 }
 
@@ -101,8 +105,24 @@ juce::var presetValue (const juce::RangedAudioParameter& p)
     return std::round (static_cast<double> (value) * 1000.0) / 1000.0;   // no finer than any parameter's own step
 }
 
+namespace
+{
+// In alpha 1, an LFO that moved nothing had its DEPTH at 50 %. It now starts at 100 %, and that cannot be heard.
+bool isUnusedDepth (const juce::RangedAudioParameter& p, const Preset& preset)
+{
+    const auto& name = p.getParameterID();
+    if (preset.connections.has_value() || ! name.startsWith ("lfo") || ! name.endsWith ("Depth"))
+        return false;
+    const auto target = preset.values[juce::Identifier { name.replace ("Depth", "Target") }];
+    const auto depth = preset.values.getWithDefault (juce::Identifier { name }, 50.0);
+    return (target.isVoid() || target.toString().equalsIgnoreCase ("Off")) && depth.equals (50.0);
+}
+}
+
 float placeInPreset (const juce::RangedAudioParameter& p, const Preset& preset)
 {
+    if (isUnusedDepth (p, preset))
+        return 1.0f;
     const auto* stored = preset.values.getVarPointer (p.getParameterID());
     if (stored == nullptr)
         return p.getDefaultValue();
@@ -117,6 +137,12 @@ float placeInPreset (const juce::RangedAudioParameter& p, const Preset& preset)
         return p.getDefaultValue();
     const auto& range = p.getNormalisableRange();
     return p.convertTo0to1 (range.snapToLegalValue (static_cast<float> (juce::jlimit (static_cast<double> (range.start), static_cast<double> (range.end), static_cast<double> (*stored)))));
+}
+
+LfoAmounts movedInPreset (const Preset& preset, const juce::RangedAudioParameter& firstTarget, const juce::RangedAudioParameter& secondTarget)
+{
+    const auto old = [&] (const juce::RangedAudioParameter& p) { return targetOf (p.convertFrom0to1 (placeInPreset (p, preset))); };
+    return withOldTargets (preset.connections.value_or (LfoAmounts {}), { old (firstTarget), old (secondTarget) });
 }
 
 PresetLibrary::PresetLibrary (const juce::File& presetsFolder) : root (presetsFolder), builtIn (readBuiltIn())

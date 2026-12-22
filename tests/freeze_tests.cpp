@@ -193,6 +193,28 @@ TEST_CASE ("FREEZE begins at the same sample for every buffer size, also when it
     }
 }
 
+TEST_CASE ("HOLD and LOOP BAR can change at any moment and the buffer size does not matter")
+{
+    // Soon after another change, the next one waits for a crossfade of 20 ms, which here ends inside every buffer.
+    constexpr std::size_t rate = 44100;
+    const auto in = tone (110, 5, rate);
+    const auto played = [&] (int block)
+    {
+        EngineParams p { .sizeMs = 90, .density = 9 };
+        p.texture = 0.5f;   // without it, grains go on from each other and hide a small difference
+        auto e = makeEngine (p, { .sampleRate = rate });
+        return render (e, in, in, block, [&] (GrainEngine& g, std::size_t pos)
+        {
+            p.freeze = pos >= 3 * rate;
+            p.freezeLoops = pos < 3 * rate + 490 || (pos >= 4 * rate && pos < 4 * rate + 490);
+            g.setParams (p);
+        }).left;
+    };
+    const auto reference = played (490);
+    CHECK (played (10) == reference);
+    CHECK (played (70) == reference);
+}
+
 TEST_CASE ("isFrozen reports the state for the interface")
 {
     auto e = makeEngine ({});

@@ -131,6 +131,8 @@ public:
     // False for a moment after a change, while the next crossfade is being prepared.
     bool canStartLoop() const { return tail == 0 || (tail == fade && ! tailRepeats); }
     bool canChangeLoop() const { return heldAt - loopedAt >= fade; }
+    // Samples until then, at least 1.
+    std::int64_t untilLoopCanChange() const { return std::max<std::int64_t> (1, looping ? fade - (heldAt - loopedAt) : tail); }
     bool isLooping() const { return looping; }
     int fadeLength() const { return fade; }
 

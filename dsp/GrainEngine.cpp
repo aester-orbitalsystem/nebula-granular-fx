@@ -700,7 +700,7 @@ std::int64_t GrainEngine::historyForFreeze() const
                        params.freezeLoops ? loopLength() + recorder.fadeLength() : std::int64_t { 0 } });
 }
 
-// FREEZE may have to wait for more sound, or for the last grain of the freeze before. A segment ends there, so the
+// FREEZE may have to wait for more sound, for the last grain of the freeze before or for a crossfade. A segment ends there, so the
 // moment does not depend on the host's buffer size.
 int GrainEngine::untilFreezeCanChange() const
 {
@@ -711,9 +711,11 @@ int GrainEngine::untilFreezeCanChange() const
             if (g.active() && g.readsHeld)
                 left = std::min (left, static_cast<std::int64_t> (g.fadeRemaining > 0 ? std::min (g.fadeRemaining, g.length - g.age) : g.length - g.age));
     }
+    else if (recorder.isFrozen() && ! (recorder.isLooping() ? recorder.canChangeLoop() : recorder.canStartLoop()))
+        left = recorder.untilLoopCanChange();
     else if (params.freeze && ! recorder.isFrozen())
-        left = std::min (left, recorder.untilHistory (historyForFreeze()));
-    return static_cast<int> (std::max<std::int64_t> (left, 1));
+        left = recorder.untilHistory (historyForFreeze());
+    return static_cast<int> (std::clamp<std::int64_t> (left, 1, maxSegment));
 }
 
 void GrainEngine::startLoop()

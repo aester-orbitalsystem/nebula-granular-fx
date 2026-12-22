@@ -1,0 +1,144 @@
+# Builds the Windows plugin and its installer from this source, on GitHub's own machines.
+# A tag such as v0.1.0-alpha.2 gives the files their version. Nothing is published: download them
+# from the run's page, under "Artifacts".
+name: Windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  JUCE_COMMIT: ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a # 9.0.7
+
+jobs:
+  plugin:
+    name: Build and test
+    runs-on: windows-2025
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Keep line endings as they are in the repository
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: juce-framework/JUCE
+          ref: ${{ env.JUCE_COMMIT }}
+          path: build-juce
+          persist-credentials: false
+
+      - name: Choose the version
+        id: version
+        shell: bash
+        run: |
+          number="$(sed -nE 's/^project\(Nebula VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)"
+          version="$number-dev.$GITHUB_RUN_NUMBER"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version="${GITHUB_REF_NAME#v}"
+            if [ "${version%%-*}" != "$number" ]; then
+              echo "::error::The tag says $version, but CMakeLists.txt says $number."
+              exit 1
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # The same compiler family as the first release: clang-cl, here the one that comes with Visual Studio.
+      - name: Build
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          set "PATH=%VS%\VC\Tools\Llvm\x64\bin;%PATH%"
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link "-DFETCHCONTENT_SOURCE_DIR_JUCE=%GITHUB_WORKSPACE:\=/%/build-juce" || exit /b 1
+          cmake --build build || exit /b 1
+
+      # GitHub's screen is 1024 pixels wide. The plugin's window opens smaller there, and a test checks its full size.
+      - name: Use a larger screen
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Get-DisplayResolution
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --timeout 900
+
+      - name: Gather the plugin
+        shell: bash
+        run: |
+          mkdir -p dist/Nebula.vst3/Contents/x86_64-win
+          cp build/Nebula_artefacts/Release/VST3/Nebula.vst3/Contents/x86_64-win/Nebula.vst3 dist/Nebula.vst3/Contents/x86_64-win/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin
+          path: dist
+          if-no-files-found: error
+
+  installer:
+    name: Make the installer
+    needs: plugin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: juce-framework/JUCE
+          ref: ${{ env.JUCE_COMMIT }}
+          path: build-juce
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plugin
+          path: plugin-built
+      # Ubuntu's NSIS can make 64-bit installers. The one from the NSIS site cannot.
+      - run: sudo apt-get update && sudo apt-get install -y nsis zip
+      - name: Pack
+        env:
+          VERSION: ${{ needs.plugin.outputs.version }}
+        run: |
+          installer/build.sh "$VERSION" plugin-built/Nebula.vst3 build-juce release
+          cat release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Nebula-${{ needs.plugin.outputs.version }}-Windows
+          path: release
+          if-no-files-found: error
+
+  check:
+    name: Install and uninstall
+    needs: [plugin, installer]
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Nebula-${{ needs.plugin.outputs.version }}-Windows
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plugin
+          path: plugin-built
+      - shell: pwsh
+        run: |
+          $installed = "$env:CommonProgramFiles\VST3\Nebula.vst3"
+          $binary = "Contents\x86_64-win\Nebula.vst3"
+          $folder = "$env:ProgramFiles\ORBITAL SYSTEM\Nebula"
+          $key = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OrbitalSystemNebula"
+
+          $setup = Start-Process (Get-Item release\*-Setup.exe) /S -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer ended with $($setup.ExitCode)" }
+          if ((Get-FileHash "$installed\$binary").Hash -ne (Get-FileHash "plugin-built\Nebula.vst3\$binary").Hash) { throw "The installed plugin is not the one that was built" }
+          if (-not (Test-Path $key)) { throw "Nebula is missing from the installed apps" }
+
+          # _?= keeps the uninstaller in place, so that Windows can wait for it. It then cannot delete itself.
+          $remove = Start-Process "$folder\Uninstall.exe" "/S _?=$folder" -Wait -PassThru
+          if ($remove.ExitCode -ne 0) { throw "The uninstaller ended with $($remove.ExitCode)" }
+          if ((Test-Path $installed) -or (Test-Path $key)) { throw "The uninstaller left something behind" }

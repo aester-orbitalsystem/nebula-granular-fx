@@ -283,6 +283,87 @@ void NavButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     drawFocus (g, *this, area, 4.0f);
 }
 
+void ChevronButton::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    const auto centre = area.getCentre();
+    const float way = right ? 1.0f : -1.0f;
+    juce::Path chevron;
+    chevron.startNewSubPath (centre.translated (-3.0f * way, -6.0f));
+    chevron.lineTo (centre.translated (3.0f * way, 0.0f));
+    chevron.lineTo (centre.translated (-3.0f * way, 6.0f));
+    g.setColour (brighterWhen (highlighted, colour::ink));
+    g.strokePath (chevron, juce::PathStrokeType { 1.6f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded });
+    drawFocus (g, *this, area, 6.0f);
+}
+
+void PresetNameButton::setPreset (const juce::String& newName, const juce::String& newLine, bool isChanged)
+{
+    if (name == newName && line == newLine && changed == isChanged)
+        return;
+    name = newName;
+    line = newLine;
+    changed = isChanged;
+    setDescription (name.isEmpty() ? juce::String { "No preset" } : name + ", " + line + (changed ? ", changed" : ""));
+    repaint();
+}
+
+void PresetNameButton::setHint (const juce::String& newHint)
+{
+    hint = newHint;
+    repaint();
+}
+
+void PresetNameButton::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    constexpr float widest = 300.0f, dot = 8.0f;
+    const auto area = getLocalBounds().toFloat();
+    const auto font = textFont (17.0f, 0.04f);
+    auto shown = name.isEmpty() ? juce::String { "No preset" } : name;
+    const auto width = [&] { return juce::GlyphArrangement::getStringWidth (font, shown); };
+    for (int length = shown.length(); width() > widest && length > 0; --length)
+        shown = name.substring (0, length).trimEnd() + "...";
+    drawText (g, shown, font, name.isEmpty() ? brighterWhen (highlighted, colour::muted) : brighterWhen (highlighted, colour::ink), area.withY (17.0f).withHeight (24.0f));
+    if (changed && name.isNotEmpty())
+    {
+        g.setColour (colour::accent);
+        g.fillEllipse (juce::Rectangle<float> { dot, dot }.withCentre ({ area.getCentreX() - 0.5f * width() - 11.0f, 29.5f }));
+    }
+    drawText (g, hint.isEmpty() ? line : hint, textFont (15.0f, hint.isEmpty() ? 0.1f : 0.0f), colour::muted, area.withY (41.0f).withHeight (22.0f));
+    drawFocus (g, *this, area.reduced (0.0f, 8.0f), 6.0f);
+}
+
+void SaveButton::setChanged (bool isChanged)
+{
+    if (std::exchange (changed, isChanged) != isChanged)
+        repaint();
+}
+
+void SaveButton::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    const bool open = getToggleState();
+    drawText (g, getName(), textFont (16.0f, 0.09f), open || changed ? colour::ink : brighterWhen (highlighted, colour::muted), area);
+    if (open)
+    {
+        g.setColour (colour::accent);
+        g.fillRect (area.withSizeKeepingCentre (48.0f, 3.0f).withY (area.getBottom() - 4.0f));
+    }
+    drawFocus (g, *this, area, 4.0f);
+}
+
+void BoxButton::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    const float alpha = isEnabled() ? 1.0f : 0.4f;
+    g.setColour ((main ? colour::accentFill : colour::field).withMultipliedAlpha (alpha));
+    g.fillRoundedRectangle (area, 6.0f);
+    g.setColour ((main ? colour::accent : highlighted ? colour::muted : colour::line).withMultipliedAlpha (alpha));
+    g.drawRoundedRectangle (area.reduced (0.5f), 6.0f, 1.0f);
+    drawText (g, getButtonText(), textFont (15.0f, 0.06f), brighterWhen (highlighted, colour::ink).withMultipliedAlpha (alpha), area);
+    drawFocus (g, *this, area, 6.0f);
+}
+
 FreezeButton::FreezeButton (juce::RangedAudioParameter& p) : PushButton ("FREEZE", &p) {}
 
 void FreezeButton::paintButton (juce::Graphics& g, bool highlighted, bool)

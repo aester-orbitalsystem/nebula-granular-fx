@@ -1,0 +1,24 @@
+{
+  "nebulaPreset": 1,
+  "name": "Long Exposure",
+  "values": {
+    "lfo1Target": "Blur",
+    "lfo1Shape": "Sine",
+    "lfo1Depth": 25,
+    "lfo1Rate": 0.04,
+    "size": 250,
+    "density": 14,
+    "position": 200,
+    "texture": 30,
+    "mix": 70,
+    "shape": -40,
+    "algorithm": "Afterimage",
+    "afterExpose": 100,
+    "afterRate": 0.25,
+    "afterLinger": 30000,
+    "afterBlur": 35,
+    "width": 130,
+    "monoLow": 120,
+    "outLevel": -1.1
+  }
+}

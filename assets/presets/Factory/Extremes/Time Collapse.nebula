@@ -1,0 +1,25 @@
+{
+  "nebulaPreset": 1,
+  "name": "Time Collapse",
+  "values": {
+    "lfo1Target": "Reverse",
+    "lfo1Shape": "Sine",
+    "lfo1Depth": 50,
+    "lfo1Rate": 0.1,
+    "lfo2Target": "Stretch",
+    "lfo2Shape": "Sine",
+    "lfo2Depth": 45,
+    "lfo2Rate": 0.045,
+    "size": 400,
+    "density": 16,
+    "position": 700,
+    "texture": 25,
+    "mix": 80,
+    "reverse": 50,
+    "stretch": 45,
+    "stretchTime": 3500,
+    "memory": 40,
+    "spread": 45,
+    "outLevel": 0.3
+  }
+}

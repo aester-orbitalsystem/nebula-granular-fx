@@ -7,7 +7,7 @@ namespace nebula::ui
 
 Header::Header (NebulaProcessor& p) : sync ("SYNC", &p.parameter (id::sync)), processor (p)
 {
-    for (auto* button : std::initializer_list<PushButton*> { &sync, &main, &adv, &settings })
+    for (auto* button : std::initializer_list<PushButton*> { &previous, &preset, &next, &save, &sync, &main, &adv, &settings })
         addAndMakeVisible (button);
     sync.onHover = [this] (bool over)
     {
@@ -23,9 +23,26 @@ Header::Header (NebulaProcessor& p) : sync ("SYNC", &p.parameter (id::sync)), pr
 
 void Header::showHint (const juce::String& text)
 {
-    if (std::exchange (hint, text) != text)
-        repaint();
+    if (std::exchange (hint, text) == text)
+        return;
+    preset.setHint (text);
+    repaint();
 }
+
+void Header::showPresets (bool shouldShow)
+{
+    for (auto* button : std::initializer_list<PushButton*> { &previous, &preset, &next, &save })
+        button->setVisible (shouldShow);
+    repaint();
+}
+
+void Header::setPreset (const juce::String& name, const juce::String& artist, bool changed)
+{
+    preset.setPreset (name, name.isEmpty() ? juce::String {} : artist.isEmpty() ? juce::String { "FACTORY" } : artist, changed);
+    save.setChanged (changed);
+}
+
+void Header::setSaving (bool saving) { save.setToggleState (saving, juce::dontSendNotification); }
 
 void Header::resized()
 {
@@ -39,6 +56,11 @@ void Header::resized()
     place (adv, adv.bestWidth(), 8);
     place (main, main.bestWidth(), 37);
     place (sync, sync.bestWidth(), 0);
+    const int middle = getHeight() / 2;
+    previous.setBounds (juce::Rectangle<int> { 44, 44 }.withCentre ({ 520, middle }));
+    next.setBounds (juce::Rectangle<int> { 44, 44 }.withCentre ({ 880, middle }));
+    preset.setBounds (535, 0, 330, getHeight());
+    save.setBounds (juce::Rectangle<int> { 72, 44 }.withCentre ({ 944, middle }));
 }
 
 void Header::paint (juce::Graphics& g)
@@ -61,8 +83,9 @@ void Header::paint (juce::Graphics& g)
     for (const int x : { settings.getX() - 19, main.getX() - 19 })
         g.fillRect (static_cast<float> (x), middle - 16.0f, 1.0f, 32.0f);
 
-    drawText (g, hint, textFont (15.0f), colour::muted, getLocalBounds().toFloat().withRight (static_cast<float> (sync.getX()) - 16.0f).withLeft (440.0f),
-              juce::Justification::centredRight);
+    if (! preset.isVisible())
+        drawText (g, hint, textFont (15.0f), colour::muted, getLocalBounds().toFloat().withRight (static_cast<float> (sync.getX()) - 16.0f).withLeft (440.0f),
+                  juce::Justification::centredRight);
 }
 
 MainView::MainView (NebulaProcessor& p) : freeze (p.parameter (id::freeze)), mix (p.parameter (id::mix))

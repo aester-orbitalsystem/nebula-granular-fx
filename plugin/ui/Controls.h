@@ -124,6 +124,54 @@ public:
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 };
 
+// An arrow to step through presets.
+class ChevronButton final : public PushButton
+{
+public:
+    ChevronButton (const juce::String& name, bool pointsRight) : PushButton (name), right (pointsRight) {}
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    bool right;
+};
+
+// The current preset's name over its artist, with a dot when a control was moved since. As tall as the header.
+class PresetNameButton final : public PushButton
+{
+public:
+    PresetNameButton() : PushButton ("Presets") {}
+    void setPreset (const juce::String& name, const juce::String& line, bool changed);
+    void setHint (const juce::String&);   // instead of the second line, unless empty
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    juce::String name, line, hint;
+    bool changed = false;
+};
+
+// SAVE in the header: underlined while the form is open, brighter when there is something to save.
+class SaveButton final : public PushButton
+{
+public:
+    SaveButton() : PushButton ("SAVE") {}
+    void setChanged (bool);
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    bool changed = false;
+};
+
+// A plain button in a box.
+class BoxButton final : public PushButton
+{
+public:
+    explicit BoxButton (const juce::String& name, bool isMain = false) : PushButton (name), main (isMain) {}
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    bool main;
+};
+
 class FreezeButton final : public PushButton
 {
 public:

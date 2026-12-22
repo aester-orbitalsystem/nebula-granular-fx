@@ -1,0 +1,16 @@
+{
+  "nebulaPreset": 1,
+  "name": "What Remains",
+  "values": {
+    "size": 350,
+    "density": 12,
+    "position": 600,
+    "texture": 45,
+    "mix": 52,
+    "memory": 72,
+    "shape": -30,
+    "spread": 30,
+    "monoLow": 110,
+    "outLevel": 0.9
+  }
+}

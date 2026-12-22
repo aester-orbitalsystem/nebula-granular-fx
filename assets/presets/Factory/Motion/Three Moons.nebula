@@ -1,0 +1,17 @@
+{
+  "nebulaPreset": 1,
+  "name": "Three Moons",
+  "values": {
+    "size": 220,
+    "density": 12,
+    "position": 150,
+    "texture": 15,
+    "mix": 60,
+    "algorithm": "Orbit",
+    "orbitRadius": 85,
+    "orbitRate": 0.12,
+    "orbitGap": 350,
+    "orbitResonance": "1:2:4",
+    "outLevel": 1.8
+  }
+}

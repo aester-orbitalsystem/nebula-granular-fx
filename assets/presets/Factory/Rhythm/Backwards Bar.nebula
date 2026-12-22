@@ -1,0 +1,17 @@
+{
+  "nebulaPreset": 1,
+  "name": "Backwards Bar",
+  "values": {
+    "sync": true,
+    "sizeNote": "1/4",
+    "densityNote": "1/4",
+    "positionNote": "1/2",
+    "texture": 0,
+    "mix": 60,
+    "shape": -45,
+    "reverse": 100,
+    "spread": 30,
+    "memory": 30,
+    "outLevel": 3.5
+  }
+}

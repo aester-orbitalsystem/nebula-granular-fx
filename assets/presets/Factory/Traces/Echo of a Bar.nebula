@@ -1,0 +1,17 @@
+{
+  "nebulaPreset": 1,
+  "name": "Echo of a Bar",
+  "values": {
+    "sync": true,
+    "sizeNote": "1/4D",
+    "densityNote": "1/8",
+    "positionNote": "1 BAR",
+    "texture": 10,
+    "mix": 45,
+    "shape": -20,
+    "memory": 45,
+    "freezeMode": "Loop bar",
+    "width": 120,
+    "outLevel": 1.0
+  }
+}

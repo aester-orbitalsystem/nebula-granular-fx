@@ -1,0 +1,28 @@
+{
+  "nebulaPreset": 1,
+  "name": "Ion Storm",
+  "values": {
+    "lfo1Target": "Size",
+    "lfo1Shape": "Triangle",
+    "lfo1Depth": 70,
+    "lfo1Rate": 0.35,
+    "lfo2Target": "Density",
+    "lfo2Shape": "Sine",
+    "lfo2Depth": 50,
+    "lfo2Rate": 0.13,
+    "size": 22,
+    "density": 30,
+    "position": 100,
+    "texture": 70,
+    "mix": 78,
+    "jitter": 100,
+    "spread": 100,
+    "range": 400,
+    "algorithm": "Tide",
+    "tideFlow": 300,
+    "tideRate": 0.8,
+    "tideSwell": 80,
+    "tideWaves": 4,
+    "outLevel": 0.7
+  }
+}

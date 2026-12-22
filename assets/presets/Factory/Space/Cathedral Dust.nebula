@@ -1,0 +1,21 @@
+{
+  "nebulaPreset": 1,
+  "name": "Cathedral Dust",
+  "values": {
+    "size": 60,
+    "density": 20,
+    "position": 180,
+    "texture": 60,
+    "mix": 50,
+    "range": 600,
+    "memory": 35,
+    "algorithm": "Halo",
+    "haloGlow": 60,
+    "haloDiffuse": 24,
+    "haloBloom": 14000,
+    "haloTint": 10,
+    "width": 140,
+    "monoLow": 160,
+    "outLevel": 1.3
+  }
+}

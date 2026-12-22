@@ -8,6 +8,7 @@ constexpr int stateVersion = 1;
 const juce::Identifier versionProperty { "version" };
 const juce::Identifier windowWidthProperty { "windowWidth" };
 const juce::Identifier nebulaModeProperty { "nebulaMode" };
+const juce::Identifier presetProperty { "preset" };
 
 // Every value is optional, because hosts differ. The engine keeps its last tempo for a zero.
 nebula::Transport readTransport (juce::AudioPlayHead* playHead)
@@ -84,6 +85,62 @@ void NebulaProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiB
                     audio.getArrayOfWritePointers(), getMainBusNumOutputChannels(), audio.getNumSamples());
 }
 
+template <typename Visit>
+void NebulaProcessor::visitPresetParameters (Visit&& visit) const
+{
+    for (auto* p : getParameters())
+        if (auto* parameter = dynamic_cast<juce::RangedAudioParameter*> (p); parameter != nullptr && nebula::belongsToPresets (*parameter))
+            visit (*parameter);
+}
+
+nebula::Preset NebulaProcessor::preset() const
+{
+    const juce::ScopedLock lock { presetLock };
+    return currentPreset;
+}
+
+void NebulaProcessor::setPreset (const nebula::Preset& p)
+{
+    {
+        const juce::ScopedLock lock { presetLock };
+        currentPreset = p;
+    }
+    updateHostDisplay (ChangeDetails {}.withNonParameterStateChanged (true));
+}
+
+void NebulaProcessor::loadPreset (const nebula::Preset& p)
+{
+    visitPresetParameters ([&] (juce::RangedAudioParameter& parameter)
+    {
+        const float place = nebula::placeInPreset (parameter, p);
+        if (juce::approximatelyEqual (parameter.getValue(), place))
+            return;
+        parameter.beginChangeGesture();
+        parameter.setValueNotifyingHost (place);
+        parameter.endChangeGesture();
+    });
+    setPreset (p);
+}
+
+nebula::Preset NebulaProcessor::capturePreset (const juce::String& name, const juce::String& artist) const
+{
+    nebula::Preset p;
+    p.name = name;
+    p.artist = artist;
+    visitPresetParameters ([&] (juce::RangedAudioParameter& parameter) { p.values.set (parameter.getParameterID(), nebula::presetValue (parameter)); });
+    return p;
+}
+
+bool NebulaProcessor::differsFrom (const nebula::Preset& p) const
+{
+    bool differs = false;
+    visitPresetParameters ([&] (juce::RangedAudioParameter& parameter)
+    {
+        differs = differs || std::abs (parameter.getValue() - nebula::placeInPreset (parameter, p)) > 0.0005f;
+    });
+    return differs;
+}
+
 juce::AudioProcessorEditor* NebulaProcessor::createEditor()
 {
     return new nebula::ui::NebulaEditor (*this);
@@ -100,6 +157,8 @@ void NebulaProcessor::getStateInformation (juce::MemoryBlock& data)
     tree.setProperty (versionProperty, stateVersion, nullptr);
     tree.setProperty (windowWidthProperty, windowWidth.load(), nullptr);
     tree.setProperty (nebulaModeProperty, nebulaMode.load(), nullptr);
+    const auto current = preset();
+    tree.setProperty (presetProperty, current.name.isEmpty() ? juce::String {} : current.toJson(), nullptr);
     if (const auto xml = tree.createXml())
         copyXmlToBinary (*xml, data);
 }
@@ -111,6 +170,11 @@ void NebulaProcessor::setStateInformation (const void* data, int size)
         {
             windowWidth = xml->getIntAttribute (windowWidthProperty, windowWidth);
             nebulaMode = juce::jlimit (0, 2, xml->getIntAttribute (nebulaModeProperty, nebulaMode));
+            {
+                auto restored = nebula::Preset::fromJson (xml->getStringAttribute (presetProperty)).value_or (nebula::Preset {});
+                const juce::ScopedLock lock { presetLock };
+                currentPreset = std::move (restored);
+            }
             state.replaceState (juce::ValueTree::fromXml (*xml));
         }
 }

@@ -5,7 +5,7 @@
 namespace nebula::ui
 {
 
-// Logo, name, SYNC, MAIN, ADV and settings.
+// Logo, name, the current preset, SYNC, MAIN, ADV and settings.
 class Header final : public juce::Component
 {
 public:
@@ -13,6 +13,14 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
 
+    // The preset is shown in MAIN only. Hints then take the place of the line below its name.
+    void showPresets (bool);
+    void setPreset (const juce::String& name, const juce::String& artist, bool changed);
+    void setSaving (bool);
+
+    ChevronButton previous { "Previous preset", false }, next { "Next preset", true };
+    PresetNameButton preset;
+    SaveButton save;
     NavButton sync, main { "MAIN" }, adv { "ADV" };
     SettingsButton settings;
 

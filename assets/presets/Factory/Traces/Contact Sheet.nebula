@@ -1,0 +1,19 @@
+{
+  "nebulaPreset": 1,
+  "name": "Contact Sheet",
+  "values": {
+    "sync": true,
+    "sizeNote": "1/8",
+    "densityNote": "1/16",
+    "positionNote": "1/8",
+    "texture": 0,
+    "mix": 62,
+    "reverse": 50,
+    "algorithm": "Afterimage",
+    "afterExpose": 85,
+    "afterRateNote": "1/2",
+    "afterLingerNote": "2 BARS",
+    "afterBlur": 25,
+    "outLevel": 0.6
+  }
+}

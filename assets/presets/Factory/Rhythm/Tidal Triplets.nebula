@@ -1,0 +1,20 @@
+{
+  "nebulaPreset": 1,
+  "name": "Tidal Triplets",
+  "values": {
+    "sync": true,
+    "sizeNote": "1/8T",
+    "densityNote": "1/8T",
+    "positionNote": "1/8",
+    "texture": 0,
+    "mix": 65,
+    "shape": 30,
+    "spread": 30,
+    "algorithm": "Tide",
+    "tideFlowNote": "1/8",
+    "tideRateNote": "1 BAR",
+    "tideSwell": 85,
+    "tideWaves": 3,
+    "outLevel": 3.5
+  }
+}

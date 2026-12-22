@@ -1,0 +1,23 @@
+{
+  "nebulaPreset": 1,
+  "name": "Lit From Behind",
+  "values": {
+    "lfo1Target": "Glow",
+    "lfo1Shape": "Sine",
+    "lfo1Depth": 15,
+    "lfo1Rate": 0.12,
+    "size": 180,
+    "density": 14,
+    "position": 120,
+    "texture": 20,
+    "mix": 45,
+    "shape": -40,
+    "algorithm": "Halo",
+    "haloGlow": 58,
+    "haloDiffuse": 8,
+    "haloBloom": 4200,
+    "haloTint": 35,
+    "spread": 25,
+    "outLevel": 1.3
+  }
+}

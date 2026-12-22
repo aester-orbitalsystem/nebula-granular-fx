@@ -1,0 +1,20 @@
+{
+  "nebulaPreset": 1,
+  "name": "Dark Matter",
+  "values": {
+    "size": 1200,
+    "density": 40,
+    "position": 500,
+    "texture": 60,
+    "mix": 75,
+    "pitch": -12,
+    "algorithm": "Halo",
+    "haloGlow": 92,
+    "haloDiffuse": 90,
+    "haloBloom": 18000,
+    "haloTint": -60,
+    "width": 150,
+    "monoLow": 150,
+    "outLevel": 3.3
+  }
+}

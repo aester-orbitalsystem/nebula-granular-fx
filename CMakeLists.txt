@@ -82,12 +82,14 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/NebulaEditor.cpp
     plugin/NebulaProcessor.cpp
     plugin/Parameters.cpp
+    plugin/Presets.cpp
     plugin/ui/AdvView.cpp
     plugin/ui/AlgorithmPanel.cpp
     plugin/ui/Controls.cpp
     plugin/ui/Glass.cpp
     plugin/ui/NebulaView.cpp
     plugin/ui/Panel.cpp
+    plugin/ui/PresetBrowser.cpp
     plugin/ui/Theme.cpp
     plugin/ui/ValueControl.cpp
     plugin/ui/Views.cpp)
@@ -95,24 +97,39 @@ if(NEBULA_BUILD_PLUGIN)
   juce_add_binary_data(nebula_fonts HEADER_NAME NebulaFonts.h NAMESPACE fonts SOURCES
     assets/fonts/GildaDisplay-Regular.ttf assets/fonts/Inter-Medium.ttf assets/fonts/Inter-Regular.ttf)
   set_target_properties(nebula_fonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+  # Every preset in assets/presets is built in: Factory/<group>/ and Artist/<artist>/. A zip keeps the folders.
+  file(GLOB_RECURSE NEBULA_PRESETS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/assets/presets/*.nebula")
+  set(NEBULA_PRESETS_ZIP "${CMAKE_BINARY_DIR}/presets.zip")
+  add_custom_command(OUTPUT "${NEBULA_PRESETS_ZIP}"
+    COMMAND ${CMAKE_COMMAND} -E tar cf "${NEBULA_PRESETS_ZIP}" --format=zip -- .
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/assets/presets" DEPENDS ${NEBULA_PRESETS} VERBATIM)
+  juce_add_binary_data(nebula_presets HEADER_NAME NebulaPresets.h NAMESPACE presets SOURCES "${NEBULA_PRESETS_ZIP}")
+  set_target_properties(nebula_presets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
   target_compile_definitions(Nebula PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
   target_link_libraries(Nebula
-    PRIVATE nebula_dsp nebula_visual nebula_fonts juce::juce_audio_utils juce::juce_opengl
+    PRIVATE nebula_dsp nebula_visual nebula_fonts nebula_presets juce::juce_audio_utils juce::juce_opengl
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
-  add_executable(nebula_plugin_tests tests/plugin_tests.cpp tests/editor_tests.cpp)
+  add_executable(nebula_plugin_tests tests/plugin_tests.cpp tests/editor_tests.cpp tests/preset_tests.cpp)
   target_include_directories(nebula_plugin_tests PRIVATE plugin)
   target_include_directories(nebula_plugin_tests SYSTEM PRIVATE third_party)
-  target_link_libraries(nebula_plugin_tests PRIVATE Nebula nebula_dsp nebula_visual nebula_fonts juce::juce_audio_utils juce::juce_opengl)
+  target_link_libraries(nebula_plugin_tests PRIVATE Nebula nebula_dsp nebula_visual nebula_fonts nebula_presets juce::juce_audio_utils juce::juce_opengl)
   add_test(NAME nebula_plugin_tests COMMAND nebula_plugin_tests)
 
   add_executable(nebula-preview tools/preview/main.cpp)
   target_include_directories(nebula-preview PRIVATE plugin)
   target_include_directories(nebula-preview SYSTEM PRIVATE third_party)
-  target_link_libraries(nebula-preview PRIVATE Nebula nebula_dsp nebula_visual nebula_fonts juce::juce_audio_utils juce::juce_opengl)
+  target_link_libraries(nebula-preview PRIVATE Nebula nebula_dsp nebula_visual nebula_fonts nebula_presets juce::juce_audio_utils juce::juce_opengl)
+
+  add_executable(nebula-presets tools/presets/main.cpp)
+  target_include_directories(nebula-presets PRIVATE plugin)
+  target_include_directories(nebula-presets SYSTEM PRIVATE third_party)
+  target_link_libraries(nebula-presets PRIVATE Nebula nebula_dsp nebula_visual nebula_fonts nebula_presets juce::juce_audio_utils juce::juce_opengl)
 
   if(WIN32)
     add_test(NAME windows_manifest COMMAND ${CMAKE_COMMAND} -DPLUGIN=$<TARGET_FILE:Nebula_VST3>

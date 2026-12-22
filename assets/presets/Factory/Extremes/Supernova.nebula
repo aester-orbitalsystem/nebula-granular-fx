@@ -1,0 +1,30 @@
+{
+  "nebulaPreset": 1,
+  "name": "Supernova",
+  "values": {
+    "lfo1Target": "Expose",
+    "lfo1Shape": "Sine",
+    "lfo1Depth": 30,
+    "lfo1Rate": 0.08,
+    "lfo2Target": "Shape",
+    "lfo2Shape": "Sine",
+    "lfo2Depth": 90,
+    "lfo2Rate": 0.2,
+    "size": 160,
+    "density": 48,
+    "position": 300,
+    "texture": 70,
+    "mix": 82,
+    "memory": 55,
+    "spread": 80,
+    "range": 900,
+    "algorithm": "Afterimage",
+    "afterExpose": 90,
+    "afterRate": 2.2,
+    "afterLinger": 9000,
+    "afterBlur": 85,
+    "width": 150,
+    "monoLow": 140,
+    "outLevel": -1.4
+  }
+}

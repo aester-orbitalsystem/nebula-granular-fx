@@ -1,0 +1,23 @@
+{
+  "nebulaPreset": 1,
+  "name": "Event Horizon",
+  "values": {
+    "lfo1Target": "Tint",
+    "lfo1Shape": "Sine",
+    "lfo1Depth": 25,
+    "lfo1Rate": 0.05,
+    "size": 450,
+    "density": 24,
+    "position": 300,
+    "texture": 45,
+    "mix": 62,
+    "algorithm": "Halo",
+    "haloGlow": 78,
+    "haloDiffuse": 48,
+    "haloBloom": 9000,
+    "haloTint": -25,
+    "width": 130,
+    "monoLow": 140,
+    "outLevel": 1.4
+  }
+}

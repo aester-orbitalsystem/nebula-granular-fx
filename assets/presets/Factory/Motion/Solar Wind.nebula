@@ -1,0 +1,22 @@
+{
+  "nebulaPreset": 1,
+  "name": "Solar Wind",
+  "values": {
+    "lfo1Target": "Waves",
+    "lfo1Shape": "Sine",
+    "lfo1Depth": 40,
+    "lfo1Rate": 0.06,
+    "size": 140,
+    "density": 16,
+    "position": 150,
+    "texture": 30,
+    "mix": 68,
+    "algorithm": "Tide",
+    "tideFlow": 600,
+    "tideRate": 0.35,
+    "tideSwell": 70,
+    "tideWaves": 2.5,
+    "width": 130,
+    "outLevel": -0.1
+  }
+}

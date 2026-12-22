@@ -1,0 +1,21 @@
+{
+  "nebulaPreset": 1,
+  "name": "Elastic Sky",
+  "values": {
+    "lfo1Target": "Spread",
+    "lfo1Shape": "Sine",
+    "lfo1Depth": 40,
+    "lfo1Rate": 0.09,
+    "size": 300,
+    "density": 16,
+    "position": 120,
+    "texture": 15,
+    "mix": 65,
+    "spread": 40,
+    "algorithm": "Drift",
+    "driftReach": 1300,
+    "driftRate": 0.08,
+    "driftWander": 80,
+    "outLevel": 0.6
+  }
+}

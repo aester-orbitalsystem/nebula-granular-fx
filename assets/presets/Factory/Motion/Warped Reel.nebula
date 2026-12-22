@@ -1,0 +1,18 @@
+{
+  "nebulaPreset": 1,
+  "name": "Warped Reel",
+  "values": {
+    "size": 90,
+    "density": 12,
+    "position": 80,
+    "texture": 8,
+    "mix": 55,
+    "roam": 15,
+    "algorithm": "Drift",
+    "driftReach": 160,
+    "driftRate": 0.6,
+    "driftWander": 30,
+    "width": 110,
+    "outLevel": 0.8
+  }
+}

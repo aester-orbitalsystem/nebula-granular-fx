@@ -54,6 +54,24 @@ In ADV the same nebula goes on behind the panels. `plugin/ui/Glass` takes its fi
 
 The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed.h`: the finished sound, every grain that starts, and the current values after modulation. It never waits, and it sends nothing while the nebula is hidden.
 
+## Presets
+
+The name in the header opens the presets, in place of MAIN's controls. FACTORY is built into the plugin. ARTIST lists everyone's own presets, by artist.
+
+- SAVE asks for a name and an artist, and writes `Documents/ORBITAL SYSTEM/Nebula/Presets/Artist/<artist>/<name>.nebula`. When that preset exists, the button reads REPLACE.
+- SHOW IN FOLDER shows the current preset's file, or the presets folder. To share a preset, send its file. A file received can go anywhere in the presets folder; the list is read again each time it opens.
+- A preset holds every setting of MAIN and ADV except whether FREEZE is pressed. The window's size and the nebula's quality are not part of it.
+- The file is JSON: numbers as the plugin shows them, choices by name. A setting that it does not name takes its default value, so older presets keep their sound when Nebula gains settings. A choice's name in the plugin must therefore never change.
+- The project stores the current preset too. A dot beside the name means that a setting has moved since.
+
+To build presets into the plugin, put their files in `assets/presets/Factory/<group>/` or `assets/presets/Artist/<artist>/` and build again. A person's own file replaces a built-in preset of the same artist and name. Then check them:
+
+```
+build/nebula-presets all guitar.wav ambient.wav
+```
+
+It prints how much louder each preset is than the dry sound. The Factory presets are all set to about -2 dB with their own OUT level.
+
 ## Controls
 
 | Control | What it does now |
@@ -212,8 +230,10 @@ Grain settings are fixed when a grain starts. The output is identical at every h
 - `dsp/telemetry` what the engine reports to the nebula and to ADV
 - `plugin` VST3 plugin, built with JUCE. `plugin/ui` holds the views and controls, with every colour and font in `Theme`
 - `visual` the nebula, in C++ and OpenGL without JUCE. See its own README
+- `assets/presets` the presets built into the plugin
 - `assets/fonts` Inter and Gilda Display, built into the plugin
 - `tools/render` command-line renderer
+- `tools/presets` measures how loud each preset is
 - `tools/preview` the plugin's window without a DAW
 - `tests` engine and plugin tests, plus a renderer test on a real recording
 

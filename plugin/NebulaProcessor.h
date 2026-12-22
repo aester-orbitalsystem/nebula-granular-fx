@@ -2,6 +2,7 @@
 
 #include "GrainEngine.h"
 #include "Parameters.h"
+#include "Presets.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -37,11 +38,21 @@ public:
     nebula::EngineParams settings() const { return parameters.read(); }
     double hostTempo() const { return tempo; }        // 0 until the host reports one
     nebula::VisualFeed& visualFeed() { return feed; }
+
+    // The preset loaded or saved last. Its name is empty if there is none. The project stores it, so the window
+    // can still name it and tell whether it was changed since.
+    nebula::Preset preset() const;
+    void loadPreset (const nebula::Preset&);
+    nebula::Preset capturePreset (const juce::String& name, const juce::String& artist) const;
+    void setPreset (const nebula::Preset&);   // without changing the sound
+    bool differsFrom (const nebula::Preset&) const;
+
     std::atomic<int> windowWidth { 0 };               // saved with the project; 0 = never opened
     std::atomic<int> nebulaMode { 0 };                // a NebulaMode, saved too
 
 private:
     void updateTail();
+    template <typename Visit> void visitPresetParameters (Visit&&) const;
 
     juce::AudioProcessorValueTreeState state;
     nebula::ParameterReader parameters { state };
@@ -49,6 +60,8 @@ private:
     nebula::GrainEngine engine;
     std::atomic<float> tailSeconds { 1.0f };
     std::atomic<double> tempo { 0.0 };
+    juce::CriticalSection presetLock;   // hosts may save and restore on any thread, never the audio thread
+    nebula::Preset currentPreset;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NebulaProcessor)
 };

@@ -1,0 +1,16 @@
+{
+  "nebulaPreset": 1,
+  "name": "Thin Air",
+  "values": {
+    "size": 80,
+    "density": 10,
+    "position": 60,
+    "texture": 12,
+    "mix": 32,
+    "spread": 60,
+    "jitter": 20,
+    "width": 130,
+    "monoLow": 200,
+    "outLevel": 0.3
+  }
+}

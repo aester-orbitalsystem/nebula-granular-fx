@@ -1,0 +1,19 @@
+{
+  "nebulaPreset": 1,
+  "name": "Three Three Two",
+  "values": {
+    "sync": true,
+    "sizeNote": "1/8",
+    "densityNote": "1/8",
+    "positionNote": "1/4",
+    "texture": 0,
+    "mix": 62,
+    "shape": 45,
+    "algorithm": "Orbit",
+    "orbitRadius": 90,
+    "orbitRateNote": "1 BAR",
+    "orbitGapNote": "1/8",
+    "orbitPlay": "3-3-2",
+    "outLevel": 3.3
+  }
+}

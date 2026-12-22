@@ -1,0 +1,20 @@
+{
+  "nebulaPreset": 1,
+  "name": "Yesterday",
+  "values": {
+    "lfo1Target": "Position",
+    "lfo1Shape": "Sine",
+    "lfo1Depth": 20,
+    "lfo1Rate": 0.03,
+    "size": 700,
+    "density": 10,
+    "position": 2600,
+    "texture": 30,
+    "mix": 48,
+    "shape": -55,
+    "range": 1200,
+    "roam": 60,
+    "spread": 35,
+    "outLevel": 1.5
+  }
+}

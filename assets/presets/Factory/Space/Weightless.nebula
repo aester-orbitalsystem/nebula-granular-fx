@@ -1,0 +1,22 @@
+{
+  "nebulaPreset": 1,
+  "name": "Weightless",
+  "values": {
+    "lfo1Target": "Pan",
+    "lfo1Shape": "Sine",
+    "lfo1Depth": 25,
+    "lfo1Rate": 0.07,
+    "size": 600,
+    "density": 20,
+    "position": 250,
+    "texture": 35,
+    "mix": 58,
+    "algorithm": "Tide",
+    "tideFlow": 900,
+    "tideRate": 0.05,
+    "tideSwell": 30,
+    "tideWaves": 2,
+    "width": 125,
+    "outLevel": 0.9
+  }
+}

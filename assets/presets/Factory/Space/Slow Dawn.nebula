@@ -1,0 +1,21 @@
+{
+  "nebulaPreset": 1,
+  "name": "Slow Dawn",
+  "values": {
+    "lfo1Target": "Position",
+    "lfo1Shape": "Sine",
+    "lfo1Depth": 35,
+    "lfo1Rate": 0.04,
+    "size": 1400,
+    "density": 10,
+    "position": 900,
+    "texture": 35,
+    "mix": 60,
+    "shape": -80,
+    "stretch": 45,
+    "stretchTime": 5000,
+    "spread": 45,
+    "width": 120,
+    "outLevel": 0.6
+  }
+}

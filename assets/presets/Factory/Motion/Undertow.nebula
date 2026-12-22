@@ -1,0 +1,19 @@
+{
+  "nebulaPreset": 1,
+  "name": "Undertow",
+  "values": {
+    "size": 500,
+    "density": 18,
+    "position": 250,
+    "texture": 25,
+    "mix": 50,
+    "pitch": -12,
+    "algorithm": "Tide",
+    "tideFlow": 1200,
+    "tideRate": 0.08,
+    "tideSwell": 55,
+    "tideWaves": 1,
+    "monoLow": 180,
+    "outLevel": 2.3
+  }
+}

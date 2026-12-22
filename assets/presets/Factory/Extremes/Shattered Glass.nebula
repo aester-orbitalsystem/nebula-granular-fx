@@ -1,0 +1,17 @@
+{
+  "nebulaPreset": 1,
+  "name": "Shattered Glass",
+  "values": {
+    "size": 28,
+    "density": 3,
+    "position": 150,
+    "texture": 80,
+    "mix": 80,
+    "spread": 100,
+    "shape": 85,
+    "range": 1200,
+    "jitter": 60,
+    "reverse": 25,
+    "outLevel": -0.4
+  }
+}

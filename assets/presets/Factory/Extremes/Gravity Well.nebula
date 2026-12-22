@@ -1,0 +1,23 @@
+{
+  "nebulaPreset": 1,
+  "name": "Gravity Well",
+  "values": {
+    "lfo1Target": "Stretch",
+    "lfo1Shape": "Sine",
+    "lfo1Depth": 25,
+    "lfo1Rate": 0.06,
+    "size": 900,
+    "density": 28,
+    "position": 400,
+    "texture": 30,
+    "mix": 85,
+    "stretch": 70,
+    "stretchTime": 8000,
+    "algorithm": "Drift",
+    "driftReach": 2600,
+    "driftRate": 0.07,
+    "driftWander": 60,
+    "driftReverse": true,
+    "outLevel": 1.3
+  }
+}

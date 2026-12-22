@@ -1,0 +1,26 @@
+{
+  "nebulaPreset": 1,
+  "name": "Slow Eclipse",
+  "values": {
+    "lfo1Target": "Radius",
+    "lfo1Shape": "Sine",
+    "lfo1Depth": 30,
+    "lfo1Rate": 0.05,
+    "lfo2Target": "Shape",
+    "lfo2Shape": "Sine",
+    "lfo2Depth": 60,
+    "lfo2Rate": 0.03,
+    "size": 800,
+    "density": 16,
+    "position": 300,
+    "texture": 25,
+    "mix": 65,
+    "algorithm": "Orbit",
+    "orbitRadius": 70,
+    "orbitRate": 0.04,
+    "orbitGap": 900,
+    "orbitResonance": "2:3:4",
+    "monoLow": 120,
+    "outLevel": 1.8
+  }
+}

@@ -1,0 +1,63 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <optional>
+#include <vector>
+
+namespace nebula
+{
+
+// One sound. On disk it is a small JSON file, <name>.nebula, that can be sent to someone as it is.
+//
+// Numbers are written as shown in the plugin, choices by their name and switches as true or false. A parameter
+// that the file does not name takes its default value, so a preset keeps its sound when Nebula gains parameters.
+struct Preset
+{
+    juce::String name;
+    juce::String artist;                 // empty for Factory
+    juce::String group;                  // Factory only: its column in the menu
+    juce::NamedValueSet values;          // by parameter ID
+    juce::File file;                     // only for a preset in the presets folder
+
+    bool isFactory() const { return artist.isEmpty(); }
+    bool isSameAs (const Preset& other) const { return name.equalsIgnoreCase (other.name) && artist.equalsIgnoreCase (other.artist); }
+
+    juce::String toJson() const;
+    static std::optional<Preset> fromJson (const juce::String&);
+};
+
+// Every parameter of MAIN and ADV except the FREEZE button, which is played by hand. Its mode is included.
+bool belongsToPresets (const juce::RangedAudioParameter&);
+juce::var presetValue (const juce::RangedAudioParameter&);
+// Where a preset puts a parameter, from 0 to 1.
+float placeInPreset (const juce::RangedAudioParameter&, const Preset&);
+
+// Every preset: the ones built into the plugin (assets/presets) and the files in the presets folder.
+class PresetLibrary
+{
+public:
+    explicit PresetLibrary (const juce::File& presetsFolder = defaultFolder());
+
+    static juce::File defaultFolder();   // Documents/ORBITAL SYSTEM/Nebula/Presets
+    const juce::File& folder() const { return root; }
+    juce::File artistsFolder() const { return root.getChildFile ("Artist"); }
+
+    void refresh();   // reads the folder again
+    // Factory first, from the gentlest group to the strongest, then artists in alphabetical order.
+    const std::vector<Preset>& presets() const { return all; }
+
+    const Preset* find (const Preset&) const;   // the one with the same name and artist, or null
+
+    // Where a preset is saved: the file it already has, or Artist/<artist>/<name>.nebula
+    juce::File fileFor (const juce::String& name, const juce::String& artist) const;
+    juce::Result save (Preset&);   // replaces the file if there is one, and sets preset.file
+
+    juce::String lastArtist() const;   // the one typed for the last preset saved
+
+private:
+    juce::File root;
+    std::vector<Preset> builtIn, all;
+};
+
+} // namespace nebula

@@ -20,8 +20,8 @@ int firstWidth()
 }
 }
 
-NebulaEditor::NebulaEditor (NebulaProcessor& p)
-    : AudioProcessorEditor (p), processor (p), nebula (p.visualFeed()), header (p), main (p), adv (p, menuLook),
+NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
+    : AudioProcessorEditor (p), processor (p), nebula (p.visualFeed()), header (p), main (p), library (presetsFolder), browser (p, library), adv (p, menuLook),
       sync (p.parameter (id::sync), [this] (float on)
       {
           main.setSynced (on >= 0.5f);
@@ -35,14 +35,30 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p)
     content.setBounds (0, 0, designWidth, designHeight);
     content.addAndMakeVisible (header);
     nebula.addAndMakeVisible (main);
+    nebula.addChildComponent (browser);
     nebula.addChildComponent (adv);
-    for (auto* view : std::initializer_list<juce::Component*> { &main, &adv })
+    for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &adv })
     {
         view->setInterceptsMouseClicks (false, true);
         view->setBounds (content.getLocalBounds());
     }
     header.setBounds (content.getLocalBounds().removeFromTop (76));
-    header.main.onClick = [this] { showAdv (false); };
+    header.main.onClick = [this]
+    {
+        showBrowser (false);
+        showAdv (false);
+    };
+    header.preset.onClick = [this] { showBrowser (! browser.isOpen()); };
+    header.save.onClick = [this] { showBrowser (! browser.isSaving(), true); };
+    header.previous.onClick = [this] { stepPreset (-1); };
+    header.next.onClick = [this] { stepPreset (1); };
+    browser.onChange = [this]
+    {
+        header.setSaving (browser.isSaving());
+        showPreset();
+    };
+    browser.onClose = [this] { showBrowser (false); };
+    showPreset();
     header.adv.onClick = [this] { showAdv (true); };
     header.settings.onClick = [this] { showSettings(); };
     showAdv (false);
@@ -83,10 +99,16 @@ void NebulaEditor::timerCallback()
     showModulation();
     const double now = juce::Time::getMillisecondCounterHiRes();
     const auto passed = static_cast<float> (0.001 * (now - std::exchange (lastTick, now)));
-    if (fade.isMoving())
+    if (fade.isMoving() || browserFade.isMoving())
     {
         fade.advance (juce::jmin (0.05f, passed));
+        browserFade.advance (juce::jmin (0.05f, passed));
         applyFade();
+    }
+    if (now - lastPresetCheck > 150.0)
+    {
+        lastPresetCheck = now;
+        showPreset();
     }
     // Half as often is enough for the pictures.
     if (now - lastPicture < 28.0)
@@ -102,7 +124,7 @@ void NebulaEditor::resized()
     auto panels = adv.panels();
     for (auto& panel : panels)
         panel *= scale;
-    for (auto* view : std::initializer_list<juce::Component*> { &main, &adv })
+    for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &adv })
         view->setTransform (juce::AffineTransform::scale (scale).translated (0.0f, static_cast<float> (-strip.getY())));
     nebula.setPlaces (strip, getLocalBounds().withTop (strip.getY()), panels, panelCorner * scale);
     processor.windowWidth = getWidth();
@@ -113,15 +135,55 @@ void NebulaEditor::showAdv (bool shouldShowAdv)
     header.main.setToggleState (! shouldShowAdv, juce::dontSendNotification);
     header.adv.setToggleState (shouldShowAdv, juce::dontSendNotification);
     fade.go (shouldShowAdv);
+    if (shouldShowAdv)
+        showBrowser (false);
+    header.showPresets (! shouldShowAdv);
     if (! isShowing())
         fade.finish();
     applyFade();
 }
 
+void NebulaEditor::showBrowser (bool shouldShow, bool saving)
+{
+    if (shouldShow)
+        browser.open (saving);
+    else
+        browser.close();
+    header.setSaving (browser.isSaving());
+    browserFade.go (shouldShow);
+    if (! isShowing())
+        browserFade.finish();
+    applyFade();
+}
+
+void NebulaEditor::stepPreset (int step)
+{
+    library.refresh();
+    const auto& all = library.presets();
+    const auto current = processor.preset();
+    const auto* found = library.find (current);
+    const int count = static_cast<int> (all.size());
+    const int from = found != nullptr ? static_cast<int> (found - all.data()) : step > 0 ? -1 : 0;
+    processor.loadPreset (all[static_cast<std::size_t> ((from + step + count) % count)]);
+    showPreset();
+    browser.follow();
+}
+
+void NebulaEditor::showPreset()
+{
+    const auto preset = processor.preset();
+    header.setPreset (preset.name, preset.artist, preset.name.isNotEmpty() && processor.differsFrom (preset));
+}
+
 void NebulaEditor::applyFade()
 {
-    main.setVisible (fade.main() > 0.0f);
-    main.setAlpha (fade.main());
+    const auto show = [] (juce::Component& view, float amount)
+    {
+        view.setVisible (amount > 0.0f);
+        view.setAlpha (amount);
+    };
+    show (main, fade.main() * browserFade.main());
+    show (browser, fade.main() * browserFade.adv());
     adv.setVisible (fade.adv() > 0.0f);
     adv.setAlpha (fade.adv());
     nebula.setGlass (fade.adv());

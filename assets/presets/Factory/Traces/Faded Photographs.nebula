@@ -1,0 +1,17 @@
+{
+  "nebulaPreset": 1,
+  "name": "Faded Photographs",
+  "values": {
+    "size": 180,
+    "density": 10,
+    "position": 150,
+    "texture": 20,
+    "mix": 58,
+    "algorithm": "Afterimage",
+    "afterExpose": 78,
+    "afterRate": 0.6,
+    "afterLinger": 14000,
+    "afterBlur": 75,
+    "outLevel": 0.4
+  }
+}

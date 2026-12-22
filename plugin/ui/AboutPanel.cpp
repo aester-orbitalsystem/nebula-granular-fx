@@ -9,6 +9,8 @@ namespace
 {
 juce::Font linkFont() { return textFont (15.0f, 0.06f); }
 
+int versionsWidth() { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (linkFont(), "LOOK FOR NEW VERSIONS")) + 50; }
+
 // Text whose letters stand on the line y.
 void write (juce::Graphics& g, const juce::String& text, const juce::Font& font, juce::Colour c, float x, float y)
 {
@@ -28,6 +30,38 @@ void AboutPanel::Link::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
     const auto place = getLocalBounds().toFloat();
     drawText (g, getName(), linkFont(), highlighted ? colour::accent : colour::ink, place);
+    drawFocus (g, *this, place, 4.0f);
+}
+
+void AboutPanel::Notice::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto place = getLocalBounds().toFloat();
+    const auto line = place.reduced (8.0f, 0.0f);
+    g.setColour (highlighted ? colour::ink : colour::accent);
+    g.fillRect (line.withTop (line.getBottom() - 4.0f).withHeight (1.0f));
+    drawText (g, getButtonText(), textFont (15.0f), highlighted ? colour::ink : colour::accent, line, juce::Justification::centredLeft);
+    drawFocus (g, *this, place, 4.0f);
+}
+
+void AboutPanel::Check::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto place = getLocalBounds().toFloat();
+    const auto box = place.reduced (8.0f, 0.0f).removeFromLeft (16.0f).withSizeKeepingCentre (16.0f, 16.0f);
+    const bool on = getToggleState();
+    g.setColour (on ? colour::accentFill : colour::field);
+    g.fillRoundedRectangle (box, 4.0f);
+    g.setColour (on || highlighted ? colour::accent : colour::strongLine);
+    g.drawRoundedRectangle (box.reduced (0.5f), 4.0f, 1.0f);
+    if (on)
+    {
+        juce::Path tick;
+        tick.startNewSubPath (box.getX() + 4.0f, box.getY() + 8.3f);
+        tick.lineTo (box.getX() + 7.0f, box.getY() + 11.3f);
+        tick.lineTo (box.getX() + 12.2f, box.getY() + 5.0f);
+        g.setColour (colour::ink);
+        g.strokePath (tick, juce::PathStrokeType { 1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded });
+    }
+    drawText (g, getName(), linkFont(), highlighted ? colour::accent : colour::ink, place.withTrimmedLeft (34.0f), juce::Justification::centredLeft);
     drawFocus (g, *this, place, 4.0f);
 }
 
@@ -51,14 +85,17 @@ AboutPanel::AboutPanel()
     setComponentID ("about");
     setWantsKeyboardFocus (true);
     setFocusContainerType (FocusContainerType::keyboardFocusContainer);   // Tab stays in the panel
-    for (auto* button : std::initializer_list<juce::Component*> { &report, &idea, &copyDetails, &project, &manual, &licences, &cross })
+    for (auto* button : std::initializer_list<juce::Component*> { &report, &idea, &copyDetails, &project, &manual, &licences, &versions, &cross })
         addAndMakeVisible (button);
-    report.setBounds (72, 214, 254, 36);
-    idea.setBounds (72, 260, 254, 36);
-    copyDetails.setBounds (392, 260, 254, 36);
+    addChildComponent (notice);
+    report.setBounds (72, 208, 254, 34);
+    idea.setBounds (72, 250, 254, 34);
+    copyDetails.setBounds (392, 250, 254, 34);
     cross.setBounds (juce::Rectangle<int> { 44, 44 }.withCentre ({ 711, 113 }));
     for (const auto& [link, x] : { std::pair { &project, 72 }, std::pair { &manual, 162 }, std::pair { &licences, 258 } })
-        link->setBounds (x - 8, 372, juce::roundToInt (juce::GlyphArrangement::getStringWidth (linkFont(), link->getName())) + 16, 30);
+        link->setBounds (x - 8, 352, juce::roundToInt (juce::GlyphArrangement::getStringWidth (linkFont(), link->getName())) + 16, 28);
+    versions.setBounds (64, 382, versionsWidth(), 28);
+    versions.setToggleState (true, juce::dontSendNotification);
 
     report.onClick = [this] { browse (problemForm (setup)); };
     idea.onClick = [this] { browse (ideaForm()); };
@@ -71,6 +108,8 @@ AboutPanel::AboutPanel()
         showCopied (true);
         startTimer (2000);
     };
+    notice.onClick = [this] { browse (releasePage (newVersion)); };
+    versions.onClick = [this] { juce::NullCheckedInvocation::invoke (onLooksForVersions, versions.getToggleState()); };
     cross.onClick = [this] { juce::NullCheckedInvocation::invoke (onClose); };
 }
 
@@ -100,6 +139,20 @@ void AboutPanel::setSetup (const Setup& now, int rate)
     repaint();
 }
 
+void AboutPanel::setNewVersion (const juce::String& version)
+{
+    if (std::exchange (newVersion, version) == version)
+        return;
+    const auto text = version + " is available";
+    notice.setButtonText (text);
+    notice.setTitle (text);
+    notice.setBounds (64, 170, juce::jmin (290, juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (textFont (15.0f), text))) + 17), 26);
+    notice.setVisible (version.isNotEmpty());
+    repaint();
+}
+
+void AboutPanel::setLooksForVersions (bool on) { versions.setToggleState (on, juce::dontSendNotification); }
+
 void AboutPanel::setSolid (float amount)
 {
     if (std::abs (std::exchange (solid, amount) - amount) > 0.0f)
@@ -128,15 +181,15 @@ void AboutPanel::paint (juce::Graphics& g)
     g.setColour (colour::line.interpolatedWith (colour::strongLine, solid));
     g.drawRoundedRectangle (box.reduced (0.5f), panelCorner, 1.0f);
     g.setColour (colour::line);
-    g.fillRect (362.0f, 108.0f, 1.0f, 188.0f);
-    g.fillRect (72.0f, 312.0f, 644.0f, 1.0f);
+    g.fillRect (362.0f, 108.0f, 1.0f, 176.0f);
+    g.fillRect (72.0f, 298.0f, 644.0f, 1.0f);
 
     const auto label = textFont (15.0f, 0.1f), text = textFont (15.0f);
     write (g, "VERSION", label, colour::muted, 72.0f, 122.0f);
     const auto version = pluginVersion();
     const float width = juce::GlyphArrangement::getStringWidth (titleFont (34.0f), version);
     write (g, version, titleFont (34.0f * juce::jmin (1.0f, 274.0f / width)), colour::ink, 72.0f, 160.0f);
-    if (version.containsChar ('-'))   // an alpha, or a build for tests
+    if (newVersion.isEmpty() && version.containsChar ('-'))   // an alpha, or a build for tests
         write (g, "Sound and settings can still change", text, colour::muted, 72.0f, 190.0f);
 
     write (g, "YOUR SETUP", label, colour::muted, 392.0f, 122.0f);
@@ -148,8 +201,9 @@ void AboutPanel::paint (juce::Graphics& g)
         y += 26.0f;
     }
 
-    write (g, juce::String::charToString (0xa9) + " 2026 ORBITAL SYSTEM. Free software under the GNU AGPLv3, without any warranty.", text, colour::muted, 72.0f, 338.0f);
-    write (g, "Made with JUCE, Signalsmith Stretch, and the fonts Inter and Gilda Display.", text, colour::muted, 72.0f, 360.0f);
+    write (g, juce::String::charToString (0xa9) + " 2026 ORBITAL SYSTEM. Free software under the GNU AGPLv3, without any warranty.", text, colour::muted, 72.0f, 322.0f);
+    write (g, "Made with JUCE, Signalsmith Stretch, and the fonts Inter and Gilda Display.", text, colour::muted, 72.0f, 343.0f);
+    write (g, "At most once a day. GitHub then sees your IP address.", text, colour::muted, static_cast<float> (versions.getRight()) + 8.0f, 401.0f);
 }
 
 } // namespace nebula::ui

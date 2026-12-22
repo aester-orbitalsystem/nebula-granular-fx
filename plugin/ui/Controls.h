@@ -138,6 +138,8 @@ public:
     double secondsHeld() const;   // with the mouse, Space or Enter; 0 when it is not
     void ignoreRelease() { ignored = true; }
     void moveStar (juce::Point<float> away);   // from its place in the logo, in the units of its path
+    void setNews (bool);   // a dot: the panel has something new
+    bool hasNews() const { return news; }
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
     void mouseDown (const juce::MouseEvent&) override;
@@ -153,6 +155,7 @@ private:
     double pressedAt = 0.0;   // 0 = not pressed
     int key = 0;              // that holds it
     bool ignored = false;
+    bool news = false;
     juce::Point<float> star;
 };
 

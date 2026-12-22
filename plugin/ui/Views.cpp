@@ -17,7 +17,7 @@ Header::Header (NebulaProcessor& p) : sync ("SYNC", &p.parameter (id::sync)), pr
         const auto bpm = juce::String (tempo > 0.0 ? tempo : 120.0, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
         showHint (sync.getToggleState() ? "Following the host at " + bpm + " BPM" : juce::String { "Lock SIZE, DENSITY and POSITION to the tempo" });
     };
-    about.onHover = [this] (bool over) { showHint (over ? "Version, feedback and licences" : ""); };
+    about.onHover = [this] (bool over) { showHint (over ? about.hasNews() ? "A new version is available" : "Version, feedback and licences" : ""); };
     main.onHover = [this] (bool over) { showHint (over ? "Essential controls" : ""); };
     adv.onHover = [this] (bool over) { showHint (over ? "Every setting of the grains, the algorithm and the output" : ""); };
 }

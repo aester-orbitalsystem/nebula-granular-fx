@@ -27,5 +27,7 @@ juce::URL ideaForm();
 juce::URL projectPage();
 juce::URL manualPage();
 juce::URL licencesPage();
+juce::URL releasePage (const juce::String& version);
+juce::URL releasesList();   // for programs, alphas included
 
 } // namespace nebula

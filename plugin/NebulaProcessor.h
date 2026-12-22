@@ -3,6 +3,7 @@
 #include "GrainEngine.h"
 #include "Parameters.h"
 #include "Presets.h"
+#include "UpdateCheck.h"
 #include "ui/NebulaOpening.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -58,6 +59,7 @@ public:
     nebula::ui::NebulaOpening nebulaOpening;
     std::atomic<int> windowWidth { 0 };               // saved with the project; 0 = never opened
     std::atomic<int> nebulaMode { 0 };                // a NebulaMode, saved too
+    juce::SharedResourcePointer<nebula::UpdateCheck> updates;   // here, so that closing the window never waits for it
 
 private:
     void updateTail();

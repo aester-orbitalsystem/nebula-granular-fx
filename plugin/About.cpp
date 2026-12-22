@@ -59,4 +59,7 @@ juce::URL projectPage() { return juce::URL { project }; }
 juce::URL manualPage() { return juce::URL { juce::String { project } + "/blob/main/docs/manual.md" }; }
 juce::URL licencesPage() { return juce::URL { juce::String { project } + "#licence" }; }   // the README's list, with every link
 
+juce::URL releasePage (const juce::String& version) { return juce::URL { juce::String { project } + "/releases/tag/v" + version }; }
+juce::URL releasesList() { return juce::URL { "https://api.github.com/repos/orbitalsystembyoka/nebula-granular-fx/releases?per_page=10" }; }
+
 } // namespace nebula

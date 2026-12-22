@@ -462,6 +462,12 @@ void AboutButton::moveStar (juce::Point<float> away)
         repaint();
 }
 
+void AboutButton::setNews (bool isNew)
+{
+    if (std::exchange (news, isNew) != isNew)
+        repaint();
+}
+
 void AboutButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
     const auto place = getLocalBounds().toFloat();
@@ -493,6 +499,11 @@ void AboutButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     chevron.lineTo (centre.translated (6.0f, -3.0f * way));
     g.setColour (highlighted || getToggleState() ? colour::ink : colour::muted);
     g.strokePath (chevron, juce::PathStrokeType { 1.6f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded });
+    if (news)
+    {
+        g.setColour (colour::accent);
+        g.fillEllipse (juce::Rectangle<float> { 7.0f, 7.0f }.withCentre (centre.translated (10.0f, -11.0f)));
+    }
     drawFocus (g, *this, place, 8.0f);
 }
 

@@ -12,10 +12,11 @@ namespace nebula::ui
 {
 
 // The plugin's window. Everything inside is laid out at 1440 x 720 and scaled to the window.
-class NebulaEditor final : public juce::AudioProcessorEditor, public KeyboardUser, private juce::Timer
+class NebulaEditor final : public juce::AudioProcessorEditor, public KeyboardUser, private juce::Timer, private juce::ChangeListener
 {
 public:
     explicit NebulaEditor (NebulaProcessor&, const juce::File& presetsFolder = PresetLibrary::defaultFolder());
+    ~NebulaEditor() override;
 
     void paint (juce::Graphics& g) override { g.fillAll (colour::background); }
     void resized() override;
@@ -26,6 +27,7 @@ public:
     void showAdv (bool shouldShowAdv);
     void showBrowser (bool shouldShow, bool saving = false);   // the presets, in place of MAIN's controls
     void showAbout (bool shouldShow);   // the version panel
+    void useUpdates (UpdateCheck&);     // tells of new versions, there and beside the logo. In a host, the processor's
     void followLogo (bool canHold);                // whether it is held
     void showStage (const visual::Stage&);         // what the window does meanwhile, see visual/README.md
     void stepPreset (int step);   // to the next or the previous one
@@ -64,6 +66,8 @@ private:
     void showLinks();
 
     void showSetup();
+    void showUpdates();
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { showUpdates(); }
     void showSettings();
     void updateHint();
     void applyFade();
@@ -80,6 +84,8 @@ private:
     PresetBrowser browser;
     AdvView adv;
     AboutPanel about;
+    UpdateCheck* updates = nullptr;
+    bool hasLooked = false;   // for a new version
     Veil veil;
     CarriedLfo carried { links };
     std::vector<ValueControl*> controls;    // all of them

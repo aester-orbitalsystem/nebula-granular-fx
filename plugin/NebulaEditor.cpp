@@ -46,6 +46,16 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
         view->setInterceptsMouseClicks (false, true);
     header.setBounds (whole.withHeight (76));
     about.onClose = [this] { showAbout (false); };
+    about.onLooksForVersions = [this] (bool on)
+    {
+        if (updates == nullptr)
+            return;
+        updates->setOn (on);
+        updates->look();
+        showUpdates();
+    };
+    if (p.wrapperType != juce::AudioProcessor::wrapperType_Undefined)   // not in tests or the preview
+        useUpdates (*p.updates);
     header.about.onClick = [this] { showAbout (! about.isOpen()); };
     header.main.onClick = [this]
     {
@@ -204,6 +214,12 @@ void NebulaEditor::showSound (float seconds)
 
 void NebulaEditor::timerCallback()
 {
+    if (updates != nullptr && ! hasLooked && isShowing())   // hosts also make windows that nobody sees, to scan plugins
+    {
+        hasLooked = true;
+        updates->look();
+        showUpdates();
+    }
     showModulation();
     const double now = juce::Time::getMillisecondCounterHiRes();
     const auto passed = static_cast<float> (0.001 * (now - std::exchange (lastTick, now)));
@@ -299,6 +315,7 @@ void NebulaEditor::showAbout (bool shouldShow)
     if (shouldShow)
     {
         showSetup();
+        showUpdates();
         about.open();
     }
     else
@@ -371,6 +388,31 @@ void NebulaEditor::showStage (const visual::Stage& now)
     const float x = -42.0f * std::sin (stage.starTurn), y = 13.0f * std::cos (stage.starTurn);
     header.about.moveStar (juce::Point { 0.906f * x + 0.3f * y, 0.954f * y - 0.423f * x } * stage.starAway);
     applyFade();
+}
+
+NebulaEditor::~NebulaEditor()
+{
+    if (updates != nullptr)
+        updates->removeChangeListener (this);
+}
+
+void NebulaEditor::useUpdates (UpdateCheck& check)
+{
+    if (updates != nullptr)
+        updates->removeChangeListener (this);
+    updates = &check;
+    updates->addChangeListener (this);
+    hasLooked = false;
+}
+
+void NebulaEditor::showUpdates()
+{
+    if (updates == nullptr)
+        return;
+    about.setLooksForVersions (updates->isOn());
+    const auto version = updates->newerVersion();
+    about.setNewVersion (version);
+    header.about.setNews (version.isNotEmpty());
 }
 
 void NebulaEditor::showSetup() { about.setSetup (setupOf (processor, nebula.graphicsCard()), nebula.framesPerSecond()); }

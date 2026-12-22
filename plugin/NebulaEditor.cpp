@@ -141,7 +141,7 @@ void NebulaEditor::showLinks()
     adv.showLinks();
     fx.showLinks();
     const auto now = processor.settings();
-    header.fx.setMark (view != View::fx && (now.recast.on || now.sift.on || now.smear.on || now.aurora.on || now.comb.on || now.spiral.on || now.sink.on));
+    header.fx.setMark (view != View::fx && (now.recast.on || now.sift.on || now.smear.on || now.aurora.on || now.comb.on || now.sink.on));
     updateHint();
 }
 

@@ -11,7 +11,7 @@ constexpr std::array<const char*, numModTargets> names {
     "orbitRadius", "orbitGap", "haloGlow", "haloDiffuse", "haloTint", "tideFlow", "tideSwell", "tideWaves", "afterExpose", "afterBlur",
     "spread", "jitter", "range", "roam", "width", "pan", "driftRate", "orbitRate", "tideRate", "afterRate", "haloBloom", "afterLinger",
     "stretchTime", "monoLow", "siftAmount", "siftTilt", "smearAmount", "smearLength", "combFreq", "combRing", "combAmount", "sinkDepth", "sinkTail",
-    "recastAmount", "recastNotes", "recastBright", "auroraWidth", "auroraRate", "spiralRate", "spiralAmount" };
+    "recastAmount", "recastNotes", "recastBright", "auroraWidth", "auroraRate" };
 
 juce::String nameOf (int lfo) { return "lfo" + juce::String (lfo + 1); }
 }

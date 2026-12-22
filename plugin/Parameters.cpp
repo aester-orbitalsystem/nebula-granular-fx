@@ -96,8 +96,6 @@ constexpr std::array<NoteDivision, 5> freezeLengths { { { "1/4", { 1.0 } }, { "1
 constexpr std::array<NoteDivision, 6> sinkCycles { { { "1 BAR", { 0.0, 1.0 } }, { "2 BARS", { 0.0, 2.0 } }, { "4 BARS", { 0.0, 4.0 } }, { "8 BARS", { 0.0, 8.0 } },
                                                      { "16 BARS", { 0.0, 16.0 } }, { "32 BARS", { 0.0, 32.0 } } } };
 
-// RATE of SPIRAL in SYNC: how long an octave takes, falling on the left and climbing on the right.
-const juce::StringArray spiralRates { "-1/4", "-1/2", "-1 BAR", "-2 BARS", "-4 BARS", "-8 BARS", "STILL", "8 BARS", "4 BARS", "2 BARS", "1 BAR", "1/2", "1/4" };
 const juce::StringArray matters { "SINE", "ORGAN", "SAW" };   // in the order of Matter
 
 template <std::size_t size>
@@ -270,11 +268,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                 number (id::recastBright, "Recast Bright", { 0.0f, 100.0f, 0.1f }, 55.0f, "%"),
                 std::make_unique<SwitchParameter> (id::auroraOn, "Aurora"),
                 number (id::auroraWidth, "Aurora Width", { 0.0f, 100.0f, 0.1f }, 65.0f, "%"),
-                number (id::auroraRate, "Aurora Rate", { 0.0f, 100.0f, 0.1f }, 35.0f, "%"),
-                std::make_unique<SwitchParameter> (id::spiralOn, "Spiral"),
-                number (id::spiralRate, "Spiral Rate", { -100.0f, 100.0f, 0.1f }, 32.0f, "%"),
-                std::make_unique<juce::AudioParameterChoice> (id::spiralRateNote, "Spiral Rate (Sync)", spiralRates, 10),
-                number (id::spiralAmount, "Spiral Amount", { 0.0f, 100.0f, 0.1f }, 65.0f, "%"));
+                number (id::auroraRate, "Aurora Rate", { 0.0f, 100.0f, 0.1f }, 35.0f, "%"));
     return layout;
 }
 
@@ -356,8 +350,6 @@ float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool s
         case ModTarget::recastBright: return place (value + 100.0f * m.recastBright);
         case ModTarget::auroraWidth:  return place (value + 100.0f * m.auroraWidth);
         case ModTarget::auroraRate:   return place (value + 100.0f * m.auroraRate);
-        case ModTarget::spiralRate:   return place (value + (synced ? static_cast<float> (SpiralParams::mostSteps) : 100.0f) * m.spiralRate);
-        case ModTarget::spiralAmount: return place (value + 100.0f * m.spiralAmount);
         case ModTarget::off:      break;
     }
     return p.getValue();
@@ -488,10 +480,6 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state, con
       auroraOn (*state.getRawParameterValue (id::auroraOn.getParamID())),
       auroraWidth (*state.getRawParameterValue (id::auroraWidth.getParamID())),
       auroraRate (*state.getRawParameterValue (id::auroraRate.getParamID())),
-      spiralOn (*state.getRawParameterValue (id::spiralOn.getParamID())),
-      spiralRate (*state.getRawParameterValue (id::spiralRate.getParamID())),
-      spiralRateNote (*state.getRawParameterValue (id::spiralRateNote.getParamID())),
-      spiralAmount (*state.getRawParameterValue (id::spiralAmount.getParamID())),
       lfos { LfoReader { state, amounts, 1 }, LfoReader { state, amounts, 2 } }
 {
 }
@@ -581,10 +569,6 @@ EngineParams ParameterReader::read() const
                        .ringMs = combRing,
                        .ringNote = noteAt (combRingNote),
                        .amount = combAmount / 100.0f },
-             .spiral = { .on = spiralOn > 0.5f,
-                         .octavesPerSecond = spiralRate / 100.0f,
-                         .step = juce::roundToInt (spiralRateNote.load()) - SpiralParams::mostSteps,
-                         .amount = spiralAmount / 100.0f },
              .sink = { .on = sinkOn > 0.5f,
                        .cycle = chosen (sinkCycles, sinkCycle),
                        .semitones = sinkDepth,

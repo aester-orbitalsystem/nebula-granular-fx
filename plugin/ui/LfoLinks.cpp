@@ -18,7 +18,7 @@ constexpr std::array<Name, numModTargets> targetNames { {
     { "RATE", "DRIFT" }, { "RATE", "ORBIT" }, { "RATE", "TIDE" }, { "RATE", "AFTERIMAGE" }, { "BLOOM", "HALO" }, { "LINGER", "AFTERIMAGE" },
     { "RETURN", "" }, { "MONO LOW", "" },
     { "AMOUNT", "SIFT" }, { "TILT", "SIFT" }, { "AMOUNT", "SMEAR" }, { "LENGTH", "SMEAR" }, { "FREQ", "COMB" }, { "RING", "COMB" }, { "AMOUNT", "COMB" }, { "DEPTH", "SINK" }, { "TAIL", "SINK" },
-    { "AMOUNT", "RECAST" }, { "NOTES", "RECAST" }, { "BRIGHT", "RECAST" }, { "WIDTH", "AURORA" }, { "RATE", "AURORA" }, { "RATE", "SPIRAL" }, { "AMOUNT", "SPIRAL" } } };
+    { "AMOUNT", "RECAST" }, { "NOTES", "RECAST" }, { "BRIGHT", "RECAST" }, { "WIDTH", "AURORA" }, { "RATE", "AURORA" } } };
 
 juce::String called (int lfo) { return "LFO " + juce::String (lfo + 1); }
 }
@@ -62,7 +62,7 @@ void LfoLinks::refresh()
 {
     amounts = processor.lfoAmounts();
     awake = { processor.parameter (id::algorithm).getCurrentValueAsText().toUpperCase() };
-    for (const auto& effect : { id::recastOn, id::siftOn, id::smearOn, id::auroraOn, id::combOn, id::spiralOn, id::sinkOn })
+    for (const auto& effect : { id::recastOn, id::siftOn, id::smearOn, id::auroraOn, id::combOn, id::sinkOn })
         if (const auto& p = processor.parameter (effect); p.getValue() > 0.5f)
             awake.add (p.getName (32).toUpperCase());
     for (int lfo = 0; lfo < numLfos; ++lfo)

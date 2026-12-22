@@ -240,8 +240,8 @@ void EffectPanel::Tile::paintButton (juce::Graphics& g, bool highlighted, bool)
     drawText (g, getName(), mediumFont (14.0f, 0.09f), isOn || highlighted ? colour::ink : colour::muted, area.withHeight (20.0f).translated (0.0f, 15.0f));
     {
         const juce::Graphics::ScopedSaveState saved (g);
-        const juce::Rectangle<float> picture { 180.0f, 50.0f };
-        g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi).translated (middle - 25.0f, 100.0f + picture.getWidth()));
+        const juce::Rectangle<float> picture { 180.0f, 72.0f };
+        g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi).translated (middle - 0.5f * picture.getHeight(), 100.0f + picture.getWidth()));
         g.beginTransparencyLayer (isOn ? (highlighted ? 1.0f : 0.85f) : (highlighted ? 0.75f : 0.5f));
         panel.drawPicture (g, picture, isOn ? Look::on : Look::waiting);
         g.endTransparencyLayer();
@@ -386,45 +386,6 @@ void CombPanel::drawPicture (juce::Graphics& g, juce::Rectangle<float> area, Loo
     drawFilled (g, line, area, colourOf (look), look == Look::off ? 0.12f : 0.2f);
 }
 
-SpiralPanel::SpiralPanel (NebulaProcessor& p, const LfoLinks& l)
-    : EffectPanel (p, l, "SPIRAL", id::spiralOn),
-      rate ("RATE", p.parameter (id::spiralRate), inSignedPercent, centred (panelKnob)),
-      amount ("AMOUNT", p.parameter (id::spiralAmount), inPercent, panelKnob)
-{
-    rate.setSyncedParameter (p.parameter (id::spiralRateNote));
-    rate.setModTarget (ModTarget::spiralRate);
-    amount.setModTarget (ModTarget::spiralAmount);
-    add ({ &rate, &amount });
-}
-
-void SpiralPanel::advance (const FxNow& now, float)
-{
-    const bool changed[] { moves (place, now.spiralPlace, 0.0005f), moves (depth, now.spiralAmount, 0.002f) };
-    if (changed[0] || changed[1])
-        repaintPicture();
-}
-
-void SpiralPanel::drawPicture (juce::Graphics& g, juce::Rectangle<float> area, Look look) const
-{
-    constexpr int octaves = 7;
-    const float deep = look == Look::off ? 0.0f : std::pow (depth, 0.8f);
-    juce::Path line;
-    const int points = juce::roundToInt (area.getWidth() / 1.5f);
-    for (int i = 0; i <= points; ++i)
-    {
-        const float x = static_cast<float> (i) / static_cast<float> (points);
-        float dip = 0.0f;
-        for (int k = 0; k < octaves; ++k)
-        {
-            const float centre = (static_cast<float> (k) + place) / octaves;
-            dip += std::exp (-juce::square ((x - centre) / 0.036f)) * std::pow (std::sin (juce::MathConstants<float>::pi * centre), 0.6f);
-        }
-        const juce::Point at { area.getX() + x * area.getWidth(), area.getY() + 6.0f + (area.getHeight() - 14.0f) * juce::jmin (1.0f, dip) * deep };
-        i == 0 ? line.startNewSubPath (at) : line.lineTo (at);
-    }
-    drawFilled (g, line, area, colourOf (look), look == Look::off ? 0.12f : 0.2f);
-}
-
 SinkPanel::SinkPanel (NebulaProcessor& p, const LfoLinks& l)
     : EffectPanel (p, l, "SINK", id::sinkOn),
       tailRange (p.parameter (id::sinkTail)),
@@ -490,7 +451,7 @@ void SinkPanel::drawPicture (juce::Graphics& g, juce::Rectangle<float> area, Loo
 }
 
 FxView::FxView (NebulaProcessor& p, MenuLook& menuLook, LfoLinks& links)
-    : processor (p), recast (p, links, menuLook), spectral (p, menuLook), comb (p, links), spiral (p, links), sink (p, links), modulation (p, menuLook, links, true)
+    : processor (p), recast (p, links, menuLook), spectral (p, menuLook), comb (p, links), sink (p, links), modulation (p, menuLook, links, true)
 {
     addAndMakeVisible (spectral);
     for (auto* effect : effects)
@@ -562,7 +523,7 @@ void FxView::showOpenPanel (bool atOnce)
 {
     openPanel = processor.fxPanel;
     // A newer version may have saved one that is not here.
-    const int shown = openPanel >= 0 && openPanel < static_cast<int> (effects.size()) ? openPanel : 2;
+    const int shown = openPanel >= 0 && openPanel < static_cast<int> (effects.size()) ? openPanel : 0;
     for (int i = 0; i < static_cast<int> (effects.size()); ++i)
         effects[static_cast<std::size_t> (i)]->open (i == shown, atOnce);
     layOutPanels();
@@ -626,7 +587,6 @@ void FxView::advance (float seconds)
         now.recastLevel = {};
         now.auroraWidth = settings.aurora.width;
         now.auroraRate = settings.aurora.rate;
-        now.spiralAmount = settings.spiral.amount;
         now.combHz = settings.comb.hz;
         now.combSeconds = inSeconds (settings.comb.ringNote, settings.comb.ringMs);
         now.combAmount = settings.comb.amount;
@@ -643,7 +603,7 @@ void FxView::advance (float seconds)
 std::vector<juce::Rectangle<float>> FxView::panels() const
 {
     std::vector<juce::Rectangle<float>> places;
-    for (const auto* panel : std::initializer_list<const juce::Component*> { &recast, &spectral, &comb, &spiral, &sink, &modulation })
+    for (const auto* panel : std::initializer_list<const juce::Component*> { &recast, &spectral, &comb, &sink, &modulation })
         places.push_back (panel->getBounds().toFloat());
     return places;
 }
@@ -654,7 +614,7 @@ void FxView::layOutPanels()
     const auto others = static_cast<float> (effects.size());
     const float waiting = (whole - SpectralPanel::width - EffectPanel::openWidth - others * gap) / (others - 1.0f);
     float x = 92.0f;
-    for (auto* panel : std::initializer_list<juce::Component*> { &recast, &spectral, &comb, &spiral, &sink })
+    for (auto* panel : std::initializer_list<juce::Component*> { &recast, &spectral, &comb, &sink })
     {
         const auto* effect = dynamic_cast<const EffectPanel*> (panel);
         const float width = effect == nullptr ? SpectralPanel::width : waiting + (EffectPanel::openWidth - waiting) * effect->opened();

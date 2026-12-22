@@ -59,23 +59,6 @@ struct CombParams
     float amount = 0.6f;
 };
 
-// A phaser that climbs or falls without ever arriving: its dips are an octave apart.
-struct SpiralParams
-{
-    static constexpr int mostSteps = 6;
-    bool on = false;
-    float octavesPerSecond = 0.32f;                // in FREE, below 0 it falls
-    int step = 4;                                  // in SYNC, -mostSteps to mostSteps
-    float amount = 0.65f;
-
-    // How long one octave takes: 8 BARS for the slowest step, and half of the one before for each other step. 0 stands still.
-    static constexpr NoteLength lengthOf (int step)
-    {
-        constexpr std::array<NoteLength, mostSteps + 1> lengths { NoteLength {}, { .bars = 8.0 }, { .bars = 4.0 }, { .bars = 2.0 }, { .bars = 1.0 }, { .quarters = 2.0 }, { .quarters = 1.0 } };
-        return lengths[static_cast<std::size_t> (std::clamp (step < 0 ? -step : step, 0, mostSteps))];
-    }
-};
-
 // The pitch sinks slowly, then climbs back, always in time with the song.
 struct SinkParams
 {
@@ -94,9 +77,6 @@ struct FxValues
     struct Smear { bool on = false; float amount = 0.0f; double seconds = 0.9; } smear {};
     struct Aurora { bool on = false; float width = 0.0f, rate = 0.0f; } aurora {};
     struct Comb { bool on = false; double hz = 87.0, seconds = 0.9; float amount = 0.0f; } comb {};
-    // place is where the dips are between two octaves, from 0 to 1, at the next sample. It moves on by perSample, below 0
-    // when they fall, and never jumps.
-    struct Spiral { bool on = false; double place = 0.0, perSample = 0.0; float amount = 0.0f; } spiral {};
     // cycle is the place in the song from 0 to 1, at the next sample. It moves on by perSample.
     struct Sink { bool on = false; double cycle = 0.0, perSample = 0.0; float semitones = 0.0f; double seconds = 13.0; } sink {};
 };
@@ -128,7 +108,6 @@ struct FxNow
     float smearAmount = 0.0f, smearSeconds = 0.0f;
     float auroraWidth = 0.0f, auroraRate = 0.0f;
     float combHz = 87.0f, combSeconds = 0.0f, combAmount = 0.0f;
-    float spiralPlace = 0.0f, spiralAmount = 0.0f;
     float sinkCycle = 0.0f, sinkSemitones = 0.0f, sinkSeconds = 0.0f;
 };
 

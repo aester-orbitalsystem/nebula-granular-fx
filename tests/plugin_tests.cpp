@@ -143,14 +143,13 @@ TEST_CASE ("a project from before FX opens with every effect off, and the old pa
     NebulaProcessor a, b;
     const juce::StringArray fx { "siftOn", "siftAmount", "siftTilt", "siftSize", "smearOn", "smearAmount", "smearLength", "smearLengthNote", "combOn", "combFreq",
                                  "combRing", "combRingNote", "combAmount", "sinkOn", "sinkCycle", "sinkDepth", "sinkTail", "sinkTailNote",
-                                 "recastOn", "recastMatter", "recastAmount", "recastNotes", "recastBright", "auroraOn", "auroraWidth", "auroraRate",
-                                 "spiralOn", "spiralRate", "spiralRateNote", "spiralAmount" };
+                                 "recastOn", "recastMatter", "recastAmount", "recastNotes", "recastBright", "auroraOn", "auroraWidth", "auroraRate" };
     const auto& all = a.getParameters();
     REQUIRE (all.size() > fx.size());
     for (int i = 0; i < fx.size(); ++i)
         CHECK (dynamic_cast<juce::AudioProcessorParameterWithID*> (all[all.size() - fx.size() + i])->paramID == fx[i]);
 
-    for (const char* id : { "siftOn", "smearOn", "combOn", "sinkOn", "recastOn", "auroraOn", "spiralOn" })
+    for (const char* id : { "siftOn", "smearOn", "combOn", "sinkOn", "recastOn", "auroraOn" })
         set (b, id, "On");
     set (b, "sinkCycle", "32 BARS");
     juce::MemoryBlock data;

@@ -823,7 +823,7 @@ TEST_CASE ("in FX each effect has a switch, is off at first, and its knobs work 
     Window w;
     w.editor->showView (View::fx);
     for (const auto& [on, knob] : { std::pair { "siftOn", "siftTilt" }, std::pair { "smearOn", "smearAmount" }, std::pair { "combOn", "combFreq" }, std::pair { "sinkOn", "sinkCycle" },
-                                    std::pair { "recastOn", "recastNotes" }, std::pair { "auroraOn", "auroraWidth" }, std::pair { "spiralOn", "spiralRate" } })
+                                    std::pair { "recastOn", "recastNotes" }, std::pair { "auroraOn", "auroraWidth" } })
     {
         auto& button = dynamic_cast<juce::Button&> (w.control (on));
         const auto& p = w.processor.parameter ({ on, 1 });
@@ -840,7 +840,6 @@ TEST_CASE ("in FX each effect has a switch, is off at first, and its knobs work 
     }
     CHECK (w.processor.settings().sift.on);
     CHECK (w.processor.settings().sink.on);
-    CHECK (w.processor.settings().spiral.on);
 }
 
 TEST_CASE ("in SYNC the lengths in FX are notes, and CYCLE is always in bars")
@@ -849,7 +848,6 @@ TEST_CASE ("in SYNC the lengths in FX are notes, and CYCLE is always in bars")
     w.editor->showView (View::fx);
     CHECK (w.value ("sinkCycle").text() == "8 BARS");
     CHECK (w.value ("combFreq").text() == "87 Hz");
-    CHECK (w.value ("spiralRate").text() == "+32 %");
     CHECK (w.value ("recastNotes").text() == "5");
     CHECK (w.value ("sinkDepth").text() == "3.0 st");
     w.processor.parameter (nebula::id::sync).setValueNotifyingHost (1.0f);
@@ -858,17 +856,12 @@ TEST_CASE ("in SYNC the lengths in FX are notes, and CYCLE is always in bars")
     CHECK (w.value ("combRing").text() == "1/2");
     CHECK (w.value ("smearLength").text() == "1/2");
     CHECK (w.value ("sinkTail").text() == "4 BARS");
-    CHECK (w.value ("spiralRate").text() == "1 BAR");
     const auto now = w.processor.settings();
     CHECK (now.sink.cycle.bars == 8.0);
     CHECK (now.sink.tailNote.bars == 4.0);
     CHECK (now.sift.size == 1024);
     CHECK (now.recast.matter == nebula::Matter::saw);
     CHECK (now.recast.notes == 5);
-    CHECK (now.spiral.step == 4);
-    w.processor.parameter (nebula::id::spiralRateNote).setValueNotifyingHost (0.0f);
-    CHECK (w.value ("spiralRate").text() == "-1/4");
-    CHECK (w.processor.settings().spiral.step == -6);
 }
 
 TEST_CASE ("a click on an LFO opens its settings in FX, and another click closes them")
@@ -941,23 +934,23 @@ TEST_CASE ("in FX one effect is open beside SPECTRAL, a click opens another, and
 {
     Window w;
     w.editor->showView (View::fx);
-    const char* names[] { "recast", "comb", "spiral", "sink" };
-    const char* knobs[] { "recastNotes", "combFreq", "spiralRate", "sinkTail" };
+    const char* names[] { "recast", "comb", "sink" };
+    const char* knobs[] { "recastNotes", "combFreq", "sinkTail" };
     const auto panelOf = [&] (int i) -> juce::Component& { return *w.control (names[i]).getParentComponent(); };
     const auto isOpen = [&] (int i) { return w.control (knobs[i]).getParentComponent()->isVisible(); };
     const auto& spectral = *w.control ("siftTilt").getParentComponent();
     const auto place = spectral.getBounds();
-    for (const int opened : { 2, 0, 3, 1 })
+    for (const int opened : { 0, 2, 1 })
     {
         if (! isOpen (opened))
             dynamic_cast<juce::Button&> (w.control (names[opened])).onClick();
         int right = 0;
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < 3; ++i)
         {
             CHECK (isOpen (i) == (i == opened));
             CHECK (w.control (names[i]).isVisible() == (i != opened));
-            CHECK (panelOf (i).getWidth() >= (i == opened ? 295 : 88));
-            CHECK (panelOf (i).getWidth() <= (i == opened ? 297 : 91));
+            CHECK (panelOf (i).getWidth() >= (i == opened ? 295 : 140));
+            CHECK (panelOf (i).getWidth() <= (i == opened ? 297 : 142));
             right = juce::jmax (right, panelOf (i).getRight());
         }
         CHECK (right == 1348);
@@ -976,11 +969,11 @@ TEST_CASE ("in FX one effect is open beside SPECTRAL, a click opens another, and
     w.processor.getStateInformation (project);
     Window other;
     other.editor->showView (View::fx);
-    CHECK (other.control ("spiralRate").getParentComponent()->isVisible());
+    CHECK (other.control ("recastNotes").getParentComponent()->isVisible());
     other.processor.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
     other.editor->showModulation();
     CHECK (other.control ("combFreq").getParentComponent()->isVisible());
-    CHECK_FALSE (other.control ("spiralRate").getParentComponent()->isVisible());
+    CHECK_FALSE (other.control ("recastNotes").getParentComponent()->isVisible());
 }
 
 TEST_CASE ("an LFO held over an effect that waits opens it")
@@ -989,15 +982,15 @@ TEST_CASE ("an LFO held over an effect that waits opens it")
     w.editor->showView (View::fx);
     auto& fx = dynamic_cast<FxView&> (*w.control ("siftTilt").getParentComponent()->getParentComponent());
     auto& tab = *Window::find (fx, "LFO 1");
-    auto& tile = w.control ("recast");
+    auto& tile = w.control ("sink");
     tab.mouseDown (Window::mouse (tab, { 40, 17 }));
     tab.mouseDrag (Window::mouse (tab, { 60, 17 }));
     tab.mouseDrag (Window::mouse (tab, tab.getLocalPoint (&tile, juce::Point { 40.0f, 200.0f })));
-    CHECK (dynamic_cast<Header&> (*w.control ("sync").getParentComponent()).shownHint() == "Hold it here to open RECAST");
+    CHECK (dynamic_cast<Header&> (*w.control ("sync").getParentComponent()).shownHint() == "Hold it here to open SINK");
     CHECK (tile.isVisible());
     juce::Thread::sleep (420);
     juce::Timer::callPendingTimersSynchronously();
-    CHECK (w.processor.fxPanel == 0);
+    CHECK (w.processor.fxPanel == 2);
     tab.mouseUp (Window::mouse (tab, { -400, 60 }));
 }
 
@@ -1383,7 +1376,7 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
     CHECK (count == 53);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 13 for the LFOs and their list, 3 for SPATIAL
     count = 0;
     check (*w.control ("siftTilt").getParentComponent()->getParentComponent());
-    CHECK (count == 47);   // 26 for the effects, a panel and a switch for each of the 4 that can wait, 13 for the LFOs
+    CHECK (count == 42);   // 23 for the effects, a panel and a switch for each of the 3 that can wait, 13 for the LFOs
     count = 0;
     check (*w.control ("inLevel").getParentComponent());
     CHECK (count == 2);

@@ -112,10 +112,6 @@ inline const juce::ParameterID auroraOn { "auroraOn", 1 };
 inline const juce::ParameterID auroraWidth { "auroraWidth", 1 };
 inline const juce::ParameterID auroraRate { "auroraRate", 1 };
 
-inline const juce::ParameterID spiralOn { "spiralOn", 1 };
-inline const juce::ParameterID spiralRate { "spiralRate", 1 };
-inline const juce::ParameterID spiralRateNote { "spiralRateNote", 1 };
-inline const juce::ParameterID spiralAmount { "spiralAmount", 1 };
 
 // lfo is 1 or 2. For example, lfo (2, "Depth") is "lfo2Depth".
 inline juce::ParameterID lfo (int number, const char* setting) { return { "lfo" + juce::String (number) + setting, 1 }; }
@@ -244,10 +240,6 @@ private:
     const std::atomic<float>& auroraOn;
     const std::atomic<float>& auroraWidth;
     const std::atomic<float>& auroraRate;
-    const std::atomic<float>& spiralOn;
-    const std::atomic<float>& spiralRate;
-    const std::atomic<float>& spiralRateNote;
-    const std::atomic<float>& spiralAmount;
     std::array<LfoReader, 2> lfos;
 };
 

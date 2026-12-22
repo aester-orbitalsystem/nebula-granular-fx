@@ -16,8 +16,8 @@ enum class LfoShape { sine, triangle, rampUp, rampDown, square };
 enum class ModTarget { off, size, density, position, texture, mix, reach, wander, shape, reverse, memory, stretch, radius, gap, glow, diffuse, tint, flow, swell, waves, expose, blur, spread, jitter, range, roam, width, pan,
                        driftRate, orbitRate, tideRate, imageRate, bloom, linger, returns, monoLow,
                        siftAmount, siftTilt, smearAmount, smearLength, combFreq, combRing, combAmount, sinkDepth, sinkTail,
-                       recastAmount, recastNotes, recastBright, auroraWidth, auroraRate, spiralRate, spiralAmount };
-inline constexpr std::size_t numModTargets = 52;
+                       recastAmount, recastNotes, recastBright, auroraWidth, auroraRate };
+inline constexpr std::size_t numModTargets = 50;
 
 struct LfoParams
 {
@@ -164,8 +164,6 @@ struct Modulation
     float recastBright = 0.0f;
     float auroraWidth = 0.0f;
     float auroraRate = 0.0f;
-    float spiralRate = 0.0f;
-    float spiralAmount = 0.0f;
 
     static constexpr float octavesAtFullDepth = 2.0f;
     static constexpr float semitonesAtFullDepth = 12.0f;
@@ -224,8 +222,6 @@ struct Modulation
             case ModTarget::recastBright: recastBright += amount; break;
             case ModTarget::auroraWidth:  auroraWidth += amount; break;
             case ModTarget::auroraRate:   auroraRate += amount; break;
-            case ModTarget::spiralRate:   spiralRate += amount; break;
-            case ModTarget::spiralAmount: spiralAmount += amount; break;
             case ModTarget::off:      break;
         }
     }

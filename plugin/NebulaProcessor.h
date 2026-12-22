@@ -59,7 +59,7 @@ public:
     nebula::ui::NebulaOpening nebulaOpening;
     std::atomic<int> windowWidth { 0 };               // saved with the project; 0 = never opened
     std::atomic<int> nebulaMode { 0 };                // a NebulaMode, saved too
-    std::atomic<int> fxPanel { 2 };                   // the one that is open in FX beside SPECTRAL, saved too
+    std::atomic<int> fxPanel { 0 };                   // the one that is open in FX beside SPECTRAL, saved too
     juce::SharedResourcePointer<nebula::UpdateCheck> updates;   // here, so that closing the window never waits for it
 
 private:

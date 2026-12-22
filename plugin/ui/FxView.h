@@ -138,20 +138,6 @@ private:
     float hz = 87.0f, ringing = 0.5f, depth = 0.6f;   // shown
 };
 
-// Seven dips, one per octave, that all move the same way. They are born and fade at the ends, so it never stops.
-class SpiralPanel final : public EffectPanel
-{
-public:
-    SpiralPanel (NebulaProcessor&, const LfoLinks&);
-    void advance (const FxNow&, float seconds) override;
-
-private:
-    void drawPicture (juce::Graphics&, juce::Rectangle<float>, Look) const override;
-
-    Knob rate, amount;
-    float place = 0.0f, depth = 0.65f;   // shown
-};
-
 // The path of the pitch over one cycle, with a line for each bar.
 class SinkPanel final : public EffectPanel
 {
@@ -201,9 +187,8 @@ private:
     RecastPanel recast;
     SpectralPanel spectral;
     CombPanel comb;
-    SpiralPanel spiral;
     SinkPanel sink;
-    const std::array<EffectPanel*, 4> effects { &recast, &comb, &spiral, &sink };   // projects store the index, so add new ones at the end
+    const std::array<EffectPanel*, 3> effects { &recast, &comb, &sink };   // projects store the index, so add new ones at the end
     int openPanel = -1;
     ModulationPanel modulation;
     ViewFade opening;

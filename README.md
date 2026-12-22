@@ -9,14 +9,17 @@
 - **MAIN**: SIZE, DENSITY, POSITION, TEXTURE, PITCH, FREEZE and MIX.
 - **ADV**: grain shape, reversed grains, memory, stretch, stereo image, levels and two LFOs that you drag onto the controls they move.
 - **Five ORBITAL algorithms**: DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE.
+- **FX**: six effects after the grains. RECAST, SIFT, SMEAR, AURORA, COMB and SINK.
 - **SYNC**: grains, movements and LFOs lock to the tempo and the bar.
 - **FREEZE**: holds an instant, or loops from a beat to four bars, starting right away or on the beat.
 - **A nebula drawn live** from the sound and the grains themselves.
-- **30 presets**, and a folder for your own.
+- **40 presets**, and a folder for your own.
 
 ![Nebula's MAIN view](docs/images/main.png)
 
 ![Nebula's ADV view](docs/images/adv.png)
+
+![Nebula's FX view](docs/images/fx.png)
 
 The [manual](docs/manual.md) explains every control.
 
@@ -34,6 +37,8 @@ On some Windows 11 computers, Smart App Control blocks unsigned software with no
 **Without the installer:** download the `.zip` and copy the `Nebula.vst3` folder into `C:\Program Files\Common Files\VST3`.
 
 **To remove it:** Windows Settings, Apps, Nebula. Your presets stay in `Documents\ORBITAL SYSTEM\Nebula\Presets`.
+
+**Internet:** Nebula asks GitHub at most once a day whether a new version is out, and only tells you. It sends nothing about you, but GitHub sees your IP address. LOOK FOR NEW VERSIONS, behind the logo, switches it off.
 
 `SHA256SUMS.txt` in each release lets you check a download: `Get-FileHash <file>` in PowerShell must print the same value.
 

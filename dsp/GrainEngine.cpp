@@ -1213,6 +1213,15 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
     reportRecorded (numSamples);
 
     float wetLeft[maxSegment] {}, wetRight[maxSegment] {}, mono[maxSegment];
+    // With TIDE the grains start early, so MEMORY has to record them later to stay in time.
+    const auto remember = [&] (const float* grainsLeft, const float* grainsRight)
+    {
+        float lateLeft[maxSegment], lateRight[maxSegment];
+        const bool late = tideMixer.isEngaged();
+        if (late)
+            tideMixer.makeLate (grainsLeft, grainsRight, lateLeft, lateRight, numSamples);
+        memory.process (late ? lateLeft : grainsLeft, late ? lateRight : grainsRight, wetLeft, wetRight, numSamples);
+    };
     if (isOrbiting() || orbitTail > 0)
     {
         float left[orbit::numSatellites][maxSegment] {}, right[orbit::numSatellites][maxSegment] {};
@@ -1235,19 +1244,14 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
         }
         for (int i = 0; i < orbit::numSatellites; ++i)
             orbitMixer.add (i, left[i], right[i], wetLeft, wetRight, numSamples);
-        memory.process (grainsLeft, grainsRight, wetLeft, wetRight, numSamples);
+        remember (grainsLeft, grainsRight);
     }
     else
     {
         for (auto& grain : grains)
             if (grain.active())
                 grain.render (recorder.source (grain.readsHeld), wetLeft, wetRight, numSamples);
-        // With TIDE the grains start early, so MEMORY has to record them later to stay in time.
-        float lateLeft[maxSegment], lateRight[maxSegment];
-        const bool late = tideMixer.isEngaged();
-        if (late)
-            tideMixer.makeLate (wetLeft, wetRight, lateLeft, lateRight, numSamples);
-        memory.process (late ? lateLeft : wetLeft, late ? lateRight : wetRight, wetLeft, wetRight, numSamples);
+        remember (wetLeft, wetRight);
     }
     haloMixer.process (wetLeft, wetRight, numSamples);
     tideMixer.process (wetLeft, wetRight, numSamples);

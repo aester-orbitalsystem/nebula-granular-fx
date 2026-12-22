@@ -240,6 +240,25 @@ TEST_CASE ("in SYNC, TIDE can start at any moment and the buffer size does not m
     }
 }
 
+TEST_CASE ("ORBIT can turn into TIDE while MEMORY records, and the buffer size does not matter")
+{
+    const auto in = tone (150, 2);
+    auto p = tidal (250, 0.7f, 0.5f, 2);
+    p.memory = 0.8f;
+    p.algorithm = Algorithm::orbit;
+    const auto played = [&] (int block)
+    {
+        return play (p, in, block, [now = p] (GrainEngine& e, std::size_t at) mutable
+        {
+            now.algorithm = at < 48000 ? Algorithm::orbit : Algorithm::tide;
+            e.setParams (now);
+        }).left;
+    };
+    const auto reference = played (1000);
+    CHECK (played (8) == reference);
+    CHECK (played (40) == reference);
+}
+
 TEST_CASE ("the level stays within 3 dB over FLOW, SWELL and WAVES")
 {
     const auto in = tone (220, 10);

@@ -197,7 +197,7 @@ void NebulaView::renderOpenGL()
     }
     const int started = feed.readGrains (events.data(), static_cast<int> (events.size()));
     std::transform (events.begin(), events.begin() + started, grains.begin(),
-                    [] (const GrainEvent& e) { return visual::GrainStart { e.delaySeconds, juce::jlimit (-1.0f, 1.0f, e.pan) }; });
+                    [] (const GrainEvent& e) { return visual::GrainStart { e.delaySeconds, juce::jlimit (-1.0f, 1.0f, e.pan), e.seconds, e.level }; });
 
     // Setting it again would undo the nebula's own adjustment to a slow graphics card.
     if (const auto wanted = quality.load(); std::exchange (usedQuality, wanted) != wanted)
@@ -209,7 +209,7 @@ void NebulaView::renderOpenGL()
                      .numSamples = samples,
                      .grains = grains.data(),
                      .numGrains = started,
-                     .controls = { values.sizeMs, values.overlap, values.texture, values.mix, values.pitchSemitones, values.freeze } },
+                     .controls = { values.sizeMs, values.overlap, values.texture, values.mix, values.pitchSemitones, values.freeze, values.stretch } },
                    framebuffer, stripWidth, stripHeight);
 
     // It opens and closes in about a third of a second, gently at both ends.

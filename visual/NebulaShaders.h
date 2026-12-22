@@ -96,6 +96,35 @@ void main()
 }
 )glsl";
 
+// Waves in the gas. Every grain start presses it a little; the wave travels, crosses the others and dies out.
+// r = height, g = speed, ba = slope. S = place, size and strength.
+inline constexpr const char* wave = R"glsl(
+uniform sampler2D F;
+uniform sampler3D N;
+uniform vec4 S[48];
+uniform int n;
+uniform vec2 px;
+uniform float k,hold,fit;
+out vec4 o;
+void main()
+{
+    vec2 w=world(uv),X=vec2(px.x,0),Y=vec2(0,px.y);
+    vec4 a=texture(F,uv);
+    float e=texture(F,uv+X).r,i=texture(F,uv-X).r,u=texture(F,uv+Y).r,d=texture(F,uv-Y).r;
+    float lap=(4.*(e+i+u+d)+texture(F,uv+X+Y).r+texture(F,uv+X-Y).r+texture(F,uv-X+Y).r+texture(F,uv-X-Y).r-20.*a.r)/6.;
+    float slow=mix(.22,1.,smoothstep(.30,.72,texture(N,vec3(w*.85,T*.006+.3)).b)),edge=smoothstep(0.,.10,.5-abs(w.y))*smoothstep(0.,.16,A*.5-abs(w.x));
+    float v=(a.g*fit+k*slow*lap)*hold*mix(.80,1.,edge),h=(a.r+v)*mix(.96,1.,edge);
+    for(int j=0;j<48;j++)
+    {
+        if(j>=n)break;
+        vec2 c=(w-S[j].xy)/S[j].z;
+        float q=dot(c,c);
+        if(q<8.)h+=S[j].w*(1.-q)*exp(-q);
+    }
+    o=vec4(h/(1.+max(0.,abs(h)-1.5)*.3),v,vec2(e-i,u-d)*.5/px.y/(1.+abs(lap)*110.));
+}
+)glsl";
+
 // Pushes from new matter, slow drift, the vortex, drag, and a soft return to the frame.
 inline constexpr const char* force = R"glsl(
 uniform sampler2D V,M;
@@ -214,7 +243,9 @@ void main()
 // Sixteen slices front to back. Low sound gives mass, mids carve filaments, highs add threads.
 // W and Y are the six formation weights: filament, cloud, vortex, cluster, then branch, wave.
 inline constexpr const char* light = R"glsl(
-uniform sampler2D M,O;
+uniform vec4 E;
+uniform vec4 I;
+uniform sampler2D M,O,U;
 uniform sampler3D N;
 uniform vec4 X,W;
 uniform vec2 Y,eye;
@@ -257,9 +288,11 @@ void main()
     {
         float z=(float(i)+j)/float(L)*2.-1.;
         vec2 p=w*(1.+z*.10);
+        vec4 wv=texture(U,tex(w*(1.+z*.22)));
+        float crest=wv.r/(1.+abs(wv.r));
         vec2 pb=(p-og*.8)*vec2(.85,1.1);
         vec4 a=at(R4,p-og*.8,.23,z*.10+T*.0030+Z.x*.20,.31),b=at(R3,pb,.17,z*.08+T*.0022+Z.x*.26,.43);
-        vec4 m=texture(M,tex(p+(b.ra-.5)*vec2(.95,.5)+(a.ra-.5)*(.30+.20*size)*(1.-.4*W.w)+(a.gb-.5)*.16));
+        vec4 m=texture(M,tex(p-w*z*.07*E.z+(b.ra-.5)*vec2(.95,.5)+(a.ra-.5)*(.30+.20*size)*(1.-.4*W.w)+(a.gb-.5)*.16));
         float bd=body(m);
         if(bd<.003)continue;
         float big=(b.r-.5)*1.5+(a.b-.5)*.9+mix(-.24,.06,dens)+.07*min(bd,2.)+.20*min(m.a,1.);
@@ -277,17 +310,22 @@ void main()
         vec4 k=vec4(0,1,2,3)-mid-(a.g-.62)*2.2;
         k=exp(-k*k*.55)+vec4(.05,.07,.10,.12);
         k/=k.x+k.y+k.z+k.w;
-        float bend=reach*(.35+1.1*a.a*(1.-calm));
-        vec2 q=p+(a.ra-.5)*bend;
-        vec4 n1=at(R1,q-og*.7,.36,z*.12+T*.005+Z.x*.10,.17);
+        og*=1.-.65*E.z;
+        float bend=reach*(.35+1.1*a.a*(1.-calm))*(1.-.45*E.z),still=1.-.6*E.z;
+        vec2 thin=mix(vec2(.55,1.25),vec2(.92,1.06),E.z);
+        vec2 q=p-w*z*.09*E.z+(a.ra-.5)*bend;
+        vec4 n1=at(R1,q-og*.7,.36,z*.12+T*.005+I.x+Z.x*.10,.17);
         q+=(n1.ra-.5)*bend*.55;
-        vec2 u2=vec2(dot(q-og*.4,vec2(.86,.51))*.55,dot(q-og*.4,vec2(-.51,.86))*1.25);
-        vec4 n2=at(R2,u2,.83,z*.17+T*.007,.53);
-        q+=(n2.ra-.5)*.10*(.4+tx);
-        vec2 u3=vec2(dot(q-og*.2,vec2(.50,-.87))*.6,dot(q-og*.2,vec2(.87,.50))*1.2);
-        vec4 n3=at(R3,u3,1.9,z*.13+T*.010,.71);
-        vec4 n4=at(R4,q+(n3.ra-.5)*.03-og*.1,4.1,z*.11+T*.014,.97);
+        vec2 u2=vec2(dot(q-og*.4,vec2(.86,.51))*thin.x,dot(q-og*.4,vec2(-.51,.86))*thin.y);
+        vec4 n2=at(R2,u2,.83,z*.17+T*.007+I.y,.53);
+        q+=(n2.ra-.5)*.10*(.4+tx)*still;
+        vec2 u3=vec2(dot(q-og*.2,vec2(.50,-.87))*mix(.6,.94,E.z),dot(q-og*.2,vec2(.87,.50))*mix(1.2,1.05,E.z));
+        vec4 n3=at(R3,u3,1.9,z*.13+T*.010+I.z,.71);
+        vec4 n4=at(R4,q+(n3.ra-.5)*.03*still-og*.1,4.1,z*.11+T*.014+I.w,.97);
         float n=dot(k,vec4(n1.r,n2.r,n3.r,n4.r))*.82+(n3.r*.10+n4.r*.08)-.5;
+        if(E.z>.01)n+=E.z*.30*(at(R1,q,8.3,z*.10+T*.02+I.w*1.4,.29).r-.5);
+        n+=E.x*.15*crest;
+        kind*=1.-.42*E.z;
         vec4 g=pow(clamp(vec4(n1.g,n2.g,n3.g,n4.g)*1.07,0.,1.),vec4(24.,17.,11.,8.));
         vec4 gate=vec4(1.,smoothstep(.25,.85,n1.g),smoothstep(.25,.85,n2.g),smoothstep(.2,.8,n3.g));
         float fil=dot(k*vec4(1.,1.5,1.8,2.),g*(.2+.8*gate))+.25*g.z*gate.z+.2*g.w*gate.w;
@@ -305,12 +343,14 @@ void main()
         }
         d/=1.+d*.13;
         float dust=smoothstep(.41,.80,n1.b*.30+n2.b*.45+n3.b*.25)*env*min(1.,mass)*smoothstep(.6,-.5,z);
-        float before=texture(N,R1*vec3((p+toEye*.11-og*.7)*.36,z*.12+T*.005)+seed*.17+.17).r;
+        float before=texture(N,R1*vec3((p+toEye*.11-og*.7)*.36,z*.12+T*.005+I.x)+seed*.17+.17).r;
         float face=clamp(1.+(n1.r-before)*3.2,.35,2.1);
         vec2 e=(w-eye)*vec2(.62,1.);
         float near=1./(1.+dot(e,e)*3.2),lit=(.24+.85*near)*face*(1.+Z.w*(.85*rd.x+.22*rd.y-.30));
+        crest*=clamp(.45+2.6*n,0.,1.4);
+        lit*=max(.4,1.+E.y*(crest>0.?1.9:1.1)*crest);
         float cold=clamp(was/(d+.05)+.5*rd.y,0.,1.);
-        float t=clamp(.04+.27*log(1.+d*1.5)+.13*near+(a.a-.5)*.9+(n1.a-.5)*.4-z*.05-hue+.07*rd.x-.13*cold,0.,1.);
+        float t=clamp(.04+.27*log(1.+d*1.5)+.13*near+(a.a-.5)*.9+(n1.a-.5)*.4-z*.05-hue+.16*E.y*crest+.07*rd.x-.13*cold,0.,1.);
         vec3 c=mix(vec3(.035,.07,.40),vec3(.16,.12,.78),smoothstep(.0,.38,t));
         c=mix(c,vec3(.46,.17,.86),smoothstep(.34,.72,t));
         c=mix(c,vec3(.86,.42,.86),smoothstep(.78,1.1,t));
@@ -327,7 +367,7 @@ void main()
 // Tone mapping onto the interface background, #100C1A.
 inline constexpr const char* show = R"glsl(
 uniform sampler2D F;
-uniform float gain;
+uniform float gain,soft;
 out vec4 o;
 float h(vec2 p)
 {
@@ -335,7 +375,13 @@ float h(vec2 p)
 }
 void main()
 {
-    vec3 c=texture(F,uv).rgb*gain;
+    vec3 c=texture(F,uv).rgb;
+    if(soft>.01)
+    {
+        vec2 t=.75/vec2(textureSize(F,0));
+        c=mix(c,(texture(F,uv+t).rgb+texture(F,uv-t).rgb+texture(F,uv+vec2(t.x,-t.y)).rgb+texture(F,uv+vec2(-t.x,t.y)).rgb)*.25,soft);
+    }
+    c*=gain;
     float l=max(c.r,max(c.g,c.b));
     float k=(1.-exp(-l*1.05))/max(l,1e-4);
     c=mix(c*k,1.-exp(-c*1.05),.45);

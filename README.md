@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 14: the grain engine with its GRAIN ENGINE, POSITION and SPATIAL panels, IN and OUT levels, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE), and a VST3 plugin with the MAIN view, the live nebula, and an ADV view on frosted glass over that same nebula.
+This is stage 15: the grain engine with its GRAIN ENGINE, POSITION and SPATIAL panels, IN and OUT levels, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE), and a VST3 plugin with the MAIN view, the live nebula, and an ADV view on frosted glass over that same nebula.
 
 ## Build and test
 

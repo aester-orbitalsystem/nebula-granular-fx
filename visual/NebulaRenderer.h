@@ -18,6 +18,8 @@ struct GrainStart
 {
     float delaySeconds = 0.0f;   // how far back it reads
     float pan = 0.0f;            // -1 = left, 1 = right
+    float seconds = 0.0f;        // how long it lasts, 0 = as long as SIZE
+    float level = 1.0f;          // 1, or less for a quieter grain
 };
 
 // MAIN's values after modulation. With SYNC, give the lengths the notes have at the current tempo.
@@ -29,6 +31,7 @@ struct Controls
     float mix = 0.5f;              // 0 to 1
     float pitchSemitones = 0.0f;
     bool freeze = false;
+    float stretch = 0.0f;          // 0 to 0.9
 };
 
 // Draws the matter. Used by Nebula; every call needs the same current OpenGL context.
@@ -53,10 +56,11 @@ private:
     struct Field { int width = 0, height = 0; unsigned texture[2] {}, framebuffer[2] {}; };
     struct Program { unsigned id = 0; };
     struct Burst { float x, y, radius, speed, age; };
+    struct Shock { float x, y, radius, strength, age, length; };
     struct Place { float x, y, alongX, alongY; };
     struct Shape { float x, y, slope; };
     struct Input { const char* name; unsigned texture; bool volume = false; };
-    enum Pass { advect, carry, origin, emit, force, curl, swirl, divergence, solve, project, light, show, passCount };
+    enum Pass { advect, carry, origin, emit, wave, force, curl, swirl, divergence, solve, project, light, show, passCount };
 
     bool build (Pass pass, const char* source);
     void createNoise();
@@ -73,16 +77,18 @@ private:
     void follow (std::span<const GrainStart> grains, const Controls& controls, float seconds);
     Controls glide (const Controls& knobs, float seconds);
     void advance (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
-    Place place (int formation, float along, float part, const std::array<float, 4>& timbre, float read) const;
+    Place place (int formation, float along, float part, const std::array<float, 4>& timbre, float read, float size) const;
     Shape shape (const std::array<float, 4>& timbre) const;
-    Place structure (int formation, float along, float part, const std::array<float, 4>& timbre) const;
+    Place structure (int formation, float along, float part, const std::array<float, 4>& timbre, float size) const;
+    float agitate (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
+    void makeWaves (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
     void drop (const Hearing& sound, int band, float amount, float scatter, float pan, float grow, float read = -1.0f);
     int pickBand (const Hearing& sound, float total);
     int pickFormation();
     float random();
     float bell() { return random() + random() + random() - 1.5f; }
 
-    static constexpr int maxDrops = 48, maxBursts = 6;
+    static constexpr int maxDrops = 48, maxBursts = 6, maxShocks = 48;
     static constexpr size_t columns = 32;
     static constexpr float usualBack = 0.368f;   // POSITION at 200 ms
 
@@ -91,7 +97,7 @@ private:
     std::array<Program, passCount> programs {};
     unsigned vertexArray = 0, noise = 0;
     Pass current = advect;
-    Field velocity, pressure, scratch, matter, origins, picture;
+    Field velocity, pressure, scratch, matter, origins, waves, picture;
     int viewWidth = 0, viewHeight = 0, quality = 0;
     bool pictureStale = true;
 
@@ -103,6 +109,14 @@ private:
     std::array<float, columns * 2> zones {};
     std::array<float, 5> halfway {}, settled {};   // SIZE, DENSITY, TEXTURE, MIX and PITCH on their way to the knobs
     bool gliding = false;
+    // How hard the granulator works, read from the grains: how many a second, and how much each one differs from the one before.
+    float grainRate = 60.0f, delayJumps = 0.0f, panJumps = 0.0f, levelJumps = 0.0f, lengthJumps = 0.0f, drive = 0.0f;
+    GrainStart lastGrain;
+    bool anyGrain = false;
+    double clock = 0.0;
+    float heard = 0.0f, waveStep = 0.0f, broken = 0.0f;   // broken: how far the gas is broken up into finer gas, 0 to 1
+    std::array<float, 4> inner {};   // extra change of the four noise scales
+    std::vector<Shock> shocks;
     float slowness = 1.0f;
     int framesSeen = 0;
     std::array<float, 3> seed {};

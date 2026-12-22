@@ -1,10 +1,12 @@
 // Renders raw stereo 32-bit float audio at 44.1 kHz with evenly spaced grains through the nebula, offscreen, 30 pictures a second.
 // usage: render sound.f32 seconds out.ppm [sizeMs density texture freezeAtSecond reopen(0 or 1) delaySeconds turnAtSecond]
+// Environment: SPREAD, JITTER and RANGE (0 to 1, 0 to 1, seconds), STRETCH (0 to 0.9), MIX (0 to 1), WIDTH and HEIGHT in pixels.
 // With turnAtSecond the knobs start at SIZE 20 ms, DENSITY 2, TEXTURE 0, the grains read 0.1 s back, and all jump to the given values then; prints how much the pictures change.
 #include "../Nebula.h"
 #include "TestGl.h"
 #include <X11/Xlib.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -46,7 +48,9 @@ int main (int argc, char** argv)
     const auto find = [] (const char* name) { return (void*) glXGetProcAddressARB ((const unsigned char*) name); };
     Nebula nebula;
     if (! nebula.create (find)) { std::printf ("FAILED: %s\n", nebula.error()); return 1; }
-    const int width = 1440, height = 348;
+    const char* wide = std::getenv ("WIDTH");
+    const char* tall = std::getenv ("HEIGHT");
+    const int width = wide ? std::atoi (wide) : 1440, height = tall ? std::atoi (tall) : 348;
     GLuint texture, target;
     glGenTextures (1, &texture); glBindTexture (GL_TEXTURE_2D, texture);
     glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
@@ -58,6 +62,11 @@ int main (int argc, char** argv)
     if (argc > 5) controls.density = (float) std::atof (argv[5]);
     if (argc > 6) controls.texture = (float) std::atof (argv[6]);
     const double freezeAt = argc > 7 ? std::atof (argv[7]) : 1.0e9;
+
+    const auto option = [] (const char* name, float usual) { const char* v = std::getenv (name); return v ? (float) std::atof (v) : usual; };
+    const float spread = option ("SPREAD", 0.0f), jitter = option ("JITTER", 0.0f), range = option ("RANGE", 0.0f);
+    controls.stretch = option ("STRETCH", 0.0f);
+    controls.mix = option ("MIX", 0.5f);
 
     const float delay = argc > 9 ? (float) std::atof (argv[9]) : 0.2f;
 
@@ -83,7 +92,12 @@ int main (int argc, char** argv)
         }
         grains.clear();
         for (due += controls.density / controls.sizeMs * 1000.0 / 30.0; due >= 1.0; due -= 1.0)
-            grains.push_back ({ (k < turnAt ? 0.1f : delay) + controls.texture * 0.3f * (float) std::rand() / (float) RAND_MAX, controls.texture * (2.0f * (float) std::rand() / (float) RAND_MAX - 1.0f) });
+{
+            const auto random = [] { return (float) std::rand() / (float) RAND_MAX; };
+            const float t = controls.texture, uneven = std::min (1.0f, t + jitter), behind = controls.stretch * (float) (k % 60) / 30.0f;
+            grains.push_back ({ (k < turnAt ? 0.1f : delay) + behind + (t * (0.3f + 1.2f * t) + range) * random(), std::min (1.0f, t + spread) * (2.0f * random() - 1.0f),
+                                controls.sizeMs / 1000.0f * std::exp2 (uneven * (2.0f * random() - 1.0f)), 1.0f - 0.7f * uneven * random() });
+        }
         Input input;
         input.seconds = input.expectedSeconds = 1.0f / 30.0f;
         input.sampleRate = 44100.0;

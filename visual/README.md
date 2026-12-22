@@ -15,6 +15,7 @@ What to know:
 - Give silence as samples of zero. Without new samples, the last sound is heard again.
 - After `render()`, bound program and vertex array are 0. Blending, depth, stencil, scissor and culling are off. The framebuffer stays bound.
 - SIZE sets the scale of the formations and never zooms. POSITION has no field in `Controls`: it is read from `GrainStart::delaySeconds`, so give the real delay of each grain. Across the picture, 4 s ago and older is on the left and now is on the right (`follow()`).
+- Every grain start sends a small wave through the gas (`agitate()`, `makeWaves()`). It needs `GrainStart::seconds` and `level`, and `Controls::stretch` from 0 to 0.9 with its modulation. How much of it shows is the constant `dose` in `NebulaRenderer.cpp`, 0.3 as chosen by the person; 0 gives the nebula from before. The cost is bounded: at most 420 waves start per second, 48 at once, however many grains there are.
 - Give the raw knob values in `Controls`, unsmoothed: the renderer glides to them in about half a second. The sound is never slowed. POSITION follows the grains.
 - `NebulaShaders.h` comes from the web prototype (`../prototype/matter.js`). Change the look there first, then here.
 
@@ -22,10 +23,12 @@ What to know:
 
 `tests/gl` holds Khronos headers used only by the test.
 
-    g++ -std=c++20 -O2 -Itests/gl *.cpp tests/render.cpp -o render -lGL -lX11
+    g++ -std=c++20 -O2 -Itests/gl *.cpp tests/render.cpp -o render -lGL -lX11   # or -l:libGL.so.1 without the development package
     ffmpeg -i sound.wav -ac 2 -ar 44100 -f f32le sound.f32
     xvfb-run ./render sound.f32 5 picture.ppm
 
 Optional values after the picture: size in ms, density, texture, second at which FREEZE starts, 1 to release and recreate the renderer halfway (else 0), and the grain delay in seconds. It fails on an OpenGL error or an empty picture.
 
-Checked with Mesa software rendering only. Speed on a real graphics card has not been measured.
+The environment sets SPREAD, JITTER, RANGE, STRETCH, MIX, WIDTH and HEIGHT, see the top of `tests/render.cpp`.
+
+The grain waves add about 20 % to a picture in software. Checked with Mesa software rendering only. Speed on a real graphics card has not been measured.

@@ -1,5 +1,7 @@
 #include "NebulaView.h"
 
+#include "GrainEngine.h"
+
 #if JUCE_WINDOWS
  #define NOMINMAX
  #define WIN32_LEAN_AND_MEAN
@@ -130,6 +132,38 @@ void NebulaView::handleAsyncUpdate()
     repaint();
 }
 
+// What the nebula shows of the algorithm in use.
+visual::Signature NebulaView::signatureNow()
+{
+    const auto now = feed.algorithm();
+    visual::Signature s;
+    s.algorithm = static_cast<visual::Signature::Algorithm> (juce::roundToInt (now.algorithm));   // both have the same order
+    static_assert (static_cast<int> (nebula::Algorithm::afterimage) == static_cast<int> (visual::Signature::Algorithm::afterimage));
+    if (s.algorithm == visual::Signature::Algorithm::none)
+        return s;
+    feed.readPeaks (peaks);
+    // The loudest moment of the recording, over 40 ms from there.
+    const auto heardAt = [this] (float seconds)
+    {
+        const int from = juce::jlimit (0, VisualFeed::numPeaks - 4, static_cast<int> (seconds * VisualFeed::peaksPerSecond));
+        return *std::max_element (peaks.begin() + from, peaks.begin() + from + 4);
+    };
+    const float start = feed.zone().start;
+    for (std::size_t i = 0; i < s.drift.currents.size(); ++i)
+        s.drift.currents[i] = { now.delays[i], now.speeds[i] };
+    s.orbit = { now.orbitRadius, juce::roundToInt (now.resonance), now.orbitCycle, {} };
+    for (std::size_t i = 0; i < s.orbit.heard.size(); ++i)
+        s.orbit.heard[i] = heardAt (start + static_cast<float> (i) * now.orbitGapSeconds);
+    s.halo = { now.glow, now.diffuse, now.bloomSeconds, now.tint };
+    s.tide = { now.flowSeconds, now.swell, now.waves, now.tideCycle };
+    s.afterimage.expose = now.expose;
+    s.afterimage.heard = s.orbit.heard[0];
+    const auto images = feed.images();
+    static_assert (std::tuple_size_v<afterimage::Pictures> == std::tuple_size_v<decltype (s.afterimage.images)>);
+    std::transform (images.begin(), images.end(), s.afterimage.images.begin(), [] (const auto& i) { return visual::Signature::Afterimage::Image { i.pan, i.level, i.blur }; });
+    return s;
+}
+
 void NebulaView::renderOpenGL()
 {
     const auto bounds = context.getTargetComponent()->getLocalBounds();
@@ -175,7 +209,7 @@ void NebulaView::renderOpenGL()
     }
     const int started = feed.readGrains (events.data(), static_cast<int> (events.size()));
     std::transform (events.begin(), events.begin() + started, grains.begin(),
-                    [] (const GrainEvent& e) { return visual::GrainStart { e.delaySeconds, juce::jlimit (-1.0f, 1.0f, e.pan), e.seconds, e.level }; });
+                    [] (const GrainEvent& e) { return visual::GrainStart { e.delaySeconds, juce::jlimit (-1.0f, 1.0f, e.pan), e.seconds, e.level, e.isImage }; });
 
     // Setting it again would undo the nebula's own adjustment to a slow graphics card.
     if (const auto wanted = quality.load(); std::exchange (usedQuality, wanted) != wanted)
@@ -187,7 +221,8 @@ void NebulaView::renderOpenGL()
                      .numSamples = samples,
                      .grains = grains.data(),
                      .numGrains = started,
-                     .controls = { values.sizeMs, values.overlap, values.texture, values.mix, values.pitchSemitones, values.freeze, values.stretch } },
+                     .controls = { values.sizeMs, values.overlap, values.texture, values.mix, values.pitchSemitones, values.freeze, values.stretch },
+                     .signature = signatureNow() },
                    framebuffer, stripWidth, stripHeight);
     if (nebula.orbitSeen())
         opening.seen = true;

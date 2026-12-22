@@ -16,6 +16,7 @@ struct Input
     const GrainStart* grains = nullptr;     // started since the last picture, any number
     int numGrains = 0;
     Controls controls;
+    Signature signature;
 };
 
 enum class Quality { full, light };

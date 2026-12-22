@@ -2,6 +2,7 @@
 
 #include "Gl.h"
 #include "Listener.h"
+#include "Signature.h"
 
 #include <array>
 #include <cstdint>
@@ -23,6 +24,7 @@ struct GrainStart
     float pan = 0.0f;            // -1 = left, 1 = right
     float seconds = 0.0f;        // how long it lasts, 0 = as long as SIZE
     float level = 1.0f;          // 1, or less for a quieter grain
+    bool isImage = false;        // plays an image of AFTERIMAGE
 };
 
 // MAIN's values after modulation. With SYNC, give the lengths the notes have at the current tempo.
@@ -53,7 +55,7 @@ public:
 
     // Advances the matter by the given time and draws it into the framebuffer, filling width x height pixels.
     // expectedSeconds is the time between pictures that the window asks for; quality drops if they come much slower.
-    void draw (const Hearing& sound, std::span<const GrainStart> grains, const Controls& knobs,
+    void draw (const Hearing& sound, std::span<const GrainStart> grains, const Controls& knobs, const Signature& signature,
                float seconds, float expectedSeconds, unsigned framebuffer, int width, int height);
 
     // 0 = full, 1 = reduced, 2 = lowest. draw() lowers it by itself when pictures come too slowly.
@@ -79,11 +81,32 @@ private:
     };
     struct Orbit { float x, y, width, height, tilt, on, head, light; };
     struct Input { const char* name; unsigned texture; bool volume = false; };
-    enum Pass { advect, carry, origin, emit, wave, force, curl, swirl, divergence, solve, project, light, show, passCount };
+    // How the algorithm in use shows, eased from one picture to the next.
+    struct Signs
+    {
+        std::array<float, 6> on {};              // for each algorithm: 0 = off, 1 = fully there
+        std::array<Signature, 6> last {};        // what each one did last, for while it fades
+        float trace = 0.0f;                      // what is left in marks after the last algorithm, 0 to 1
+        float dose = 0.0f;                       // 0 at rest
+        float haloGain = 0.0f, core = 1.0f, tint = 0.0f, dim = 0.0f;   // for the light shader
+        bool showsImages = false;
+        float waves = 1.0f, glow = 1.0f;         // what HALO leaves of the grain waves
+        std::array<std::array<float, 2>, 4> lamps {};   // where the satellites or the currents are
+        int numLamps = 0;
+        std::optional<float> cycle;              // ORBIT
+        float turnRate = 0.2f, loudest = 0.05f;
+        std::array<float, 3> satellites {};
+        std::optional<std::array<float, 4>> currents;
+        std::array<float, 16> regions {};        // TIDE
+        std::array<std::optional<float>, 8> tiles {};   // AFTERIMAGE: the pan of the image kept in each tile
+        float playing = 0.0f;
+    };
+    enum Pass { advect, carry, origin, lights, tide, widen, hold, images, emit, wave, force, curl, swirl, divergence, solve, project,
+                light, show, passCount };
 
     bool build (Pass pass, const char* source);
     void createNoise();
-    bool makeField (Field& field, int width, int height);
+    bool makeField (Field& field, int width, int height, float alpha = 1.0f);
     void dropField (Field& field);
     void resize (int width, int height);
     void watchSpeed (float seconds, float expected);
@@ -110,6 +133,17 @@ private:
     Place structure (int formation, float along, float part, const std::array<float, 4>& timbre, float size) const;
     float agitate (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
     void makeWaves (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
+    // NebulaSignatures.cpp
+    void showSignature (const Hearing& sound, const Controls& controls, float seconds);
+    void showOrbit (const Signature::Orbit& now, float wet, float seconds);
+    void showDrift (const Signature::Drift& now, float wet, float loud, float seconds);
+    void showTide (const Signature::Tide& now, const Hearing& sound, float wet, float loud, float seconds);
+    void showHalo (const Signature::Halo& now, float wet, float loud, float seconds);
+    void showImages (const Signature::Afterimage& now, float wet, float seconds);
+    void drawLamps (const std::array<float, 48>& spots, const std::array<float, 48>& effects, float across, float lasting, float on);
+    void holdHalo (float up, float down, float on);
+    void keepImage (int tile);
+    void leaveAtLamp();
     void addDrop (std::array<float, 4> spot, std::array<float, 4> colour, std::array<float, 4> direction);
     void drop (const Hearing& sound, int band, float amount, float scatter, float pan, float grow, float read = -1.0f);
     int pickBand (const Hearing& sound, float total);
@@ -127,6 +161,7 @@ private:
     unsigned vertexArray = 0, noise = 0;
     Pass current = advect;
     Field velocity, pressure, scratch, matter, origins, waves, picture;
+    Field marks, halo, soft, imprints;   // of the algorithm in use: light and cold, HALO or the images, room to work, the images taken
     int viewWidth = 0, viewHeight = 0, quality = 0;
     bool pictureStale = true;
 
@@ -159,6 +194,9 @@ private:
     float waiting = 0.0f;                    // time of the pictures not drawn at rest
     Hearing hearing;                         // the sound, or at rest what stands in for it
     Controls settings;
+    Signature signature;
+    Signs signs;
+    std::vector<GrainStart> fresh;           // the grains that bring gas
     std::array<float, 6> lastFormations { 0.17f, 0.17f, 0.17f, 0.17f, 0.16f, 0.16f };
     std::array<float, maxDrops * 4> places {}, colours {}, directions {};
     std::uint32_t randomState = 0x9e3779b9u;

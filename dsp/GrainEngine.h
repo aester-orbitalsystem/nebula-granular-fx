@@ -233,6 +233,8 @@ private:
     void alignSatellite (Lane&, std::int64_t inner, std::int64_t wanted) const;
     void reportGrain (double delay, float pan, int length, float level, bool backwards, bool isPlain = true);
     void reportValues();
+    void reportAlgorithm();
+    double lfoCycles (std::size_t lfo, double samplesAhead) const;   // since the start, without PHASE
     void reportRecorded (int numSamples);
     void processSegment (const float* const* input, int numInputs,
                          float* const* output, int numOutputs, int offset, int numSamples);
@@ -259,6 +261,7 @@ private:
     std::int64_t turn = 0;          // counts grains in FREE, to share them between currents or satellites
     float radius = 0.0f;            // ORBIT's, after modulation
     double gap = 0.0;               // samples
+    AlgorithmNow nowPlaying;        // for the picture
     FreePhase orbitPhase;
     OrbitMixer orbitMixer;
     orbit::Places satellites {};

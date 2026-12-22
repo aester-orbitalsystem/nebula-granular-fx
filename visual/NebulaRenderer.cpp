@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numeric>
 #include <utility>
 
@@ -107,10 +108,12 @@ bool NebulaRenderer::create (GetFunction getFunction)
     }
     bursts.reserve (maxBursts + 1);
     shocks.reserve (maxShocks * 2);
+    fresh.reserve (1024);
     gl.GenVertexArrays (1, &vertexArray);
     gl.BindVertexArray (vertexArray);
 
-    const std::array<const char*, passCount> sources { shaders::advect, shaders::carry, shaders::origin, shaders::emit, shaders::wave,
+    const std::array<const char*, passCount> sources { shaders::advect, shaders::carry, shaders::origin, shaders::lights, shaders::tide,
+                                                       shaders::spread, shaders::hold, shaders::images, shaders::emit, shaders::wave,
                                                        shaders::force, shaders::curl, shaders::swirl, shaders::divergence,
                                                        shaders::solve, shaders::project, shaders::light, shaders::show };
     for (int i = 0; i < passCount; ++i)
@@ -138,7 +141,7 @@ void NebulaRenderer::destroy()
 {
     if (gl.DeleteProgram == nullptr)
         return;
-    for (auto* field : { &velocity, &pressure, &scratch, &matter, &origins, &waves, &picture })
+    for (auto* field : { &velocity, &pressure, &scratch, &matter, &origins, &waves, &picture, &marks, &halo, &soft, &imprints })
         dropField (*field);
     for (auto& program : programs)
     {
@@ -152,6 +155,8 @@ void NebulaRenderer::destroy()
         gl.DeleteVertexArrays (1, &vertexArray);
     noise = vertexArray = 0;
     viewWidth = viewHeight = 0;
+    signs = {};
+    signature = {};
     opening = true;
     withOrbit = false;
 }
@@ -204,7 +209,7 @@ void NebulaRenderer::createNoise()
 }
 
 //==============================================================================
-bool NebulaRenderer::makeField (Field& field, int width, int height)
+bool NebulaRenderer::makeField (Field& field, int width, int height, float alpha)
 {
     dropField (field);
     field.width = std::max (1, width);
@@ -223,7 +228,7 @@ bool NebulaRenderer::makeField (Field& field, int width, int height)
         gl.BindFramebuffer (NEBULA_GL_FRAMEBUFFER, field.framebuffer[i]);
         gl.FramebufferTexture2D (NEBULA_GL_FRAMEBUFFER, NEBULA_GL_COLOR_ATTACHMENT0, NEBULA_GL_TEXTURE_2D, field.texture[i], 0);
         complete = complete && gl.CheckFramebufferStatus (NEBULA_GL_FRAMEBUFFER) == NEBULA_GL_FRAMEBUFFER_COMPLETE;
-        gl.ClearColor (0.0f, 0.0f, 0.0f, 1.0f);
+        gl.ClearColor (0.0f, 0.0f, 0.0f, alpha);
         gl.Clear (NEBULA_GL_COLOR_BUFFER_BIT);
     }
     return complete;
@@ -257,6 +262,11 @@ void NebulaRenderer::resize (int width, int height)
         makeField (matter, across (200), 200);
         makeField (origins, across (100), 100);
         makeField (waves, across (110), 110);
+        makeField (marks, across (90), 90, 0.0f);
+        makeField (halo, across (60), 60, 0.0f);
+        makeField (soft, across (60), 60, 0.0f);
+        makeField (imprints, across (72) * 4, 144, 0.0f);
+        signs.tiles = {};
     }
     const float share = 0.72f * std::array { 1.0f, 0.7f, 0.5f }[(size_t) quality];
     makeField (picture, (int) rounded ((float) width * share), (int) rounded ((float) height * share));
@@ -897,8 +907,13 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     // SIZE as a scale of formations, 5 ms to 2 s. It never moves the view.
     scale = std::clamp (std::log (std::max (5.0f, controls.sizeMs) / 5.0f) / std::log (400.0f), 0.0f, 1.0f);
     follow (grains, controls, seconds);
+    // The images of AFTERIMAGE keep what was there: their grains bring no new gas.
+    fresh.clear();
+    std::copy_if (grains.begin(), grains.end(), std::back_inserter (fresh), [] (const GrainStart& grain) { return ! grain.isImage; });
+    grains = fresh;
     const float flowing = agitate (sound, grains, controls, seconds) * (1.0f - rest.amount);
     broken *= 1.0f - 0.7f * rest.amount;
+    showSignature (sound, controls, seconds);
     const float total = std::accumulate (sound.energy.begin(), sound.energy.end(), 0.0f);
     drops = 0;
 
@@ -940,6 +955,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
             {
                 const auto& grain = grains[(size_t) (i * count / many)];
                 drop (sound, pickBand (sound, total), amount, controls.texture, grain.pan, scale, random() < 0.36f ? 0.05f + 0.90f * distance (grain) : -1.0f);
+                leaveAtLamp();
             }
         }
         for (int i = 0; i < 10; ++i)
@@ -1019,7 +1035,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     end (origins);
 }
 
-void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> grains, const Controls& knobs,
+void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> grains, const Controls& knobs, const Signature& now,
                            float seconds, float expectedSeconds, unsigned framebuffer, int width, int height)
 {
     if (programs[show].id == 0 || width < 8 || height < 8)
@@ -1045,10 +1061,15 @@ void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> gra
         showPicture (framebuffer, width, height);
         return;
     }
+    signature = now;
     live (sound, grains, glide (knobs, std::clamp (seconds, 0.001f, 0.25f)), std::clamp (seconds, 0.001f, 0.034f));
 
-    begin (light, { { "M", matter.texture[0] }, { "O", origins.texture[0] }, { "U", waves.texture[0] }, { "N", noise, true } });
-    gl.Uniform4f (uniform ("E"), waveDose, glowDose, broken, 0.0f);
+    begin (light, { { "M", matter.texture[0] }, { "O", origins.texture[0] }, { "U", waves.texture[0] },
+                    { "SG", marks.texture[0] }, { "HA", halo.texture[0] }, { "N", noise, true } });
+    gl.Uniform4f (uniform ("G"), signs.haloGain, signs.core, signs.tint, signs.trace > 0.01f ? 1.0f : 0.0f);
+    gl.Uniform1f (uniform ("I2"), signs.dim);
+    gl.Uniform1f (uniform ("old"), signs.showsImages ? 1.0f : 0.0f);
+    gl.Uniform4f (uniform ("E"), waveDose * signs.waves, glowDose * signs.glow, broken, 0.0f);
     gl.Uniform4fv (uniform ("I"), 1, inner.data());
     gl.Uniform4f (uniform ("X"), std::log2 (std::clamp (settings.density, 0.5f, 64.0f) * 2.0f) / 7.0f, scale, std::min (1.0f, hearing.mid * 1.6f), settings.texture);
     gl.Uniform1f (uniform ("hue"), (hearing.centre - 0.42f) * 0.55f + settings.pitchSemitones / 12.0f * 0.3f);

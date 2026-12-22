@@ -125,6 +125,108 @@ void main()
 }
 )glsl";
 
+// What the algorithm in use does to the gas, eased in time. r = light in front, g = light behind, b = gas gathers, a = older and colder.
+// ORBIT and DRIFT: moving lights. S = place, size and strength, W = how far behind, gathering, colder.
+inline constexpr const char* lights = R"glsl(
+uniform sampler2D F;
+uniform vec4 S[12],W[12];
+uniform vec2 wide;
+uniform float soft,on;
+out vec4 o;
+void main()
+{
+    vec2 w=world(uv);
+    vec4 a=vec4(0);
+    for(int i=0;i<12;i++)
+    {
+        vec2 d=(w-S[i].xy)*wide;
+        float r=S[i].z,q=dot(d,d)/(r*r),l=S[i].w*(exp(-q)+.22*exp(-q*.16)),f=W[i].x;
+        a+=vec4(l*(1.-f),l*f,W[i].y*exp(-q*.55),W[i].z*exp(-q*.55));
+    }
+    o=mix(a*on,texture(F,uv),soft);
+}
+)glsl";
+
+// TIDE: a wave from the lows on the left to the highs on the right. b = how loud each region is, K = cycle, waves, SWELL, FLOW.
+inline constexpr const char* tide = R"glsl(
+uniform sampler2D F;
+uniform sampler3D N;
+uniform float b[16];
+uniform vec4 K;
+uniform float soft,on;
+out vec4 o;
+void main()
+{
+    vec2 w=world(uv);
+    vec4 n=texture(N,vec3(w*vec2(.30,.42),T*.004+.6));
+    float p=clamp(.5+w.x/(A*.86)+w.y*.16+(n.r-.5)*.34+(n.a-.5)*.16,0.,1.),i=min(p*15.,14.999);
+    float e=mix(b[int(i)],b[int(i)+1],fract(i)),c=.5-.5*cos(6.2832*(K.x-K.y*p));
+    float l=e*(K.z*(c*2.2-.95)+K.w*c*.25);
+    o=mix(vec4(l,l,e*(K.z*(c-.42)*.42+K.w*c*.04),e*K.w*c)*on,texture(F,uv),soft);
+}
+)glsl";
+
+// HALO: one direction of a wide, soft measure of the matter. With body, F is the matter itself.
+inline constexpr const char* spread = R"glsl(
+uniform sampler2D F;
+uniform vec2 d;
+uniform float body;
+out vec4 o;
+void main()
+{
+    vec4 s=vec4(0);
+    float t=0.;
+    for(int i=-7;i<=7;i++)
+    {
+        float g=exp(-float(i*i)/14.);
+        vec4 v=texture(F,uv+d*float(i));
+        s+=g*mix(v,vec4(1.-exp(-(v.r+.8*v.g+.6*v.b)*1.2)),body);
+        t+=g;
+    }
+    o=s/t;
+}
+)glsl";
+
+// Lets the envelope of HALO or the images of AFTERIMAGE open and die away.
+inline constexpr const char* hold = R"glsl(
+uniform sampler2D F,J;
+uniform float up,down,on;
+out vec4 o;
+void main()
+{
+    float a=texture(F,uv).r,b=texture(J,uv).r*on;
+    o=vec4(b>a?mix(a,b,up):mix(a,b,down));
+}
+)glsl";
+
+// AFTERIMAGE: the outline of the matter as it was when the engine took each image. G = place, level, blur and scale.
+inline constexpr const char* images = R"glsl(
+uniform sampler2D F;
+uniform vec4 G[8];
+uniform vec2 C;
+out vec4 o;
+void main()
+{
+    vec2 w=world(uv);
+    float s=0.;
+    for(int i=0;i<8;i++)
+    {
+        if(G[i].y<.002)continue;
+        vec2 c=vec2(float(i%4),float(i/4)),e=(w-vec2(G[i].x+C.x,G[i].w*.0+C.y))*G[i].w+C;
+        float v=0.;
+        for(int j=0;j<9;j++)
+        {
+            float a=float(j)*2.39996,r=G[i].z*sqrt(float(j)/8.);
+            vec2 u=tex(e+r*vec2(cos(a),sin(a)));
+            if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.)v+=texture(F,(c+clamp(u,.01,.99))/vec2(4.,2.)).r;
+        }
+        v=(v/9.-.58)/(.075+1.1*G[i].z);
+        s=max(s,G[i].y*exp(-v*v));
+    }
+    o=vec4(s);
+}
+)glsl";
+
 // Pushes from new matter, slow drift, the vortex, drag, and a soft return to the frame.
 inline constexpr const char* force = R"glsl(
 uniform sampler2D V,M;
@@ -244,8 +346,9 @@ void main()
 // W and Y are the six formation weights: filament, cloud, vortex, cluster, then branch, wave.
 inline constexpr const char* light = R"glsl(
 uniform vec4 E;
-uniform vec4 I;
-uniform sampler2D M,O,U;
+uniform vec4 I,G;
+uniform float I2,old;
+uniform sampler2D M,O,U,SG,HA;
 uniform sampler3D N;
 uniform vec4 X,W;
 uniform vec2 Y,eye;
@@ -293,11 +396,12 @@ void main()
         vec2 pb=(p-og*.8)*vec2(.85,1.1);
         vec4 a=at(R4,p-og*.8,.23,z*.10+T*.0030+Z.x*.20,.31),b=at(R3,pb,.17,z*.08+T*.0022+Z.x*.26,.43);
         vec4 m=texture(M,tex(p-w*z*.07*E.z+(b.ra-.5)*vec2(.95,.5)+(a.ra-.5)*(.30+.20*size)*(1.-.4*W.w)+(a.gb-.5)*.16));
-        float bd=body(m);
-        if(bd<.003)continue;
+        float bd=body(m),hz=G.x>.001?G.x*texture(HA,tex(p*(1.+z*.10)+(a.gb-.5)*.22+(b.ra-.5)*.16)).r:0.;
+        if(bd<.003&&hz<.004)continue;
+        vec4 sg=G.w>.001?texture(SG,tex(w*(1.+z*.10)+(a.ra-.5)*.07)):vec4(0);
         float big=(b.r-.5)*1.5+(a.b-.5)*.9+mix(-.24,.06,dens)+.07*min(bd,2.)+.20*min(m.a,1.);
         vec2 rd=Z.w*reads(.5+p.x/(A*.90)+(b.g-.6)*.30+(a.r-.5)*.34+(a.b-.5)*.16+w.y*(b.r-.5)*.5);
-        big+=.20*rd.x-.05*Z.w;
+        big+=.20*rd.x-.05*Z.w+sg.b;
         big=big<0.?big:big/(1.+big*1.9);
         float env=1.-exp(-bd*.6);
         env*=mix(env+.35*(1.-env),1.,min(1.,dens*1.4));
@@ -305,7 +409,7 @@ void main()
         float rim=smoothstep(.02,.24,room.y)*smoothstep(.04,.42,room.x);
         env*=rim;
         big-=(1.-rim)*.45;
-        if(big<-.62||rim<=0.)continue;
+        if((big<-.62&&hz<.004)||rim<=0.)continue;
         float kind=clamp(thread+(b.a-.5)*2.6-1.1*min(big,.12)+.18*rd.x-.25*rd.y,0.,1.),calm=smoothstep(.35,.7,b.g);
         vec4 k=vec4(0,1,2,3)-mid-(a.g-.62)*2.2;
         k=exp(-k*k*.55)+vec4(.05,.07,.10,.12);
@@ -341,6 +445,15 @@ void main()
             was=Z.z*env*prof*exp(K*.34*((o-.5)*1.9+n1.r-.5))*(.35+.65*rd.y)*mix(.5,1.,dens);
             d+=was;
         }
+        float hal=0.;
+        if(hz>.001)
+        {
+            d*=G.y;
+            float hu=(hz/G.x-.30)/.13,arc=exp(-hu*hu);
+            hal=(hz*sqrt(hz)*.55+.54*G.x*arc*min(1.,hz*9.))*prof*smoothstep(.03,.34,room.y)*smoothstep(.04,.6,room.x)*(.10+1.9*smoothstep(.32,.74,n1.r*.40+n2.r*.36+n3.r*.24))*(1.-.55*env)*mix(.8,1.05,dens);
+            if(old>.5)hal=min(hz,1.4)*prof*rim*(.25+1.3*smoothstep(.34,.70,n2.r*.6+n3.r*.4));
+            d+=hal;
+        }
         d/=1.+d*.13;
         float dust=smoothstep(.41,.80,n1.b*.30+n2.b*.45+n3.b*.25)*env*min(1.,mass)*smoothstep(.6,-.5,z);
         float before=texture(N,R1*vec3((p+toEye*.11-og*.7)*.36,z*.12+T*.005+I.x)+seed*.17+.17).r;
@@ -349,8 +462,13 @@ void main()
         float near=1./(1.+dot(e,e)*3.2),lit=(.24+.85*near)*face*(1.+Z.w*(.85*rd.x+.22*rd.y-.30));
         crest*=clamp(.45+2.6*n,0.,1.4);
         lit*=max(.4,1.+E.y*(crest>0.?1.9:1.1)*crest);
-        float cold=clamp(was/(d+.05)+.5*rd.y,0.,1.);
-        float t=clamp(.04+.27*log(1.+d*1.5)+.13*near+(a.a-.5)*.9+(n1.a-.5)*.4-z*.05-hue+.16*E.y*crest+.07*rd.x-.13*cold,0.,1.);
+        float sl=mix(sg.r,sg.g,smoothstep(-1.,1.,z));
+        sl=sl>0.?sl/(1.+.24*sl):sl;
+        lit*=max(.30,1.-I2+sl);
+        float cold=clamp(was/(d+.05)+.5*rd.y+.75*sg.a+old*.9*hal/(d+.05),0.,1.);
+        float ha=hal/(d+.02);
+        lit*=1.+.45*G.z*ha;
+        float t=clamp(.04+.27*log(1.+d*1.5)+.13*near+(a.a-.5)*.9+(n1.a-.5)*.4-z*.05-hue+.16*E.y*crest+.07*rd.x-.13*cold+.10*clamp(sl,-.6,1.4)+ha*(.12+.20*G.z),0.,1.);
         vec3 c=mix(vec3(.035,.07,.40),vec3(.16,.12,.78),smoothstep(.0,.38,t));
         c=mix(c,vec3(.46,.17,.86),smoothstep(.34,.72,t));
         c=mix(c,vec3(.86,.42,.86),smoothstep(.78,1.1,t));

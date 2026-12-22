@@ -56,6 +56,7 @@ public:
     // The untouched grains, but as late as the output. Call before process, with the same samples.
     void makeLate (const float* left, const float* right, float* lateLeft, float* lateRight, int numSamples);
 
+    double cycles() const { return cyclesNow; }   // where the waves are
     double tailSeconds() const { return wantedOn || engaged ? flow + 2.0 * static_cast<double> (size) / rate : 0.0; }
 
 private:

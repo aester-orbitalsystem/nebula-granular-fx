@@ -48,11 +48,13 @@ jobs:
       # The same compiler family as the first release: clang-cl, here the one that comes with Visual Studio.
       - name: Build
         shell: cmd
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VS=%%i"
           call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           set "PATH=%VS%\VC\Tools\Llvm\x64\bin;%PATH%"
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link "-DFETCHCONTENT_SOURCE_DIR_JUCE=%GITHUB_WORKSPACE:\=/%/build-juce" || exit /b 1
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link "-DNEBULA_VERSION=%VERSION%" "-DFETCHCONTENT_SOURCE_DIR_JUCE=%GITHUB_WORKSPACE:\=/%/build-juce" || exit /b 1
           cmake --build build || exit /b 1
 
       # GitHub's screen is 1024 pixels wide. The plugin's window opens smaller there, and a test checks its full size.

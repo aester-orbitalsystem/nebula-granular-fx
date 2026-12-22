@@ -25,7 +25,7 @@ set_target_properties(nebula_dsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(nebula_dsp PRIVATE nebula_warnings)
 
 # The nebula. OpenGL 3.2, no JUCE. It loads OpenGL through a function the plugin passes in.
-add_library(nebula_visual STATIC visual/Listener.cpp visual/Nebula.cpp visual/NebulaRenderer.cpp)
+add_library(nebula_visual STATIC visual/Listener.cpp visual/Nebula.cpp visual/NebulaRenderer.cpp visual/NebulaSignatures.cpp)
 target_include_directories(nebula_visual PUBLIC visual)
 set_target_properties(nebula_visual PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(nebula_visual PRIVATE nebula_warnings)
@@ -79,6 +79,7 @@ if(NEBULA_BUILD_PLUGIN)
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE)
   target_sources(Nebula PRIVATE
+    plugin/About.cpp
     plugin/Connections.cpp
     plugin/NebulaEditor.cpp
     plugin/NebulaProcessor.cpp
@@ -98,6 +99,9 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/ui/ValueControl.cpp
     plugin/ui/Views.cpp)
   target_include_directories(Nebula PRIVATE plugin)
+  # What the plugin calls itself. GitHub's build passes the version that the installer gets too.
+  set(NEBULA_VERSION "${PROJECT_VERSION}-dev" CACHE STRING "The full version, for example 0.1.0-alpha.2")
+  set_source_files_properties(plugin/About.cpp PROPERTIES COMPILE_DEFINITIONS "NEBULA_VERSION=\"${NEBULA_VERSION}\"")
   juce_add_binary_data(nebula_fonts HEADER_NAME NebulaFonts.h NAMESPACE fonts SOURCES
     assets/fonts/GildaDisplay-Regular.ttf assets/fonts/Inter-Medium.ttf assets/fonts/Inter-Regular.ttf)
   set_target_properties(nebula_fonts PROPERTIES POSITION_INDEPENDENT_CODE ON)

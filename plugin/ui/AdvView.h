@@ -93,6 +93,7 @@ public:
     void showLinks (const juce::String& algorithmInUse);
     void choose (int lfo) { tabs.choose (lfo); }
     void showList (bool);
+    void showCycles (const std::array<float, numLfos>&);   // where the LFOs are, from 0 to 1
     void resized() override;
     void paint (juce::Graphics&) override;
 
@@ -112,6 +113,7 @@ private:
     LfoLinks& links;
     LfoTabs tabs;
     std::array<Lfo, numLfos> lfos;
+    std::array<float, numLfos> cycles {};
     std::array<bool, numLfos> isMoving {};   // whether each one moves anything
     TargetList list;
 };

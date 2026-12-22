@@ -1,3 +1,4 @@
+#include "About.h"
 #include "NebulaProcessor.h"
 
 #define DOCTEST_CONFIG_IMPLEMENT
@@ -232,6 +233,21 @@ TEST_CASE ("the opening belongs to one loading of the plugin, not to its windows
 
     second.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
     CHECK_FALSE (second.nebulaOpening.seen);
+}
+
+TEST_CASE ("the plugin knows its version, and what to put in a report")
+{
+    CHECK (nebula::pluginVersion().matchesWildcard ("?*.?*.?*", false));
+    NebulaProcessor p;
+    CHECK (nebula::supportInfo (p, {}).contains ("Audio: not running"));
+    p.setPlayConfigDetails (2, 2, 48000, 480);
+    const auto info = nebula::supportInfo (p, "Some Card");
+    CHECK (info.startsWith ("Nebula " + nebula::pluginVersion()));
+    CHECK (info.contains ("48000 Hz, buffer of up to 480 samples"));
+    CHECK (info.contains ("Graphics: Some Card"));
+    // Nothing that says who it is.
+    CHECK_FALSE (info.containsIgnoreCase (juce::SystemStats::getLogonName() + "/"));
+    CHECK_FALSE (info.contains (juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName() + "/"));
 }
 
 TEST_CASE ("the plugin tells the host how late it is")

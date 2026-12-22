@@ -37,6 +37,7 @@ private:
     void renderOpenGL() override;
     void openGLContextClosing() override;
     void handleAsyncUpdate() override;
+    visual::Signature signatureNow();
 
     juce::Rectangle<int> strip;   // in this component
     std::atomic<float> glassAmount { 0.0f };
@@ -61,6 +62,7 @@ private:
     float secondsWithoutSound = 0.0f;
     std::vector<float> audio;
     std::vector<GrainEvent> events;
+    VisualFeed::Peaks peaks {};
     std::vector<visual::GrainStart> grains;
 };
 

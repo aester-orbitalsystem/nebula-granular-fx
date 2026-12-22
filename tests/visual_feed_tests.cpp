@@ -208,3 +208,56 @@ TEST_CASE ("the queue keeps its order between two threads")
     writer.join();
     CHECK (ordered);
 }
+
+TEST_CASE ("the picture receives what each algorithm does, after modulation and in seconds")
+{
+    VisualFeed feed;
+    GrainEngine engine;
+    engine.setVisualFeed (&feed);
+    feed.open();
+    EngineParams p { .positionMs = 200, .texture = 0.0f, .sync = true, .positionNote = { 0.5 } };
+    p.lfos[0] = { .shape = LfoShape::square, .rateNote = { .bars = 4.0 }, .depth = 1.0f };
+    p.lfos[0].amounts[static_cast<std::size_t> (ModTarget::radius)] = 0.25f;
+    p.lfos[0].amounts[static_cast<std::size_t> (ModTarget::bloom)] = 0.5f;
+    p.orbit = { .radius = 0.5f, .rateNote = { 4.0 }, .gapNote = { 0.5 }, .resonance = Resonance::twoThreeFour };
+    p.halo = { .glow = 0.4f, .bloomNote = { 2.0 } };
+    p.drift = { .wander = 0.0f, .reachNote = { 1.0 }, .rateNote = { 16.0 } };
+    engine.setParams (p);
+    engine.prepare ({ .sampleRate = rate });
+    engine.setTransport ({ .bpm = 120.0 });
+    run (engine, 512);
+    CHECK (feed.algorithm().algorithm == 0.0f);
+
+    p.algorithm = Algorithm::orbit;
+    engine.setParams (p);
+    run (engine, 512);
+    auto now = feed.algorithm();
+    CHECK (now.algorithm == static_cast<float> (Algorithm::orbit));
+    CHECK (now.orbitRadius == doctest::Approx (0.75f));
+    CHECK (now.orbitGapSeconds == doctest::Approx (0.25f));
+    CHECK (now.resonance == 2.0f);
+    CHECK (now.orbitCycle > 0.0f);
+    CHECK (now.lfoCycles[0] == doctest::Approx (1024.0 / rate * 2.0 / 16.0).epsilon (0.01));
+
+    p.algorithm = Algorithm::halo;
+    engine.setParams (p);
+    run (engine, 512);
+    now = feed.algorithm();
+    CHECK (now.glow == doctest::Approx (0.4f));
+    CHECK (now.bloomSeconds == doctest::Approx (2.0f));   // twice a half note
+
+    p.algorithm = Algorithm::drift;
+    engine.setParams (p);
+    float furthest = 0.0f, before = -1.0f;
+    for (int i = 0; i < 750; ++i)   // eight seconds, one turn
+    {
+        run (engine, 512);
+        now = feed.algorithm();
+        furthest = std::max (furthest, now.delays[0]);
+        // The speed says how fast the delay grows.
+        if (before >= 0.0f)
+            CHECK ((now.delays[0] - before) * rate / 512.0 == doctest::Approx (now.speeds[0]).epsilon (0.1).scale (2.0));
+        before = now.delays[0];
+    }
+    CHECK (furthest == doctest::Approx (0.625f).epsilon (0.01));   // POSITION and three quarters of REACH, where the shared path turns back
+}

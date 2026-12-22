@@ -52,6 +52,7 @@ struct Gl
     void (NEBULA_GL_CALL* TexImage3D) (unsigned, int, int, int, int, int, int, unsigned, unsigned, const void*) = nullptr;
     void (NEBULA_GL_CALL* TexParameteri) (unsigned, unsigned, int) = nullptr;
     void (NEBULA_GL_CALL* Uniform1f) (int, float) = nullptr;
+    void (NEBULA_GL_CALL* Uniform1fv) (int, int, const float*) = nullptr;
     void (NEBULA_GL_CALL* Uniform1i) (int, int) = nullptr;
     void (NEBULA_GL_CALL* Uniform2f) (int, float, float) = nullptr;
     void (NEBULA_GL_CALL* Uniform2fv) (int, int, const float*) = nullptr;
@@ -105,6 +106,7 @@ struct Gl
         find (TexImage3D, "glTexImage3D");
         find (TexParameteri, "glTexParameteri");
         find (Uniform1f, "glUniform1f");
+        find (Uniform1fv, "glUniform1fv");
         find (Uniform1i, "glUniform1i");
         find (Uniform2f, "glUniform2f");
         find (Uniform2fv, "glUniform2fv");

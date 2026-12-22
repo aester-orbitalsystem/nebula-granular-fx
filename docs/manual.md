@@ -209,15 +209,25 @@ A new algorithm changes what `GrainEngine::nextShift()` returns when a grain sta
 
 ### Modulation
 
-Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GAP, GLOW, DIFFUSE, TINT, FLOW, SWELL, WAVES, EXPOSE, BLUR, SPREAD, JITTER, RANGE, ROAM, WIDTH or PAN. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
+Two LFOs each move as many controls as you like. In ADV, drag LFO 1 or LFO 2 from its tab onto a control. Hold it over MAIN to reach MIX and the controls of that view. PITCH, IN, OUT, the menus and the settings of the LFOs cannot be moved.
 
-| Target | At 100% depth, in FREE | In SYNC |
+- A numbered dot appears on the control. Drag it up or down to set how far the LFO moves it, from -100 to 100 %. With Shift it is finer. The end of the coloured arc can be pulled too. A double-click removes the link.
+- The arc shows how far the control goes: LFO 1 in pink outside the ring, LFO 2 in blue inside it. The small light dot shows where it is now. The control keeps showing its own value.
+- TARGETS lists what the LFO moves. Drag a bar sideways to change an amount, or click the cross to remove it. Controls of an algorithm that is not in use are dimmed and kept.
+- A right-click on a control links and unlinks the LFOs, above the menu of the DAW.
+- DEPTH scales everything that the LFO moves, and can be automated. Below zero, it all goes the other way. Two LFOs on one control add up.
+
+| Target | At 100 %, with DEPTH at 100 %, in FREE | In SYNC |
 | --- | --- | --- |
-| SIZE, DENSITY | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25% depth nothing moves |
+| SIZE, DENSITY, BLOOM, LINGER, RETURN | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25 % nothing moves |
+| RATE of an algorithm | From a quarter of the value to four times it | The same. The rate changes where a cycle of the old and of the new length begin together, so it stays in time with the song |
+| MONO LOW | From a quarter of the value to four times it, up to 500 Hz. Off counts as 20 Hz | The same |
 | POSITION, RANGE, REACH, GAP, FLOW, WAVES | From 0 to twice the value, within the control's range | The same. POSITION, RANGE, GAP and FLOW move in steps of a quarter of their value |
 | TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL, EXPOSE, BLUR, SPREAD, JITTER, ROAM, WIDTH, PAN | Up to 100 points up and down | The same |
 
-RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation. PITCH is not a target yet.
+RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation.
+
+The links are saved in the project and in presets (`connections`, in percent), and are not parameters. In 0.1.0-alpha.1 each LFO had one target, in the parameters `lfo1Target` and `lfo2Target`. They still work, and count as a link at 100 %. Changing its amount in the window moves the link to the list and turns the parameter off.
 
 ## Timing
 

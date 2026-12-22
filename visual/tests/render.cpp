@@ -2,6 +2,7 @@
 // usage: render sound.f32 seconds out.ppm [sizeMs density texture freezeAtSecond reopen(0 or 1) delaySeconds turnAtSecond]
 // Environment: SPREAD, JITTER and RANGE (0 to 1, 0 to 1, seconds), STRETCH (0 to 0.9), MIX (0 to 1), WIDTH and HEIGHT in pixels.
 // FORM (any number) and ORBIT=1 for the opening, SOUND=from,to: sound only between these seconds, SERIES=a,b,..: also writes out.ppm-a.ppm at these seconds.
+// RECORD=file: sound, grains, controls and signature recorded by ../prototype/record.js instead of all of these, 30 pictures a second.
 // With turnAtSecond the knobs start at SIZE 20 ms, DENSITY 2, TEXTURE 0, the grains read 0.1 s back, and all jump to the given values then; prints how much the pictures change.
 #include "../Nebula.h"
 #include "TestGl.h"
@@ -98,6 +99,17 @@ int main (int argc, char** argv)
         return pixels;
     };
 
+    std::vector<float> record;
+    if (const char* path = std::getenv ("RECORD"))
+    {
+        std::ifstream in (path, std::ios::binary);
+        std::vector<char> raw ((std::istreambuf_iterator<char> (in)), {});
+        record.assign ((const float*) raw.data(), (const float*) raw.data() + raw.size() / sizeof (float));
+        if (record.empty()) { std::puts ("no recording"); return 2; }
+    }
+    size_t at = 0;
+    const auto next = [&] { return at < record.size() ? record[at++] : 0.0f; };
+
     std::vector<float> mono;
     std::vector<GrainStart> grains;
     const int pictures = (int) (std::atof (argv[2]) * rate), hop = 44100 / rate;
@@ -129,6 +141,26 @@ int main (int argc, char** argv)
         input.grains = grains.data();
         input.numGrains = (int) grains.size();
         input.controls = controls;
+        if (! record.empty())   // the same order as in record.js
+        {
+            mono.resize ((size_t) next());
+            for (float& sample : mono) sample = next();
+            grains.resize ((size_t) next());
+            for (auto& g : grains) { g.delaySeconds = next(); g.pan = next(); g.seconds = next(); g.level = next(); g.isImage = next() > 0.5f; }
+            auto& c = input.controls;
+            c.sizeMs = next(); c.density = next(); c.texture = next(); c.mix = next(); c.freeze = next() > 0.5f; c.stretch = next();
+            auto& s = input.signature;
+            s.algorithm = (Signature::Algorithm) (int) next();
+            for (auto& current : s.drift.currents) { current.delaySeconds = next(); current.speed = next(); }
+            s.orbit.radius = next(); s.orbit.resonance = (int) next(); s.orbit.cycle = next();
+            for (float& h : s.orbit.heard) h = next();
+            s.halo = { next(), next(), next(), next() };
+            s.tide = { next(), next(), next(), next() };
+            s.afterimage.expose = next(); s.afterimage.heard = next();
+            for (auto& image : s.afterimage.images) { image.pan = next(); image.level = next(); image.blur = next(); }
+            input.mono = mono.data(); input.numSamples = (int) mono.size();
+            input.grains = grains.data(); input.numGrains = (int) grains.size();
+        }
         nebula.render (input, target, width, height);
         if (turnAt >= 0 && k >= turnAt - 16 && k < turnAt + 30)
         {

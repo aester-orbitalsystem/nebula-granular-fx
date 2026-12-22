@@ -318,6 +318,15 @@ void ModulationPanel::showLinks (const juce::String& algorithmInUse)
         list.showLinks (algorithmInUse);
 }
 
+void ModulationPanel::showCycles (const std::array<float, numLfos>& now)
+{
+    const auto shown = static_cast<std::size_t> (tabs.chosen());
+    const bool isSame = std::abs (cycles[shown] - now[shown]) < 0.002f;
+    cycles = now;
+    if (! isSame && ! list.isVisible())
+        repaint (pictureArea (*this, true).expanded (6.0f).getSmallestIntegerContainer());
+}
+
 void ModulationPanel::setSynced (bool synced)
 {
     for (auto& lfo : lfos)
@@ -372,6 +381,12 @@ void ModulationPanel::drawCurve (juce::Graphics& g, int index, bool inFront) con
         return;
     g.setColour (link::colourOf (index).withAlpha (inFront ? (isOff ? 0.4f : 1.0f) : 0.28f));
     g.strokePath (curve, juce::PathStrokeType { inFront ? 2.0f : 1.5f, juce::PathStrokeType::curved });
+    if (! inFront)
+        return;
+    const float now = cycles[static_cast<std::size_t> (index)];
+    g.setColour (colour::ink.withAlpha (isOff ? 0.4f : 1.0f));
+    g.fillEllipse (juce::Rectangle<float> { 8.0f, 8.0f }.withCentre ({ area.getX() + 0.5f * now * area.getWidth(),
+                                                                       area.getCentreY() - 0.48f * area.getHeight() * depth * lfoValue (shape, now + lfo.phase.proportion()) }));
 }
 
 SpatialPanel::SpatialPanel (NebulaProcessor& p)
@@ -526,6 +541,7 @@ void AdvView::advance (float seconds)
     spatial.advance (reading);
     algorithm.showSatellites (feed.satellites());
     algorithm.showImages (feed.images());
+    modulation.showCycles (feed.algorithm().lfoCycles);
 }
 
 std::vector<juce::Rectangle<float>> AdvView::panels() const

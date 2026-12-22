@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../algorithms/Afterimage.h"
+#include "../algorithms/Drift.h"
 #include "../algorithms/Orbit.h"
 #include "../modulation/Lfo.h"
 
@@ -57,6 +58,7 @@ struct GrainEvent
     float seconds = 0.0f;        // how long it lasts
     float level = 1.0f;          // 1, or less for the quieter grains of JITTER
     bool backwards = false;
+    bool isImage = false;        // plays an image of AFTERIMAGE
 };
 
 // What the engine is using now, after modulation. SYNC values are converted to ms and overlap.
@@ -70,6 +72,19 @@ struct VisualValues
     float pitchSemitones = 0.0f;
     bool freeze = false;
     float stretch = 0.0f;   // from 0 to 0.9
+};
+
+// What the algorithm in use does now, after modulation, with the lengths that SYNC gives. Only its own part is up to
+// date. All floats, so that they cross to the picture one by one.
+struct AlgorithmNow
+{
+    float algorithm = 0.0f;                     // an Algorithm
+    float orbitCycle = 0.0f, orbitRadius = 0.0f, orbitGapSeconds = 0.0f, resonance = 0.0f;   // cycles are from 0 to 1
+    float glow = 0.0f, diffuse = 0.0f, bloomSeconds = 0.0f, tint = 0.0f;
+    float tideCycle = 0.0f, flowSeconds = 0.0f, swell = 0.0f, waves = 1.0f;
+    float expose = 0.0f;
+    std::array<float, drift::numCurrents> delays {}, speeds {};   // seconds back, and seconds a second into the past
+    std::array<float, 2> lfoCycles {};          // without PHASE
 };
 
 // Where grains read now, with everything that moves it, in seconds before the present.
@@ -151,6 +166,14 @@ public:
         return out;
     }
 
+    AlgorithmNow algorithm() const
+    {
+        std::array<float, numAlgorithmValues> values;
+        for (std::size_t i = 0; i < values.size(); ++i)
+            values[i] = algorithmValues[i].load (relaxed);
+        return std::bit_cast<AlgorithmNow> (values);
+    }
+
     // Where ORBIT's satellites are now.
     orbit::Places satellites() const
     {
@@ -168,6 +191,12 @@ public:
             pans[i].store (places[i].pan, relaxed);
             distances[i].store (places[i].distance, relaxed);
         }
+    }
+    void setAlgorithm (const AlgorithmNow& now)
+    {
+        const auto values = std::bit_cast<std::array<float, numAlgorithmValues>> (now);
+        for (std::size_t i = 0; i < values.size(); ++i)
+            algorithmValues[i].store (values[i], relaxed);
     }
     void setImages (const afterimage::Pictures& shown)
     {
@@ -230,6 +259,7 @@ public:
 
 private:
     static constexpr std::size_t numShifts = sizeof (Modulation) / sizeof (float);
+    static constexpr std::size_t numAlgorithmValues = sizeof (AlgorithmNow) / sizeof (float);
     static constexpr auto relaxed = std::memory_order_relaxed;
 
     SpscQueue<float, audioCapacity> audio;
@@ -243,6 +273,7 @@ private:
                         pitchSemitones { 0.0f }, stretch { 0.0f };
     std::atomic<bool> freeze { false };
     std::array<std::atomic<float>, numShifts> shifts {};
+    std::array<std::atomic<float>, numAlgorithmValues> algorithmValues {};
     std::array<std::atomic<float>, orbit::numSatellites> pans {}, distances {};
     std::array<std::array<std::atomic<float>, 3>, afterimage::mostImages> pictures {};
 };

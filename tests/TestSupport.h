@@ -61,6 +61,25 @@ inline double rms (const Mono& x, std::size_t from = 0)
     return std::sqrt (sum / static_cast<double> (x.size() - from));
 }
 
+// Largest difference in level between two sounds, in dB, over stretches of 200 ms that are not near silence.
+inline double levelDifference (const Mono& a, const Mono& b, double sampleRate = 48000.0)
+{
+    const auto n = static_cast<std::size_t> (0.2 * sampleRate);
+    double most = 0.0;
+    for (std::size_t from = 0; from + n <= std::min (a.size(), b.size()); from += n)
+    {
+        const auto level = [&] (const Mono& x)
+        {
+            double sum = 0.0;
+            for (std::size_t i = from; i < from + n; ++i) sum += static_cast<double> (x[i]) * x[i];
+            return std::sqrt (sum / static_cast<double> (n));
+        };
+        if (level (a) > 0.01 || level (b) > 0.01)
+            most = std::max (most, std::abs (20.0 * std::log10 ((level (a) + 1.0e-9) / (level (b) + 1.0e-9))));
+    }
+    return most;
+}
+
 inline float peak (const Mono& x)
 {
     float p = 0.0f;

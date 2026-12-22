@@ -7,6 +7,7 @@
 #include "output/GlobalTranspose.h"
 #include "output/Limiter.h"
 #include "output/LinearRamp.h"
+#include "output/MemoryLoop.h"
 #include "scheduler/GrainScheduler.h"
 #include "scheduler/GridClock.h"
 #include "scheduler/NoteDivision.h"
@@ -28,7 +29,7 @@ struct EngineParams
     float density = 4.0f;          // average number of overlapping grains
     float positionMs = 200.0f;     // how far back in time grains start
     float pitchSemitones = 0.0f;   // transposes the whole processed sound, never the dry signal
-    float texture = 0.0f;          // 0 = regular and focused, 1 = spread in time and space
+    float texture = 0.0f;          // 0 = regular and focused, 1 = a cloud of varied grains
     float mix = 1.0f;              // 0 = dry, 1 = wet
     bool freeze = false;           // hold the recent past and granulate only that
 
@@ -42,6 +43,14 @@ struct EngineParams
     DriftParams drift {};
 
     std::array<LfoParams, 2> lfos {};
+
+    // The base engine's own colours. All off at 0.
+    float shape = 0.0f;       // grain window: -1 = swell, 0 = even, 1 = attack
+    float reverse = 0.0f;     // share of grains that read backwards, 0 to 1
+    float memory = 0.0f;      // how much of the grains is recorded again, 0 to 1
+    float stretch = 0.0f;     // how much slower the reading point moves: 0.5 = half speed
+    float stretchMs = 2000.0f;                // it returns to the present after this in FREE,
+    NoteLength stretchNote { .bars = 1.0 };   // and after this in SYNC
 };
 
 struct EngineConfig
@@ -109,6 +118,9 @@ private:
     double grainDelay() const;
     double longestDelay() const;
     double spreadSeconds (bool frozen) const;
+    int longestLength() const;
+    double stretchDelay() const;
+    std::int64_t alignedStart (std::int64_t wanted, int length) const;
     void reportGrain (double delay, float pan);
     void reportValues();
     void processSegment (const float* const* input, int numInputs,
@@ -141,6 +153,11 @@ private:
     Random random;
     std::vector<Grain> grains;
     std::uint64_t started = 0;
+    MemoryLoop memory;
+    double stretchTime = 0.0;       // samples since the reading point last returned, in FREE
+    double lastStretch = 0.0;
+    std::int64_t lastStart = 0;     // what the last forward grain reads
+    std::int64_t lastBegan = -1;    // when it began, or -1
     VisualFeed* feed = nullptr;
 };
 

@@ -26,6 +26,11 @@ const char* usage =
     "  --pitch semitones  transposes the wet signal (0)\n"
     "  --texture 0..1     (0)\n"
     "  --mix 0..1         (1)\n"
+    "  --shape -1..1      swell to attack (0)\n"
+    "  --reverse 0..1     share of grains that read backwards (0)\n"
+    "  --memory 0..1      how much of the grains is recorded again (0)\n"
+    "  --stretch 0..0.9   0.5 = the reading point moves at half speed (0)\n"
+    "  --stretch-ms ms    when it returns to the present (2000), or with --bpm: --stretch-note n (1 BAR)\n"
     "  --bpm tempo        turns SYNC on; the song starts with the file. SYNC uses these notes\n"
     "                     instead of --size, --density and --position:\n"
     "  --size-note n      1/64 to 1/2, with D for dotted or T for triplet, 1 BAR, 2 BARS, 4 BARS (1/8)\n"
@@ -58,13 +63,14 @@ int main (int argc, char** argv)
     std::map<std::string, double> options {
         { "--size", 120 }, { "--density", 4 }, { "--position", 200 }, { "--pitch", 0 }, { "--texture", 0 },
         { "--mix", 1 }, { "--bpm", 0 },
+        { "--shape", 0 }, { "--reverse", 0 }, { "--memory", 0 }, { "--stretch", 0 }, { "--stretch-ms", 2000 },
         { "--drift-reach", 0 }, { "--drift-rate", 0.1 }, { "--drift-wander", 0.5 }, { "--drift-reverse", 0 },
         { "--lfo-target", 0 }, { "--lfo-shape", 0 }, { "--lfo-rate", 0.5 }, { "--lfo-depth", 0.5 }, { "--freeze-at", never }, { "--release-at", never }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
     };
     nebula::EngineParams params;
     const std::map<std::string, nebula::NoteLength*> notes {
         { "--size-note", &params.sizeNote }, { "--density-note", &params.densityNote }, { "--position-note", &params.positionNote },
-        { "--lfo-note", &params.lfos[0].rateNote }, { "--drift-reach-note", &params.drift.reachNote }, { "--drift-rate-note", &params.drift.rateNote }
+        { "--lfo-note", &params.lfos[0].rateNote }, { "--stretch-note", &params.stretchNote }, { "--drift-reach-note", &params.drift.reachNote }, { "--drift-rate-note", &params.drift.rateNote }
     };
     if (argc < 3)
         return fail ("An input and an output file are needed.");
@@ -118,6 +124,11 @@ int main (int argc, char** argv)
     params.texture = static_cast<float> (options["--texture"]);
     params.mix = static_cast<float> (options["--mix"]);
     params.sync = options["--bpm"] > 0;
+    params.shape = static_cast<float> (options["--shape"]);
+    params.reverse = static_cast<float> (options["--reverse"]);
+    params.memory = static_cast<float> (options["--memory"]);
+    params.stretch = static_cast<float> (options["--stretch"]);
+    params.stretchMs = static_cast<float> (options["--stretch-ms"]);
     params.algorithm = options["--drift-reach"] > 0 ? nebula::Algorithm::drift : nebula::Algorithm::off;
     params.drift.reachMs = static_cast<float> (options["--drift-reach"]);
     params.drift.rateHz = static_cast<float> (options["--drift-rate"]);

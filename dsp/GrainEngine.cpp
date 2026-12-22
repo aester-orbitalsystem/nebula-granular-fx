@@ -8,7 +8,6 @@ namespace nebula
 
 namespace
 {
-constexpr double textureSpreadSeconds = 0.3;
 // Frozen grains that all start at the same place sound like a buzz at the grain rate.
 constexpr double freezeSpreadSeconds = 0.08;
 // SYNC starts fewer grains than asked, still on the grid, before it goes over this overlap.
@@ -17,6 +16,30 @@ constexpr double mixRampSeconds = 0.02;
 // Grains reading further apart than about this no longer add up like copies. Bass takes longer and noise
 // less, so this is a middle value, chosen on recordings of guitars and ambient sound.
 constexpr double relatedSeconds = 0.002;
+// How far back TEXTURE spreads the grains: gently at first, then up to 1.5 seconds.
+constexpr double textureSpreadSeconds = 0.3;
+constexpr double textureExtraSeconds = 1.2;
+constexpr double textureSteps = 4.0;     // in SYNC it goes back by whole steps instead
+constexpr float textureLevels = 0.7f;    // how much quieter some grains get
+constexpr double reverseSpreadSeconds = 0.02;
+constexpr double sharpestMs = 3.0;       // shortest rise or fall that SHAPE makes
+constexpr double alignReachSeconds = 0.012;
+constexpr double alignSpanSeconds = 0.02;
+constexpr double alignIntervalSeconds = 0.005;   // grains closer than this are not aligned, to save CPU
+constexpr float alignedTexture = 0.1f;   // above this, grains are meant to be unrelated
+
+double textureSpread (float texture)
+{
+    const double t = static_cast<double> (texture);
+    return t * (textureSpreadSeconds + textureExtraSeconds * t);
+}
+
+// How unrelated TEXTURE makes the grains, for their level. In SYNC, the share of grains that stay on
+// the same step is still related.
+double levelSpread (float texture, bool sync)
+{
+    return sync ? relatedSeconds * std::log (1.0 + textureSteps * static_cast<double> (texture)) : textureSpread (texture);
+}
 // DRIFT moves into the past more slowly than time passes, so the reading as a whole still goes forwards.
 // With REVERSE it may go backwards, up to normal speed.
 constexpr double fastestDrift = 0.9;
@@ -27,13 +50,28 @@ float limit (float value, float low, float high, float fallback)
     return std::isfinite (value) ? std::clamp (value, low, high) : fallback;
 }
 
-// Grains reading the same moment add up in level; unrelated grains add up in power.
-float gainForOverlap (float overlap, double spreadSeconds, bool frozen)
+// Grains reading the same moment in the same direction add up in level; unrelated grains add up in power.
+// SHAPE does not matter here, because it keeps the mean and the energy of the window.
+float gainForOverlap (float overlap, double spreadSeconds, float reverse, bool frozen)
 {
-    const float related = frozen ? 0.0f : static_cast<float> (std::exp (-spreadSeconds / relatedSeconds));
+    const float related = frozen ? 0.0f : (1.0f - reverse) * static_cast<float> (std::exp (-spreadSeconds / relatedSeconds));
     const float sumOfRelated = 0.5f * overlap;                  // mean of a Hann window
     const float sumOfUnrelated = std::sqrt (0.375f * overlap);  // mean square of a Hann window
     return 1.0f / std::max (1.0f, sumOfUnrelated + related * (sumOfRelated - sumOfUnrelated));
+}
+
+float windowPeak (float shape, double lengthMs)
+{
+    const double sharpest = std::min (0.5, sharpestMs / lengthMs);
+    const auto edge = static_cast<float> (0.5 * std::pow (sharpest / 0.5, std::abs (static_cast<double> (shape))));
+    return shape < 0.0f ? 1.0f - edge : edge;
+}
+
+// Random level for one grain. The average energy stays the same.
+float variedLevel (float texture, float random)
+{
+    const float depth = textureLevels * texture;
+    return (1.0f - depth * random) / std::sqrt (1.0f - depth + depth * depth / 3.0f);
 }
 }
 
@@ -45,6 +83,7 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     grains.assign (static_cast<std::size_t> (std::max (1, config.maxGrains)), Grain {});
     transpose.prepare (config.sampleRate, maxSegment);
     limiter.prepare (config.sampleRate);
+    memory.prepare (config.sampleRate);
     mix.prepare (std::max (1, static_cast<int> (mixRampSeconds * config.sampleRate)));
     setParams (params);
     reset();
@@ -69,6 +108,9 @@ void GrainEngine::reset()
     limiter.reset();
     mix.jumpToTarget();
     started = 0;
+    memory.reset();
+    stretchTime = lastStretch = 0.0;
+    lastBegan = -1;
 }
 
 void GrainEngine::setParams (const EngineParams& p)
@@ -81,6 +123,13 @@ void GrainEngine::setParams (const EngineParams& p)
     params.texture = limit (p.texture, 0.0f, 1.0f, defaults.texture);
     params.mix = limit (p.mix, 0.0f, 1.0f, defaults.mix);
     params.freeze = p.freeze;
+    params.shape = limit (p.shape, -1.0f, 1.0f, defaults.shape);
+    params.reverse = limit (p.reverse, 0.0f, 1.0f, defaults.reverse);
+    params.memory = limit (p.memory, 0.0f, 1.0f, defaults.memory);
+    params.stretch = limit (p.stretch, 0.0f, 0.9f, defaults.stretch);
+    params.stretchMs = limit (p.stretchMs, 50.0f, 8000.0f, defaults.stretchMs);
+    params.stretchNote = p.stretchNote;
+    memory.set (params.memory, params.freeze);
     params.sizeNote = p.sizeNote;
     params.densityNote = p.densityNote;
     params.positionNote = p.positionNote;
@@ -199,7 +248,7 @@ void GrainEngine::updateTiming()
     texture = std::clamp (params.texture + modulation.texture, 0.0f, 1.0f);
     wetAmount = std::clamp (params.mix + modulation.mix, 0.0f, 1.0f);
     mix.setTarget (wetAmount);
-    grainGain = gainForOverlap (static_cast<float> (overlap), texture * textureSpreadSeconds, params.freeze);
+    grainGain = gainForOverlap (static_cast<float> (overlap), levelSpread (texture, params.sync), params.reverse, params.freeze);
     updateDrift();
 }
 
@@ -263,7 +312,7 @@ double GrainEngine::longestDelay() const
 {
     // While recording, the segment being written must not reach the oldest grain.
     if (params.freeze)
-        return static_cast<double> (std::max<std::int64_t> (recorder.isFrozen() ? recorder.heldHistory() : recorder.capacity(), grainLength));
+        return static_cast<double> (std::max<std::int64_t> (recorder.isFrozen() ? recorder.heldHistory() : recorder.capacity(), longestLength()));
     return static_cast<double> (recorder.capacity() - maxSegment);
 }
 
@@ -280,7 +329,7 @@ double GrainEngine::grainDelay() const
 
 double GrainEngine::spreadSeconds (bool frozen) const
 {
-    const double fromTexture = texture * textureSpreadSeconds;
+    const double fromTexture = textureSpread (texture);
     if (! frozen)
         return fromTexture;
     // Slow synced grains cannot buzz, so they repeat the frozen sound exactly.
@@ -313,8 +362,80 @@ void GrainEngine::updateFreeze()
             recorder.follow();
     }
 
-    if (params.freeze && recorder.canFreeze (static_cast<std::int64_t> (grainDelay())))
+    if (params.freeze && recorder.canFreeze (std::max (static_cast<std::int64_t> (grainDelay()), static_cast<std::int64_t> (longestLength()))))
         recorder.freeze();
+}
+
+// TEXTURE makes some grains longer, up to twice.
+int GrainEngine::longestLength() const
+{
+    if (params.sync)
+        return grainLength;
+    const auto most = static_cast<double> (std::max<std::int64_t> (recorder.capacity(), 4) / 2);
+    return static_cast<int> (std::min (grainLength * std::exp2 (static_cast<double> (texture)), most));
+}
+
+// How far STRETCH has fallen behind the present, in samples. A frozen sound does not move, so
+// there STRETCH does nothing.
+double GrainEngine::stretchDelay() const
+{
+    if (params.stretch <= 0.0f || recorder.isFrozen())
+        return 0.0;
+    const double amount = static_cast<double> (params.stretch);
+    if (! params.sync)
+        return amount * stretchTime;
+    const double window = params.stretchNote.inQuarters (clock.quartersPerBar());
+    if (! (window > 0.01 && window < 1.0e6))
+        return 0.0;
+    const double at = clock.songPosition ((transpose.isEngaged() ? transpose.latency() : 0.0) + 1.0);
+    return amount * (at - std::floor (at / window) * window) / clock.quartersPerSample();
+}
+
+// Moves a start by up to 12 ms, so the grain continues the wave of the one before it. Without this,
+// overlapping grains cancel each other and STRETCH sounds hollow.
+std::int64_t GrainEngine::alignedStart (std::int64_t wanted, int length) const
+{
+    const int reach = static_cast<int> (alignReachSeconds * config.sampleRate);
+    const int span = static_cast<int> (alignSpanSeconds * config.sampleRate);
+    const auto now = recorder.now();
+    const auto reference = lastStart + (now - lastBegan);
+    if (lastBegan < 0 || now - lastBegan > length || grainInterval < alignIntervalSeconds * config.sampleRate
+        || reference + span > now || wanted + reach + span > now
+        || wanted - reach < now - static_cast<std::int64_t> (longestDelay()))
+        return wanted;
+
+    // The work stays the same at every sample rate.
+    const int coarse = std::max (1, static_cast<int> (config.sampleRate / 11025.0));
+    const auto& source = recorder.source (false);
+    const auto likeness = [&] (int offset)
+    {
+        float product = 0.0f, energy = 1.0e-9f;
+        for (int i = 0; i < span; i += coarse)
+        {
+            const float before = source.readLeft (reference + i) + source.readRight (reference + i);
+            const float after = source.readLeft (wanted + offset + i) + source.readRight (wanted + offset + i);
+            product += before * after;
+            energy += after * after;
+        }
+        return product / std::sqrt (energy);
+    };
+    int best = 0;
+    float most = likeness (0);
+    const auto consider = [&] (int offset)
+    {
+        if (const float value = likeness (offset); value > most)
+        {
+            most = value;
+            best = offset;
+        }
+    };
+    for (int offset = -reach; offset <= reach; offset += coarse)
+        consider (offset);
+    const int centre = best;
+    const int fine = std::max (1, coarse / 4);
+    for (int offset = std::max (-reach, centre - coarse + 1); offset <= std::min (reach, centre + coarse - 1); offset += fine)
+        consider (offset);
+    return wanted + best;
 }
 
 void GrainEngine::startGrain()
@@ -323,6 +444,9 @@ void GrainEngine::startGrain()
     const float timing = random.next();
     const float place = random.next();
     const float side = random.next();
+    const float direction = random.next();
+    const float duration = random.next();
+    const float loudness = random.next();
     if (params.sync)
         clock.grainStarted();
     else
@@ -334,18 +458,50 @@ void GrainEngine::startGrain()
         return;
 
     const bool frozen = recorder.isFrozen();
-    const double delay = std::min (grainDelay() + shift.delay + spreadSeconds (frozen) * config.sampleRate * place, longestDelay());
+    const bool reversed = direction < params.reverse;
+    int length = grainLength;
+    double spread = spreadSeconds (frozen) * config.sampleRate * static_cast<double> (place);
+    if (params.sync)
+    {
+        // Whole steps, so what TEXTURE brings back stays in time. A frozen sound keeps its fine spread.
+        if (! frozen)
+            spread = std::floor (static_cast<double> (place) * (1.0 + textureSteps * static_cast<double> (texture))) * grainInterval;
+    }
+    else
+    {
+        length = std::clamp (static_cast<int> (grainLength * std::exp2 (static_cast<double> (texture * (2.0f * duration - 1.0f)))),
+                             2, std::max (2, longestLength()));
+    }
+
+    // Many backwards grains at even distances cancel a held note. A little spread prevents that.
+    if (reversed)
+        spread = std::max (spread, reverseSpreadSeconds * std::clamp ((overlap - 3.0) / 3.0, 0.0, 1.0)
+                                       * config.sampleRate * static_cast<double> (place));
+
+    // REVERSE makes room for its grains. DRIFT reads forwards where there is none.
+    const double stretched = stretchDelay();
+    const double shortest = reversed || frozen ? length : 0.0;
+    const double furthest = longestDelay() - (reversed && ! frozen ? length : 0.0);
+    const double delay = std::max (shortest, std::min (std::max (shortest, grainDelay() + stretched + shift.delay) + spread, furthest));
     const float pan = texture * (2.0f * side - 1.0f);
 
     *slot = Grain {};
     slot->startTime = (frozen ? recorder.heldTime() : recorder.now()) - static_cast<std::int64_t> (std::llround (delay));
-    slot->length = grainLength;
+    slot->length = length;
+    slot->peak = windowPeak (params.shape, length * 1000.0 / config.sampleRate);
     slot->readsHeld = frozen;
     // The end of its excerpt has to be recorded before a grain can start there, and its start must not be
     // overwritten before the grain gets to it.
-    slot->backwards = shift.backwards && delay >= grainLength && (frozen || delay + grainLength <= longestDelay());
-    const float gain = shift.spreadSeconds > 0.0 ? gainForOverlap (static_cast<float> (overlap), texture * textureSpreadSeconds + shift.spreadSeconds, params.freeze)
-                                                 : grainGain;
+    slot->backwards = (reversed || shift.backwards) && delay >= length && (frozen || delay + length <= longestDelay());
+    // The four readings of DRIFT are separate, so there is no one wave to continue.
+    if (stretched > lastStretch && texture < alignedTexture && ! slot->backwards && reach < 1.0)
+        slot->startTime = alignedStart (slot->startTime, length);
+    lastStretch = stretched;
+    lastStart = slot->startTime;
+    lastBegan = frozen || slot->backwards ? -1 : recorder.now();
+    const float gain = variedLevel (texture, loudness)
+                     * (shift.spreadSeconds > 0.0 ? gainForOverlap (static_cast<float> (overlap), levelSpread (texture, params.sync) + shift.spreadSeconds, params.reverse, params.freeze)
+                                                  : grainGain);
     slot->gainLeft = gain * std::sqrt (1.0f - pan);
     slot->gainRight = gain * std::sqrt (1.0f + pan);
     ++started;
@@ -399,6 +555,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
             phase.advance (n);
         driftPhase.advance (n);
         untilModulation -= n;
+        stretchTime = std::fmod (stretchTime + n, static_cast<double> (params.stretchMs) * config.sampleRate / 1000.0);
         processSegment (input, numInputs, output, numOutputs, offset, n);
         offset += n;
     }
@@ -413,13 +570,20 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
     const float* inLeft = input[0] + offset;
     const float* inRight = input[numInputs > 1 ? 1 : 0] + offset;
     for (int i = 0; i < numSamples; ++i)
-        recorder.write (inLeft[i], inRight[i]);
+    {
+        float returnedLeft = 0.0f, returnedRight = 0.0f;
+        memory.read (i, returnedLeft, returnedRight);
+        const float left = std::isfinite (inLeft[i]) ? inLeft[i] : 0.0f;
+        const float right = std::isfinite (inRight[i]) ? inRight[i] : 0.0f;
+        recorder.write (left + returnedLeft, right + returnedRight);
+    }
     recorder.catchUp (numSamples);
 
     float wetLeft[maxSegment] {}, wetRight[maxSegment] {}, mono[maxSegment];
     for (auto& grain : grains)
         if (grain.active())
             grain.render (recorder.source (grain.readsHeld), wetLeft, wetRight, numSamples);
+    memory.process (wetLeft, wetRight, numSamples);
     transpose.process (wetLeft, wetRight, numSamples);
 
     for (int i = 0; i < numSamples; ++i)

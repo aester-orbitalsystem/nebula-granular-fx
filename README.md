@@ -61,7 +61,11 @@ The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed
 | POSITION | How far back in time grains start |
 | PITCH | Transposes the whole processed sound. Grains have no pitch of their own, and the dry signal is never transposed |
 | FREEZE | Holds the recent past and granulates only that. Recording continues, so release returns to the live input |
-| TEXTURE | Irregular timing, up to 300 ms of extra delay, and stereo spread |
+| TEXTURE | Irregular timing, up to 1.5 s of extra delay, varied grain lengths and levels, and stereo spread |
+| SHAPE | The window of each grain, from a swell (-100 %) through even (0) to a sharp attack (100 %) |
+| REVERSE | Share of the grains that read their excerpt from its end to its start |
+| MEMORY | How much of the grains is recorded again. Each pass is softer, darker and more diffuse. The return pauses while frozen |
+| STRETCH | How much slower the reading point moves than the input. It returns to the present after a set time, or note length in SYNC. No effect while frozen |
 | MIX | Dry to wet |
 | SYNC | Starts grains on the song's grid. See below |
 
@@ -77,7 +81,7 @@ SIZE, DENSITY and POSITION each have a second value in notes, from 1/64 to 4 BAR
 - DENSITY becomes the time from one grain to the next. When SIZE is shorter than DENSITY, there is silence between grains and a clear rhythm.
 - Grains follow the song position, so they stay on the grid through loops, jumps and tempo changes. Bars follow the time signature.
 - When the song is stopped, the grid continues at the last tempo. Without a tempo from the host, it uses 120 BPM in 4/4.
-- TEXTURE changes where grains read and their stereo place, but not when they start.
+- TEXTURE goes back by up to four whole steps of DENSITY and changes level and stereo place, but not when grains start or how long they are.
 - With PITCH in use, grains start early to make up for the transposer's delay. The first grain after pressing play can be late by up to 150 ms.
 - With FREEZE, grains 60 ms or more apart repeat the same frozen moment exactly.
 - A SIZE or POSITION too long for the buffer is halved until it fits. If more than 64 grains would overlap, grains start on every second line, or every fourth, and so on.
@@ -113,7 +117,7 @@ RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the L
 
 ## Timing
 
-Grain settings are fixed when a grain starts. The output is identical at every host buffer size. With PITCH in use, rounding can differ by less than 0.000001.
+Grain settings are fixed when a grain starts. The output is identical at every host buffer size. With PITCH in use, the transposer's rounding depends on the buffer size. On some sounds this later turns the phase of some partials, with levels within 1 dB in the tests.
 
 ## Layout
 

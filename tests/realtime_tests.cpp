@@ -54,7 +54,8 @@ TEST_CASE ("no memory allocation while processing")
     for (int i = 0; i < 20; ++i)
     {
         e.setParams ({ .sizeMs = 20.0f + 30.0f * static_cast<float> (i), .density = 60, .pitchSemitones = i % 4 < 2 ? 3.0f : 0.0f, .texture = 1, .freeze = i % 3 == 1, .sync = i % 2 == 1, .algorithm = nebula::Algorithm::drift, .drift = { .reachMs = 900, .wander = 1, .reverse = i % 2 == 0 },
-                        .lfos = { { { .target = nebula::ModTarget::size, .rateHz = 9, .depth = 1 }, { .target = nebula::ModTarget::mix, .depth = 1 } } } });
+                        .lfos = { { { .target = nebula::ModTarget::size, .rateHz = 9, .depth = 1 }, { .target = nebula::ModTarget::mix, .depth = 1 } } } ,
+                        .shape = 0.8f, .reverse = 0.5f, .memory = i % 4 == 0 ? 0.0f : 1.0f, .stretch = 0.5f });
         e.setTransport ({ .bpm = 100.0 + i, .playing = i % 5 != 0, .position = i * 0.7 });
         e.process (io, 2, io, 2, 4800);
     }

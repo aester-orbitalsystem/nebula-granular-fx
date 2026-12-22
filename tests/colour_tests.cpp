@@ -1,0 +1,288 @@
+// SHAPE, REVERSE, MEMORY, STRETCH and the varied grains of TEXTURE.
+#include "TestSupport.h"
+
+#include <doctest.h>
+
+#include <cmath>
+#include <limits>
+
+using namespace test;
+
+namespace
+{
+nebula::EngineParams wet()
+{
+    return { .sizeMs = 100, .density = 4, .positionMs = 100, .texture = 0, .mix = 1 };
+}
+
+Stereo play (const nebula::EngineParams& p, const Mono& in, int block = 512, double sampleRate = 48000.0, const BlockHook& hook = {})
+{
+    nebula::GrainEngine e;
+    e.setParams (p);
+    e.prepare ({ .sampleRate = sampleRate });
+    return render (e, in, in, block, hook);
+}
+
+Mono clickAt (std::size_t at, std::size_t length)
+{
+    Mono in (length);
+    in[at] = 1.0f;
+    return in;
+}
+
+Mono withSilence (Mono x, double seconds)
+{
+    x.resize (x.size() + static_cast<std::size_t> (seconds * 48000.0));
+    return x;
+}
+}
+
+TEST_CASE ("SHAPE moves the loudest moment of a grain and keeps its energy")
+{
+    double energy[3] {};
+    std::size_t loudest[3] {};
+    const float shapes[] { -1.0f, 0.0f, 1.0f };
+    for (int i = 0; i < 3; ++i)
+    {
+        auto p = wet();
+        p.density = 0.1f;
+        p.positionMs = 0;
+        p.shape = shapes[i];
+        const auto out = play (p, Mono (4800, 0.5f)).left;   // one grain on a steady input
+        loudest[i] = static_cast<std::size_t> (std::max_element (out.begin(), out.end()) - out.begin());
+        energy[i] = rms (out);
+    }
+    CHECK (loudest[2] < 200);
+    CHECK (loudest[1] == doctest::Approx (2400).epsilon (0.02));
+    CHECK (loudest[0] > 4600);
+    CHECK (energy[0] == doctest::Approx (energy[1]).epsilon (0.01));
+    CHECK (energy[2] == doctest::Approx (energy[1]).epsilon (0.01));
+}
+
+TEST_CASE ("REVERSE plays the excerpt from its end to its start")
+{
+    // Two clicks, the second quieter. Backwards, the quieter one comes first.
+    auto in = clickAt (25500, 48000);
+    in[26500] = 0.5f;
+    auto p = wet();
+    p.density = 1;
+    p.positionMs = 0;
+    p.reverse = 1;
+    const auto out = play (p, in).left;
+    const auto first = static_cast<std::ptrdiff_t> (std::find_if (out.begin(), out.end(), [] (float v) { return std::abs (v) > 0.01f; }) - out.begin());
+    CHECK (std::count_if (out.begin(), out.end(), [] (float v) { return std::abs (v) > 0.01f; }) >= 2);
+    const auto second = static_cast<std::ptrdiff_t> (std::find_if (out.begin() + first + 1, out.end(), [] (float v) { return std::abs (v) > 0.01f; }) - out.begin());
+    CHECK (second - first == 1000);
+    CHECK (first >= 26500);   // never before it was recorded
+}
+
+TEST_CASE ("REVERSE does not change the pitch")
+{
+    auto p = wet();
+    p.reverse = 1;
+    const auto out = play (p, sine (440, 3)).left;
+    CHECK (levelAt (out, 440) > 10.0 * levelAt (out, 880));
+    CHECK (levelAt (out, 440) > 10.0 * levelAt (out, 220));
+}
+
+TEST_CASE ("MEMORY keeps sounding after the input stops, and always dies away")
+{
+    const auto in = withSilence (tone (220, 2), 28);
+    auto p = wet();
+    p.positionMs = 300;
+    const auto dryTail = play (p, in).left;
+    p.memory = 0.8f;
+    const auto tail = play (p, in).left;
+    CHECK (rms (Mono (dryTail.begin() + 3 * 48000, dryTail.begin() + 4 * 48000)) < 1.0e-6);
+    CHECK (rms (Mono (tail.begin() + 3 * 48000, tail.begin() + 4 * 48000)) > 0.01);
+
+    for (float texture : { 0.0f, 0.5f, 1.0f })
+        for (float density : { 1.0f, 8.0f, 64.0f })
+        {
+            p.memory = 1;
+            p.texture = texture;
+            p.density = density;
+            const auto out = play (p, in).left;
+            CHECK (peak (out) <= 1.0f);
+            CHECK (rms (out, out.size() - 48000) < 0.3 * rms (Mono (out.begin() + 48000, out.begin() + 2 * 48000)));
+        }
+}
+
+TEST_CASE ("MEMORY turned off leaves nothing behind")
+{
+    const auto in = withSilence (tone (220, 2), 8);
+    auto on = wet();
+    on.memory = 1;
+    auto off = on;
+    off.memory = 0;
+    const auto out = play (on, in, 480, 48000.0, [&] (nebula::GrainEngine& e, std::size_t at) { if (at >= 96000) e.setParams (off); }).left;
+    CHECK (peak (Mono (out.end() - 48000, out.end())) == 0.0f);
+}
+
+TEST_CASE ("STRETCH reads at the chosen speed, then returns to the present")
+{
+    // Clicks every 100 ms come out every 200 ms at half speed.
+    Mono in (4 * 48000);
+    for (std::size_t i = 0; i < in.size(); i += 4800)
+        in[i] = 1.0f;
+    auto p = wet();
+    p.sizeMs = 20;
+    p.density = 2;
+    p.positionMs = 0;
+    p.stretch = 0.5f;
+    p.stretchMs = 1000;
+    const auto out = play (p, in).left;
+    int groups = 0;
+    std::size_t last = 0;
+    for (std::size_t i = 48000 + 4800; i < 2 * 48000 - 4800; ++i)
+        if (std::abs (out[i]) > 0.2f)
+        {
+            if (groups == 0 || i - last > 3000)
+                ++groups;
+            last = i;
+        }
+    CHECK (groups >= 4);
+    CHECK (groups <= 5);
+}
+
+TEST_CASE ("STRETCH keeps the pitch and the level of a held note")
+{
+    const auto in = sine (440, 4);
+    auto p = wet();
+    p.sizeMs = 70;
+    p.stretch = 0.5f;
+    const auto out = play (p, in).left;
+    CHECK (rms (out, 48000) == doctest::Approx (rms (in)).epsilon (0.15));
+    CHECK (levelAt (out, 440) > 10.0 * levelAt (out, 220));
+}
+
+TEST_CASE ("TEXTURE keeps the level steady from the first percent")
+{
+    const auto in = tone (110, 6);
+    for (float texture : { 0.0f, 0.03f, 0.06f, 0.12f, 0.25f, 0.5f, 1.0f })
+    {
+        auto p = wet();
+        p.sizeMs = 120;
+        p.density = 8;
+        p.texture = texture;
+        const double decibels = 20.0 * std::log10 (rms (play (p, in).left, 2 * 48000) / rms (in, 2 * 48000));
+        CAPTURE (texture);
+        CHECK (std::abs (decibels) < 3.0);
+    }
+}
+
+TEST_CASE ("in SYNC, TEXTURE goes back by whole steps")
+{
+    auto p = wet();
+    p.sync = true;
+    p.sizeNote = { .quarters = 0.25 };
+    p.densityNote = { .quarters = 0.25 };   // 6000 samples at 120 BPM
+    p.positionNote = {};
+    p.texture = 1;
+    const auto in = clickAt (24000 + 3000, 4 * 48000);
+    const auto out = play (p, in);
+    int heard = 0;
+    for (std::size_t i = 0; i < in.size(); ++i)
+        if (std::abs (out.left[i]) + std::abs (out.right[i]) > 1.0e-3f)
+        {
+            ++heard;
+            const auto offset = (i - 27000) % 6000;
+            CHECK (std::min (offset, 6000 - offset) <= 1);
+        }
+    CHECK (heard > 0);
+}
+
+TEST_CASE ("the new controls give the same sound at every buffer size")
+{
+    const auto in = tone (150, 3);
+    for (bool sync : { false, true })
+        for (float pitch : { 0.0f, 3.0f })
+            for (float texture : { 0.0f, 0.7f })
+            {
+                auto p = wet();
+                p.sync = sync;
+                p.pitchSemitones = pitch;
+                p.texture = texture;
+                p.shape = 0.6f;
+                p.reverse = 0.4f;
+                p.memory = 0.7f;
+                p.stretch = 0.5f;
+                p.stretchMs = 700;
+                const auto a = play (p, in, 512).left, b = play (p, in, 37).left;
+                float difference = 0.0f;
+                for (std::size_t i = 0; i < a.size(); ++i)
+                    difference = std::max (difference, std::abs (a[i] - b[i]));
+                if (pitch == 0.0f)
+                    CHECK (difference == 0.0f);
+                else
+                    CHECK (levelDifference (a, b) < 1.0);   // see "output is the same at every buffer size"
+            }
+}
+
+TEST_CASE ("the new controls work while frozen, near the end of the buffer, and with bad values")
+{
+    const auto in = tone (150, 5);
+    nebula::EngineParams p { .sizeMs = 900, .density = 12, .positionMs = 60000, .texture = 1, .mix = 1 };
+    p.reverse = 0.5f;
+    p.memory = 1;
+    p.shape = -1;
+    p.stretch = 0.9f;
+    p.stretchMs = 8000;
+    nebula::GrainEngine e;
+    e.setParams (p);
+    e.prepare ({ .bufferSeconds = 3.0 });
+    const auto out = render (e, in, in, 480, [&] (nebula::GrainEngine& engine, std::size_t at)
+    {
+        p.freeze = at > 96000 && at < 168000;
+        engine.setParams (p);
+    });
+    CHECK (peak (out.left) <= 1.0f);
+    CHECK (rms (out.left, 120000) > 0.01);
+
+    const float bad = std::numeric_limits<float>::quiet_NaN();
+    auto broken = wet();
+    broken.shape = broken.reverse = broken.memory = broken.stretch = broken.stretchMs = bad;
+    CHECK (std::isfinite (rms (play (broken, in).left)));
+}
+
+TEST_CASE ("REVERSE keeps the level steady")
+{
+    for (double hz : { 82.0, 110.0, 440.0, 1000.0 })
+    for (float density : { 2.0f, 5.0f, 8.0f, 32.0f })
+        for (float reverse : { 0.0f, 0.3f, 1.0f })
+        {
+            const auto in = tone (hz, 6);
+            auto p = wet();
+            p.sizeMs = 200;
+            p.density = density;
+            p.reverse = reverse;
+            const double decibels = 20.0 * std::log10 (rms (play (p, in).left, 2 * 48000) / rms (in, 2 * 48000));
+            CAPTURE (hz);
+            CAPTURE (density);
+            CAPTURE (reverse);
+            CHECK (std::abs (decibels) < 4.0);
+        }
+}
+
+TEST_CASE ("DRIFT works together with the base controls")
+{
+    const auto in = withSilence (tone (150, 3), 20);
+    for (bool sync : { false, true })
+        for (bool driftReverse : { false, true })
+        {
+            auto p = wet();
+            p.sync = sync;
+            p.algorithm = nebula::Algorithm::drift;
+            p.drift.reverse = driftReverse;
+            p.shape = -0.5f;
+            p.reverse = 0.5f;
+            p.memory = 0.8f;
+            p.stretch = 0.5f;
+            p.texture = 0.05f;
+            const auto a = play (p, in, 512).left, b = play (p, in, 37).left;
+            CHECK (a == b);
+            CHECK (peak (a) <= 1.0f);
+            CHECK (rms (a) > 0.01);
+            CHECK (rms (a, a.size() - 48000) < 0.01);
+        }
+}

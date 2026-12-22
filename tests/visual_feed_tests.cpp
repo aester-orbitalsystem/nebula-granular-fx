@@ -64,7 +64,7 @@ TEST_CASE ("the picture receives the finished sound and every grain")
     for (const auto& grain : heard.grains)
     {
         CHECK (grain.delaySeconds >= 0.299f);
-        CHECK (grain.delaySeconds <= 0.451f);   // 300 ms, plus up to half of TEXTURE's 300 ms
+        CHECK (grain.delaySeconds <= 0.751f);   // 300 ms, plus up to 450 ms from TEXTURE at half
         leftmost = std::min (leftmost, grain.pan);
         rightmost = std::max (rightmost, grain.pan);
     }

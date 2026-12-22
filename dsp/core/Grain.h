@@ -52,6 +52,14 @@ struct Grain
     float gainRight = 1.0f;
     bool readsHeld = false;
     bool backwards = false;  // reads the same excerpt from its end to its start
+    float peak = 0.5f;       // where the window is loudest: 0 = at the start, 1 = at the end
+
+    // Two halves of a Hann window, one squeezed and one stretched. Mean and energy stay the same.
+    float window (double phase) const
+    {
+        const double p = static_cast<double> (peak);
+        return hannWindow.at (phase < p ? 0.5 * phase / p : 0.5 + 0.5 * (phase - p) / (1.0 - p));
+    }
 
     bool active() const { return age < length; }
 
@@ -69,7 +77,7 @@ struct Grain
         const std::int64_t step = backwards ? -1 : 1;
         for (int i = 0; i < n; ++i, ++age)
         {
-            float w = hannWindow.at (age * windowStep);
+            float w = window (age * windowStep);
             if (fadeRemaining > 0)
             {
                 w *= static_cast<float> (fadeRemaining) / fadeLength;

@@ -104,15 +104,15 @@ TEST_CASE ("SYNC waits for the next grid line when playback starts between two")
 
 TEST_CASE ("TEXTURE does not move grains off the grid")
 {
-    const auto in = constant (3);
+    const auto in = constant (6);
     auto p = synced ("1/64", "1/8");
     p.texture = 1.0f;
     auto e = makeEngine (p);
-    // Each grain can read up to 300 ms back, so ignore the first half second.
+    // Grains can read up to four steps back, so the first second can be silent.
     const auto found = starts (render (e, in, in, 512, play (120)).left);
     REQUIRE (found.size() >= 10);
     for (int s : found)
-        if (s > 24000) CHECK (std::abs (s - 12000 * std::lround (s / 12000.0)) <= 1);
+        if (s > 48000) CHECK (std::abs (s - 12000 * std::lround (s / 12000.0)) <= 1);
 }
 
 TEST_CASE ("grains stay on the grid when the song loops")

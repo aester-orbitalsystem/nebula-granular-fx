@@ -1,10 +1,13 @@
 # Builds the Windows plugin and its installer from this source, on GitHub's own machines.
-# A tag such as v0.1.0-alpha.2 gives the files their version. Nothing is published: download them
-# from the run's page, under "Artifacts".
+# The files are on the run's page, under "Artifacts".
+#
+# To prepare a new release, end a push to main with a commit that adds docs/release-notes-<version>.md. The build
+# then takes that version and puts the files in a draft release. Publishing it stays a person's decision.
 name: Windows
 
 on:
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -21,11 +24,14 @@ jobs:
     timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
     steps:
       - name: Keep line endings as they are in the repository
         run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
+          fetch-tags: true
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,17 +43,7 @@ jobs:
       - name: Choose the version
         id: version
         shell: bash
-        run: |
-          number="$(sed -nE 's/^project\(Nebula VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)"
-          version="$number-dev.$GITHUB_RUN_NUMBER"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            version="${GITHUB_REF_NAME#v}"
-            if [ "${version%%-*}" != "$number" ]; then
-              echo "::error::The tag says $version, but CMakeLists.txt says $number."
-              exit 1
-            fi
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+        run: installer/version.sh "$GITHUB_RUN_NUMBER" | tee -a "$GITHUB_OUTPUT"
 
       # The same compiler family as the first release: clang-cl, here the one that comes with Visual Studio.
       - name: Build
@@ -142,3 +138,25 @@ jobs:
           $remove = Start-Process "$folder\Uninstall.exe" "/S _?=$folder" -Wait -PassThru
           if ($remove.ExitCode -ne 0) { throw "The uninstaller ended with $($remove.ExitCode)" }
           if ((Test-Path $installed) -or (Test-Path $key)) { throw "The uninstaller left something behind" }
+
+  draft:
+    name: Prepare the draft release
+    needs: [plugin, installer, check]
+    if: needs.plugin.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Nebula-${{ needs.plugin.outputs.version }}-Windows
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plugin.outputs.version }}
+        run: installer/draft.sh "$VERSION" release "$GITHUB_SHA"

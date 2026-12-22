@@ -51,7 +51,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The Windows releases are built on Linux with clang. The [manual](docs/manual.md#build-and-test) has the details.
+GitHub builds the Windows installer from this source and tests it; 0.1.0-alpha.1 was built on Linux. The [manual](docs/manual.md#build-and-test) has the details.
 
 ## Licence
 

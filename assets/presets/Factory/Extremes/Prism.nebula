@@ -1,0 +1,32 @@
+{
+  "nebulaPreset": 1,
+  "name": "Prism",
+  "values": {
+    "sync": true,
+    "sizeNote": "1/16",
+    "densityNote": "1/32",
+    "positionNote": "1/16",
+    "texture": 0,
+    "mix": 100,
+    "spread": 45,
+    "algorithm": "Tide",
+    "tideFlowNote": "1/4",
+    "tideRateNote": "1/2",
+    "tideSwell": 100,
+    "tideWaves": 0.6,
+    "width": 140,
+    "freezeMode": "Loop bar",
+    "freezeStart": "1/8",
+    "freezeLength": "1/4",
+    "lfo1Shape": "Sine",
+    "lfo1RateNote": "4 BARS",
+    "lfo1Depth": 100,
+    "outLevel": -3.0
+  },
+  "connections": {
+    "lfo1": {
+      "tideWaves": 70,
+      "shape": 50
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "nebulaPreset": 1,
+  "name": "Call and Orbit",
+  "values": {
+    "sync": true,
+    "sizeNote": "1/4",
+    "densityNote": "1/4",
+    "positionNote": "0",
+    "texture": 0,
+    "mix": 100,
+    "shape": 35,
+    "memory": 30,
+    "algorithm": "Orbit",
+    "orbitRadius": 100,
+    "orbitRateNote": "2 BARS",
+    "orbitGapNote": "1/8D",
+    "orbitPlay": "All 3",
+    "freezeMode": "Loop bar",
+    "freezeStart": "1/8",
+    "freezeLength": "1/4",
+    "lfo1Shape": "Square",
+    "lfo1RateNote": "2 BARS",
+    "lfo1Depth": 100,
+    "outLevel": 3.0
+  },
+  "connections": {
+    "lfo1": {
+      "reverse": 50,
+      "orbitGap": 25
+    }
+  }
+}

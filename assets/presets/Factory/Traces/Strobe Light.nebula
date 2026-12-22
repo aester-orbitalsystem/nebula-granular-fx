@@ -1,0 +1,32 @@
+{
+  "nebulaPreset": 1,
+  "name": "Strobe Light",
+  "values": {
+    "sync": true,
+    "sizeNote": "1/16",
+    "densityNote": "1/16",
+    "positionNote": "0",
+    "texture": 0,
+    "mix": 100,
+    "shape": 70,
+    "spread": 50,
+    "algorithm": "Afterimage",
+    "afterExpose": 45,
+    "afterRateNote": "1/8",
+    "afterLingerNote": "1/4",
+    "afterBlur": 0,
+    "freezeMode": "Loop bar",
+    "freezeStart": "1/8",
+    "freezeLength": "1/4",
+    "lfo1Shape": "Ramp up",
+    "lfo1RateNote": "2 BARS",
+    "lfo1Depth": 100,
+    "outLevel": 1.1
+  },
+  "connections": {
+    "lfo1": {
+      "afterLinger": 50,
+      "spread": 50
+    }
+  }
+}

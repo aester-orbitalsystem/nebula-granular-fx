@@ -1,0 +1,28 @@
+{
+  "nebulaPreset": 1,
+  "name": "Held Breath",
+  "values": {
+    "size": 500,
+    "density": 20,
+    "position": 60,
+    "texture": 10,
+    "mix": 100,
+    "shape": -60,
+    "spread": 30,
+    "algorithm": "Drift",
+    "driftReach": 450,
+    "driftRate": 0.15,
+    "driftWander": 100,
+    "monoLow": 140,
+    "lfo1Shape": "Sine",
+    "lfo1Rate": 0.07,
+    "lfo1Depth": 100,
+    "outLevel": -2.7
+  },
+  "connections": {
+    "lfo1": {
+      "driftRate": 45,
+      "width": 35
+    }
+  }
+}

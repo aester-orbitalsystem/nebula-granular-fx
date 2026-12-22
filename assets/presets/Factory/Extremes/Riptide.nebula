@@ -1,0 +1,31 @@
+{
+  "nebulaPreset": 1,
+  "name": "Riptide",
+  "values": {
+    "size": 240,
+    "density": 20,
+    "position": 200,
+    "texture": 20,
+    "mix": 100,
+    "reverse": 60,
+    "memory": 35,
+    "spread": 60,
+    "algorithm": "Tide",
+    "tideFlow": 1600,
+    "tideRate": 0.22,
+    "tideSwell": 95,
+    "tideWaves": 1.5,
+    "width": 140,
+    "monoLow": 130,
+    "lfo1Shape": "Triangle",
+    "lfo1Rate": 0.05,
+    "lfo1Depth": 100,
+    "outLevel": -3.0
+  },
+  "connections": {
+    "lfo1": {
+      "tideRate": 70,
+      "reverse": 40
+    }
+  }
+}

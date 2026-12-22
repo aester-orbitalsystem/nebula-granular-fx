@@ -1,0 +1,28 @@
+{
+  "nebulaPreset": 1,
+  "name": "Frozen Lake",
+  "values": {
+    "size": 350,
+    "density": 24,
+    "position": 150,
+    "texture": 15,
+    "mix": 100,
+    "algorithm": "Halo",
+    "haloGlow": 100,
+    "haloDiffuse": 4,
+    "haloBloom": 20000,
+    "haloTint": 15,
+    "width": 140,
+    "monoLow": 120,
+    "lfo1Shape": "Sine",
+    "lfo1Rate": 0.045,
+    "lfo1Depth": 100,
+    "outLevel": -0.6
+  },
+  "connections": {
+    "lfo1": {
+      "haloTint": 30,
+      "width": 25
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "nebulaPreset": 1,
+  "name": "Stairwell",
+  "values": {
+    "sync": true,
+    "sizeNote": "1/16",
+    "densityNote": "1/16",
+    "positionNote": "0",
+    "texture": 0,
+    "mix": 100,
+    "shape": 45,
+    "spread": 25,
+    "algorithm": "Drift",
+    "driftReachNote": "1/2",
+    "driftRateNote": "2 BARS",
+    "driftWander": 100,
+    "freezeMode": "Loop bar",
+    "freezeStart": "1/8",
+    "freezeLength": "1/4",
+    "lfo1Shape": "Triangle",
+    "lfo1RateNote": "1 BAR",
+    "lfo1Depth": 100,
+    "outLevel": 2.1
+  },
+  "connections": {
+    "lfo1": {
+      "shape": 35,
+      "pan": 30
+    }
+  }
+}

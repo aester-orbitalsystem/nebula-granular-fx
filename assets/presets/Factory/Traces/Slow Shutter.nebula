@@ -1,0 +1,30 @@
+{
+  "nebulaPreset": 1,
+  "name": "Slow Shutter",
+  "values": {
+    "sync": true,
+    "sizeNote": "1/4",
+    "densityNote": "1/16",
+    "positionNote": "1/16",
+    "texture": 5,
+    "mix": 100,
+    "shape": -30,
+    "algorithm": "Afterimage",
+    "afterExpose": 45,
+    "afterRateNote": "1 BAR",
+    "afterLingerNote": "2 BARS",
+    "afterBlur": 8,
+    "width": 130,
+    "monoLow": 120,
+    "lfo1Shape": "Sine",
+    "lfo1RateNote": "4 BARS",
+    "lfo1Depth": 100,
+    "outLevel": -3.3
+  },
+  "connections": {
+    "lfo1": {
+      "afterBlur": 30,
+      "width": 25
+    }
+  }
+}

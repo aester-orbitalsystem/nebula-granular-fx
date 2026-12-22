@@ -1,0 +1,21 @@
+{
+  "nebulaPreset": 1,
+  "name": "Ember Room",
+  "values": {
+    "size": 45,
+    "density": 8,
+    "position": 15,
+    "texture": 0,
+    "mix": 100,
+    "shape": 25,
+    "spread": 35,
+    "algorithm": "Halo",
+    "haloGlow": 48,
+    "haloDiffuse": 30,
+    "haloBloom": 700,
+    "haloTint": -40,
+    "monoLow": 150,
+    "outLevel": -1.6
+  },
+  "connections": {}
+}

@@ -1,0 +1,27 @@
+{
+  "nebulaPreset": 1,
+  "name": "Binary Star",
+  "values": {
+    "size": 70,
+    "density": 14,
+    "position": 30,
+    "texture": 5,
+    "mix": 100,
+    "algorithm": "Orbit",
+    "orbitRadius": 80,
+    "orbitRate": 0.9,
+    "orbitGap": 12,
+    "orbitResonance": "1:1:1",
+    "monoLow": 180,
+    "lfo1Shape": "Sine",
+    "lfo1Rate": 0.06,
+    "lfo1Depth": 100,
+    "outLevel": -1.4
+  },
+  "connections": {
+    "lfo1": {
+      "orbitRate": 60,
+      "orbitRadius": 20
+    }
+  }
+}

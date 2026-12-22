@@ -9,6 +9,8 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace nebula::visual
@@ -56,11 +58,14 @@ public:
 
     // 0 = full, 1 = reduced, 2 = lowest. draw() lowers it by itself when pictures come too slowly.
     void setQuality (int level);
-    int getQuality() const { return quality; }
 
 private:
     struct Field { int width = 0, height = 0; unsigned texture[2] {}, framebuffer[2] {}; };
-    struct Program { unsigned id = 0; };
+    struct Program
+    {
+        unsigned id = 0;
+        std::vector<std::pair<std::string_view, int>> uniforms;   // the ones asked for so far
+    };
     struct Burst { float x, y, radius, speed, age; };
     struct Shock { float x, y, radius, strength, age, length; };
     struct Place { float x, y, alongX, alongY; };
@@ -83,7 +88,7 @@ private:
     void resize (int width, int height);
     void watchSpeed (float seconds, float expected);
 
-    int uniform (const char* name) const;
+    int uniform (const char* name);   // name is a literal
     void begin (Pass pass, std::initializer_list<Input> inputs);
     void end (Field& target);
 

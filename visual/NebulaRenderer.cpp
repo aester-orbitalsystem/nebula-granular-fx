@@ -279,9 +279,14 @@ void NebulaRenderer::watchSpeed (float seconds, float expected)
 }
 
 //==============================================================================
-int NebulaRenderer::uniform (const char* name) const
+// Asking the driver takes time, so each place is looked up only once.
+int NebulaRenderer::uniform (const char* name)
 {
-    return gl.GetUniformLocation (programs[current].id, name);
+    auto& program = programs[current];
+    for (const auto& [known, place] : program.uniforms)
+        if (known == name)
+            return place;
+    return program.uniforms.emplace_back (name, gl.GetUniformLocation (program.id, name)).second;
 }
 
 void NebulaRenderer::begin (Pass pass, std::initializer_list<Input> inputs)

@@ -60,6 +60,14 @@ inline const juce::ParameterID tideWaves { "tideWaves", 1 };
 
 inline const juce::ParameterID spread { "spread", 1 };
 inline const juce::ParameterID jitter { "jitter", 1 };
+inline const juce::ParameterID range { "range", 1 };
+inline const juce::ParameterID rangeNote { "rangeNote", 1 };
+inline const juce::ParameterID roam { "roam", 1 };
+inline const juce::ParameterID width { "width", 1 };
+inline const juce::ParameterID pan { "pan", 1 };
+inline const juce::ParameterID monoLow { "monoLow", 1 };
+inline const juce::ParameterID inLevel { "inLevel", 1 };
+inline const juce::ParameterID outLevel { "outLevel", 1 };
 inline const juce::ParameterID afterExpose { "afterExpose", 1 };
 inline const juce::ParameterID afterRate { "afterRate", 1 };
 inline const juce::ParameterID afterRateNote { "afterRateNote", 1 };
@@ -78,6 +86,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 // Where the LFOs move a control to now, from 0 to 1 on its own scale. The parameter is the one the control
 // shows: in SYNC, the one in notes.
 float movedByLfos (const juce::RangedAudioParameter&, ModTarget, bool synced, const Modulation&);
+
+// Where a length of time is on a control for RANGE, from 0 to 1. In SYNC the control is in notes.
+float placeOfSeconds (const juce::RangedAudioParameter&, bool synced, double seconds, double secondsPerQuarter);
 
 // Reads the current values without locking, for the audio thread.
 class ParameterReader
@@ -145,6 +156,14 @@ private:
     const std::atomic<float>& freezeMode;
     const std::atomic<float>& spread;
     const std::atomic<float>& jitter;
+    const std::atomic<float>& range;
+    const std::atomic<float>& rangeNote;
+    const std::atomic<float>& roam;
+    const std::atomic<float>& width;
+    const std::atomic<float>& pan;
+    const std::atomic<float>& monoLow;
+    const std::atomic<float>& inLevel;
+    const std::atomic<float>& outLevel;
     const std::atomic<float>& afterExpose;
     const std::atomic<float>& afterRate;
     const std::atomic<float>& afterRateNote;

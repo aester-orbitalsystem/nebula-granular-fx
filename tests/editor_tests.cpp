@@ -364,21 +364,173 @@ TEST_CASE ("closing the window during a drag ends the gesture")
     p.removeListener (&gestures);
 }
 
-// Set NEBULA_SNAPSHOTS to a folder to look at the views.
 TEST_CASE ("a menu in ADV chooses what FREEZE does")
 {
     Window w;
     w.editor->showAdv (true);
-    CHECK (w.control ("freezeMode").getParentComponent() == w.control ("shape").getParentComponent());
+    CHECK (w.control ("freezeMode").getParentComponent() == w.control ("roam").getParentComponent());
     CHECK (w.shown (nebula::id::freezeMode) == "Hold");
     auto& p = w.processor.parameter (nebula::id::freezeMode);
     p.setValueNotifyingHost (p.getValueForText ("Loop bar"));
     CHECK (w.shown (nebula::id::freezeMode) == "Loop bar");
 }
 
+namespace
+{
+void set (Window& w, const juce::ParameterID& id, const char* text)
+{
+    auto& p = w.processor.parameter (id);
+    p.setValueNotifyingHost (p.getValueForText (text));
+}
+
+// Plays a pulsing chord, or silence, while the window keeps drawing.
+void playSound (Window& w, double seconds, float level)
+{
+    juce::AudioBuffer<float> audio (2, 480);
+    juce::MidiBuffer midi;
+    static int time = 0;
+    for (int block = 0; block < juce::roundToInt (100.0 * seconds); ++block)
+    {
+        for (int i = 0; i < 480; ++i, ++time)
+        {
+            const double t = time / 48000.0;
+            const double pulse = std::exp (-3.0 * std::fmod (t, 0.6));
+            for (int c = 0; c < 2; ++c)
+                audio.setSample (c, i, level * static_cast<float> (pulse * (std::sin (1382.0 * t) + std::sin ((2073.0 + 3.0 * c) * t))));
+        }
+        w.processor.processBlock (audio, midi);
+        w.editor->showModulation();
+        if (block % 3 == 2)
+            w.editor->showSound (0.03f);
+    }
+}
+
+// How much a part of the window changes between two pictures.
+int differences (const juce::Image& a, const juce::Image& b, juce::Rectangle<int> area)
+{
+    int count = 0;
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
+            count += a.getPixelAt (x, y) != b.getPixelAt (x, y) ? 1 : 0;
+    return count;
+}
+}
+
+TEST_CASE ("ADV shows the grains while there is sound, and is still in silence")
+{
+    Window w;
+    w.processor.prepareToPlay (48000, 480);
+    w.editor->showAdv (true);
+    set (w, nebula::id::jitter, "50");
+    const auto picture = [&] { return w.editor->createComponentSnapshot (w.editor->getLocalBounds()); };
+    const auto panel = [&] (const char* id) { return w.editor->getLocalArea (w.control (id).getParentComponent(), w.control (id).getParentComponent()->getLocalBounds()); };
+    // The upper part of three panels, where the pictures are.
+    const auto grain = panel ("shape").withTrimmedBottom (100), position = panel ("roam").withTrimmedBottom (100), spatial = panel ("width").withTrimmedBottom (100);
+
+    playSound (w, 1.0, 0.3f);
+    const auto first = picture();
+    playSound (w, 0.3, 0.3f);
+    const auto second = picture();
+    CHECK (differences (first, second, grain) > 200);
+    CHECK (differences (first, second, position) > 100);
+    CHECK (differences (first, second, spatial) > 20);
+
+    playSound (w, 6.0, 0.0f);
+    const auto third = picture();
+    playSound (w, 0.3, 0.0f);
+    CHECK (differences (third, picture(), grain) == 0);
+}
+
+TEST_CASE ("grains are reported only while ADV is open")
+{
+    Window w;
+    w.processor.prepareToPlay (48000, 480);
+    auto& feed = w.processor.visualFeed();
+    CHECK_FALSE (feed.wantsGrains());
+    w.editor->showAdv (true);
+    CHECK (feed.wantsGrains());
+    w.editor->showAdv (false);
+    CHECK_FALSE (feed.wantsGrains());
+    w.editor->showAdv (true);
+    w.editor.reset();
+    CHECK_FALSE (feed.wantsGrains());
+}
+
+TEST_CASE ("TEXTURE marks what it adds to SPREAD, JITTER and RANGE")
+{
+    Window w;
+    w.processor.prepareToPlay (48000, 480);
+    w.editor->showAdv (true);
+    set (w, nebula::id::texture, "0");
+    playSound (w, 0.1, 0.1f);
+    for (const char* id : { "spread", "jitter", "range" })
+        CHECK (w.value (id).live() < 0.0f);
+    set (w, nebula::id::texture, "50");
+    set (w, nebula::id::spread, "20");
+    set (w, nebula::id::range, "100");
+    playSound (w, 0.1, 0.1f);
+    CHECK (w.value ("spread").live() == doctest::Approx (0.7));
+    CHECK (w.value ("jitter").live() == doctest::Approx (0.5));
+    const auto& range = w.processor.parameter (nebula::id::range);
+    CHECK (range.convertFrom0to1 (w.value ("range").live()) == doctest::Approx (550).epsilon (0.01));   // 450 ms from TEXTURE
+}
+
+TEST_CASE ("the LFO tabs show one LFO at a time")
+{
+    Window w;
+    CHECK (w.control ("lfo1Rate").isVisible());
+    CHECK_FALSE (w.control ("lfo2Rate").isVisible());
+    dynamic_cast<juce::Button&> (w.control ("LFO 2")).setToggleState (true, juce::sendNotificationSync);
+    CHECK_FALSE (w.control ("lfo1Rate").isVisible());
+    CHECK (w.control ("lfo2Rate").isVisible());
+    CHECK (w.control ("lfo2Target").isVisible());
+    dynamic_cast<juce::Button&> (w.control ("LFO 1")).setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.control ("lfo1Rate").isVisible());
+}
+
+TEST_CASE ("IN and OUT start at 0 dB, 70 % up, and a click does not move them")
+{
+    Window w;
+    for (const char* id : { "inLevel", "outLevel" })
+    {
+        auto& bar = w.value (id);
+        CHECK (bar.text() == "0.0 dB");
+        CHECK (bar.proportion() == doctest::Approx (0.7f).epsilon (0.001));
+        Window::drag (bar, { 36, 100 }, { 0, 0 });
+        CHECK (bar.text() == "0.0 dB");
+        Window::drag (bar, { 36, 300 }, { 0, 554 });
+        CHECK (bar.proportion() == 0.0f);
+        CHECK (bar.text().startsWith ("-"));
+        bar.mouseDoubleClick (Window::mouse (bar, { 36, 100 }));
+        CHECK (bar.text() == "0.0 dB");
+    }
+    set (w, nebula::id::inLevel, "-60");
+    CHECK (w.processor.settings().inGain == 0.0f);
+    set (w, nebula::id::outLevel, "6");
+    CHECK (w.processor.settings().outGain == doctest::Approx (1.995f).epsilon (0.001));
+}
+
+TEST_CASE ("the new settings are neutral in a new project, and SYNC gives RANGE a note")
+{
+    Window w;
+    const auto s = w.processor.settings();
+    CHECK ((s.spread == 0.0f && s.jitter == 0.0f && s.rangeMs == 0.0f && s.rangeNote.inQuarters (4.0) == 0.0 && s.roam == 0.0f));
+    CHECK ((s.width == 1.0f && s.pan == 0.0f && s.monoLowHz == 0.0f && s.inGain == 1.0f && s.outGain == 1.0f));
+    CHECK (w.value ("monoLow").text() == "OFF");
+    CHECK (w.value ("pan").text() == "C");
+    set (w, nebula::id::pan, "-30");
+    CHECK (w.value ("pan").text() == "L 30");
+    set (w, nebula::id::sync, "On");
+    CHECK (w.value ("range").text() == "0");
+    set (w, nebula::id::rangeNote, "1/4");
+    CHECK (w.processor.settings().rangeNote.inQuarters (4.0) == doctest::Approx (1.0));
+}
+
+// Set NEBULA_SNAPSHOTS to a folder to look at the views.
 TEST_CASE ("the views draw")
 {
     Window w;
+    w.processor.prepareToPlay (48000, 480);
     const auto folder = juce::SystemStats::getEnvironmentVariable ("NEBULA_SNAPSHOTS", {});
     const auto save = [&] (const juce::String& name)
     {
@@ -397,6 +549,12 @@ TEST_CASE ("the views draw")
     w.processor.parameter (nebula::id::lfo (2, "Shape")).setValueNotifyingHost (0.5f);
     w.editor->showAdv (true);
     save ("adv");
+    set (w, nebula::id::spread, "30");
+    set (w, nebula::id::jitter, "30");
+    set (w, nebula::id::range, "340");
+    set (w, nebula::id::reverse, "20");
+    set (w, nebula::id::lfo (2, "Target"), "Size");
+    playSound (w, 5.0, 0.3f);
     choose (w, "Drift");
     save ("adv-drift");
     choose (w, "Orbit");

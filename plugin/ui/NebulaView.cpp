@@ -143,7 +143,7 @@ void NebulaView::renderOpenGL()
     }
     const int started = feed.readGrains (events.data(), static_cast<int> (events.size()));
     std::transform (events.begin(), events.begin() + started, grains.begin(),
-                    [] (const GrainEvent& e) { return visual::GrainStart { e.delaySeconds, e.pan }; });
+                    [] (const GrainEvent& e) { return visual::GrainStart { e.delaySeconds, juce::jlimit (-1.0f, 1.0f, e.pan) }; });
 
     // Setting it again would undo the nebula's own adjustment to a slow graphics card.
     if (const auto wanted = quality.load(); std::exchange (usedQuality, wanted) != wanted)

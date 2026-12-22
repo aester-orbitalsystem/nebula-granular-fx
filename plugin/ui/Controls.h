@@ -43,6 +43,43 @@ private:
     float travel() const;
 };
 
+// From white to violet along a control's travel.
+juce::Colour valueColour (float travelled);
+
+// IN or OUT: an upright bar with its name below, or its value while it is in use. A click alone never moves it,
+// because a jump in level could be loud.
+class LevelBar final : public ValueControl
+{
+public:
+    LevelBar (const juce::String& title, juce::RangedAudioParameter&);
+    bool hitTest (int x, int y) override;
+    void paint (juce::Graphics&) override;
+
+    static constexpr int width = 72, height = 610;
+
+protected:
+    float dragged (juce::Point<float> distance) const override;
+};
+
+// Two buttons in one box, to choose what a panel shows. Not a parameter.
+class Tabs final : public juce::Component
+{
+public:
+    Tabs (const juce::String& first, const juce::String& second);
+    int chosen() const { return second.getToggleState() ? 1 : 0; }
+    std::function<void()> onChange;
+    void resized() override;
+
+private:
+    class Tab final : public juce::Button
+    {
+    public:
+        explicit Tab (const juce::String& name) : Button (name) {}
+        void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+    };
+    Tab first, second;
+};
+
 // Shows the current choice of a parameter and opens a menu of the others.
 class ChoiceBox final : public juce::Button
 {

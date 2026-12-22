@@ -85,7 +85,11 @@ juce::String ValueControl::text() const
 void ValueControl::showModulation (const Modulation& modulation, const std::array<bool, numModTargets>& moved)
 {
     const bool isMoved = target != ModTarget::off && moved[static_cast<std::size_t> (target)];
-    const float now = isMoved ? movedByLfos (parameter(), target, synced && second != nullptr, modulation) : -1.0f;
+    showLive (isMoved ? movedByLfos (parameter(), target, synced && second != nullptr, modulation) : -1.0f);
+}
+
+void ValueControl::showLive (float now)
+{
     if (std::abs (now - liveValue) < 0.001f)
         return;
     liveValue = now;

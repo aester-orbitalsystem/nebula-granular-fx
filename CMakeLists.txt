@@ -82,8 +82,11 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/NebulaEditor.cpp
     plugin/NebulaProcessor.cpp
     plugin/Parameters.cpp
+    plugin/ui/AdvView.cpp
+    plugin/ui/AlgorithmPanel.cpp
     plugin/ui/Controls.cpp
     plugin/ui/NebulaView.cpp
+    plugin/ui/Panel.cpp
     plugin/ui/Theme.cpp
     plugin/ui/ValueControl.cpp
     plugin/ui/Views.cpp)

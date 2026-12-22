@@ -28,6 +28,7 @@ public:
     // Which LFO target this control is. While an LFO moves it, live() is where to, and otherwise it is negative.
     void setModTarget (ModTarget t) { target = t; }
     void showModulation (const Modulation&, const std::array<bool, numModTargets>& moved);
+    void showLive (float place);   // the same, worked out elsewhere
     float live() const { return liveValue; }
 
     // Hovered, focused or being dragged.

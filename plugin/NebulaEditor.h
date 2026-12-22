@@ -1,6 +1,7 @@
 #pragma once
 
 #include "NebulaProcessor.h"
+#include "ui/AdvView.h"
 #include "ui/NebulaView.h"
 #include "ui/Views.h"
 
@@ -21,10 +22,11 @@ public:
     void setWindowPercent (int percent);
     void setNebulaMode (NebulaMode);
     void showModulation();   // moves the marks of the controls that an LFO moves
+    void showSound (float seconds);   // moves the pictures in ADV
 
 private:
     void showSettings();
-    void timerCallback() override { showModulation(); }
+    void timerCallback() override;
 
     NebulaProcessor& processor;
     juce::SharedResourcePointer<Typefaces> typefaces;
@@ -35,6 +37,7 @@ private:
     MainView main;
     AdvView adv;
     juce::ParameterAttachment sync;
+    double lastPicture = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NebulaEditor)
 };

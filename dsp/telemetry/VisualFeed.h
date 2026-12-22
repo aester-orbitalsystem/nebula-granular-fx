@@ -53,7 +53,7 @@ private:
 struct GrainEvent
 {
     float delaySeconds = 0.0f;   // how far back it reads: from now, or from the freeze point
-    float pan = 0.0f;            // -1 = left, 1 = right
+    float pan = 0.0f;            // -1 = left, 1 = right. WIDTH can move it further out.
     float seconds = 0.0f;        // how long it lasts
     float level = 1.0f;          // 1, or less for the quieter grains of JITTER
     bool backwards = false;

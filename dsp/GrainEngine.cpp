@@ -965,7 +965,7 @@ void GrainEngine::reportGrain (double delay, float place, int length, float leve
     if (feed == nullptr || ! (feed->wantsData() || feed->wantsGrains()))
         return;
     const double added = recorder.isFrozen() && holds() ? 0.0 : wetDelay();
-    feed->grainStarted ({ static_cast<float> ((delay + added) / config.sampleRate), std::clamp (width * place + pan, -1.0f, 1.0f),
+    feed->grainStarted ({ static_cast<float> ((delay + added) / config.sampleRate), width * place * (1.0f - std::abs (pan)) + pan,
                           static_cast<float> (length / config.sampleRate), level, backwards }, isPlain);
 }
 

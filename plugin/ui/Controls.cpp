@@ -1,5 +1,7 @@
 #include "Controls.h"
 
+#include "Formats.h"
+
 namespace nebula::ui
 {
 
@@ -17,11 +19,10 @@ void strokeIcon (juce::Graphics& g, const char* svg, juce::Rectangle<float> area
                   juce::AffineTransform::scale (scale).translated (area.getTopLeft()));
 }
 
-// From white to violet along a control's travel.
-juce::Colour valueColour (float travelled) { return colour::ringLow.interpolatedWith (colour::accent, travelled); }
-
 juce::Colour brighterWhen (bool highlighted, juce::Colour c) { return highlighted ? c.brighter (0.25f) : c; }
 }
+
+juce::Colour valueColour (float travelled) { return colour::ringLow.interpolatedWith (colour::accent, travelled); }
 
 Knob::Knob (const juce::String& title, juce::RangedAudioParameter& p, Format format, Style s)
     : ValueControl (title, p, std::move (format)), style (s)
@@ -64,9 +65,10 @@ void Knob::paint (juce::Graphics& g)
 
     if (live() >= 0.0f)
     {
-        const auto mark = centre.getPointOnCircumference (34.0f * unit, startAngle + sweep * live());
+        const float size = style.valueAlwaysVisible ? 6.0f : 8.0f;   // it must not touch the value
+        const auto mark = centre.getPointOnCircumference ((style.valueAlwaysVisible ? 32.5f : 34.0f) * unit, startAngle + sweep * live());
         g.setColour (colour::focus);
-        g.fillEllipse (juce::Rectangle<float> { 8.0f, 8.0f }.withCentre (mark));
+        g.fillEllipse (juce::Rectangle<float> { size, size }.withCentre (mark));
     }
 
     if (style.valueAlwaysVisible || isInUse())
@@ -119,6 +121,66 @@ void MixSlider::paint (juce::Graphics& g)
         g.fillEllipse (juce::Rectangle<float> { 8.0f, 8.0f }.withCentre ({ barMargin + live() * travel(), area.getBottom() - 4.0f }));
     }
     drawFocus (g, *this, area, 4.0f);
+}
+
+LevelBar::LevelBar (const juce::String& title, juce::RangedAudioParameter& p) : ValueControl (title, p, inDecibels) {}
+
+float LevelBar::dragged (juce::Point<float> distance) const { return -distance.y / (static_cast<float> (height) - 56.0f); }
+
+bool LevelBar::hitTest (int x, int) { return std::abs (x - width / 2) <= 20; }
+
+void LevelBar::paint (juce::Graphics& g)
+{
+    constexpr float centre = 0.5f * width, top = 10.0f, travel = height - 56.0f, bottom = top + travel;
+    const auto bar = [&] (float to, juce::Colour c)
+    {
+        g.setColour (c);
+        g.fillRoundedRectangle (centre - 0.5f * barThickness, bottom - to * travel - 0.5f * barThickness, barThickness, to * travel + barThickness, 0.5f * barThickness);
+    };
+    bar (1.0f, colour::ring);
+    if (proportion() > 0.002f)
+        bar (proportion(), valueColour (proportion()));
+    drawText (g, isInUse() ? text() : getTitle(), textFont (15.0f, isInUse() ? 0.0f : 0.1f), colour::ink, { 0.0f, bottom + 18.0f, width, 24.0f });
+    if (hasKeyboardFocus (false))
+        drawFocus (g, *this, juce::Rectangle<float> { 24.0f, travel + 20.0f }.withCentre ({ centre, 0.5f * (top + bottom) }), 6.0f);
+}
+
+Tabs::Tabs (const juce::String& a, const juce::String& b) : first (a), second (b)
+{
+    for (auto* tab : { &first, &second })
+    {
+        tab->setComponentID (tab->getName());
+        tab->setTitle (tab->getName());
+        tab->setMouseClickGrabsKeyboardFocus (false);
+        tab->setClickingTogglesState (true);
+        tab->setRadioGroupId (1);
+        addAndMakeVisible (tab);
+    }
+    first.setToggleState (true, juce::dontSendNotification);
+    second.onStateChange = [this, last = 0] () mutable
+    {
+        if (std::exchange (last, chosen()) != chosen())
+            juce::NullCheckedInvocation::invoke (onChange);
+    };
+}
+
+void Tabs::resized()
+{
+    auto area = getLocalBounds();
+    first.setBounds (area.removeFromLeft (getWidth() / 2));
+    second.setBounds (area);
+}
+
+void Tabs::Tab::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    const bool on = getToggleState();
+    g.setColour (on ? colour::accentFill : colour::field);
+    g.fillRoundedRectangle (area, 6.0f);
+    g.setColour (on ? colour::accent : colour::line);
+    g.drawRoundedRectangle (area.reduced (0.5f), 6.0f, 1.0f);
+    drawText (g, getName(), textFont (15.0f, 0.03f), on ? colour::ink : brighterWhen (highlighted, colour::muted), area);
+    drawFocus (g, *this, area, 6.0f);
 }
 
 ChoiceBox::ChoiceBox (const juce::String& title, juce::RangedAudioParameter& p, juce::LookAndFeel& menuLook)

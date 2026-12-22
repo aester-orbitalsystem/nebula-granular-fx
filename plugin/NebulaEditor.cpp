@@ -70,8 +70,22 @@ void NebulaEditor::showModulation()
     const auto modulation = processor.visualFeed().modulation();
     main.showModulation (modulation, moved);
     adv.showModulation (modulation, moved);
-    adv.showSatellites (processor.visualFeed().satellites());
-    adv.showImages (processor.visualFeed().images());
+}
+
+void NebulaEditor::showSound (float seconds)
+{
+    if (adv.isVisible())
+        adv.advance (seconds);
+}
+
+void NebulaEditor::timerCallback()
+{
+    showModulation();
+    // Half as often is enough for the pictures.
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    if (now - lastPicture < 28.0)
+        return;
+    showSound (juce::jmin (0.25f, static_cast<float> (0.001 * (now - std::exchange (lastPicture, now)))));
 }
 
 void NebulaEditor::resized()

@@ -51,6 +51,21 @@ std::unique_ptr<juce::AudioParameterFloat> number (const juce::ParameterID& para
 
 namespace
 {
+constexpr float silentDb = -60.0f;
+
+// From silence to +12 dB, with 0 dB at 70 % of the travel.
+std::unique_ptr<juce::AudioParameterFloat> level (const juce::ParameterID& parameter, const juce::String& name)
+{
+    juce::NormalisableRange<float> values { silentDb, 12.0f, 0.1f };
+    values.skew = std::log (0.7f) / std::log (60.0f / 72.0f);
+    return std::make_unique<juce::AudioParameterFloat> (
+        parameter, name, values, 0.0f,
+        juce::AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction (
+            [] (float db, int) { return db <= silentDb ? juce::String ("-inf") : juce::String (db, 1); }));
+}
+
+float gainOf (float db) { return db <= silentDb ? 0.0f : std::pow (10.0f, db / 20.0f); }
+
 // The choices are the note divisions, in order. "from" is the first one, or withZero to put "0" in front.
 constexpr int withZero = -1;
 constexpr int quarterNote = 11;
@@ -108,7 +123,7 @@ float indexOfNote (double quarters, int from = 0)
 namespace
 {
 // In the order of ModTarget and LfoShape. Add new ones at the end, because projects store the index.
-const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap", "Glow", "Diffuse", "Tint", "Flow", "Swell", "Waves", "Expose", "Blur", "Spread", "Jitter" };
+const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap", "Glow", "Diffuse", "Tint", "Flow", "Swell", "Waves", "Expose", "Blur", "Spread", "Jitter", "Range", "Roam", "Width", "Pan" };
 const juce::StringArray algorithmNames { "Off", "Drift", "Orbit", "Halo", "Tide", "Afterimage" };   // in the order of Algorithm
 const juce::StringArray resonanceNames { "1:1:1", "1:2:4", "2:3:4" };   // in the order of Resonance
 const juce::StringArray shapeNames { "Sine", "Triangle", "Ramp up", "Ramp down", "Square" };
@@ -176,6 +191,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         std::make_unique<juce::AudioParameterChoice> (id::freezeMode, "Freeze Mode", juce::StringArray { "Hold", "Loop bar" }, 0),
         number (id::spread, "Spread", { 0.0f, 100.0f, 0.1f }, 0.0f, "%"),
         number (id::jitter, "Jitter", { 0.0f, 100.0f, 0.1f }, 0.0f, "%"),
+        number (id::range, "Range", range (0.0f, 2000.0f, 300.0f, 0.1f), 0.0f, "ms"),
+        notes (id::rangeNote, "Range (Sync)", "0", withZero),
+        number (id::roam, "Roam", { 0.0f, 100.0f, 0.1f }, 0.0f, "%"),
+        number (id::width, "Width", { 0.0f, 200.0f, 0.1f }, 100.0f, "%"),
+        number (id::pan, "Pan", { -100.0f, 100.0f, 0.1f }, 0.0f, "%"),
+        // The lowest place is off.
+        std::make_unique<juce::AudioParameterFloat> (
+            id::monoLow, "Mono Low", range (StereoField::lowestHz, StereoField::highestHz, 120.0f, 1.0f), StereoField::lowestHz,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction (
+                [] (float hz, int) { return hz <= StereoField::lowestHz ? juce::String ("Off") : juce::String (juce::roundToInt (hz)); })),
+        level (id::inLevel, "In"),
+        level (id::outLevel, "Out"),
         number (id::afterExpose, "Afterimage Expose", { 0.0f, 100.0f, 0.1f }, 68.0f, "%"),
         number (id::afterRate, "Afterimage Rate", range (0.1f, 4.0f, 1.0f, 0.001f), 1.1f, "Hz", 2),
         notes (id::afterRateNote, "Afterimage Rate (Sync)", "1/4D", eighthNote),
@@ -223,9 +250,21 @@ float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool s
         case ModTarget::blur:     return place (value + 100.0f * m.blur);
         case ModTarget::spread:   return place (value + 100.0f * m.spread);
         case ModTarget::jitter:   return place (value + 100.0f * m.jitter);
+        case ModTarget::range:    return synced ? placeOfNote (quarters (withZero) * std::round (4.0f * scale (m.range)) / 4.0, withZero) : place (value * scale (m.range));
+        case ModTarget::roam:     return place (value + 100.0f * m.roam);
+        case ModTarget::width:    return place (value + 100.0f * m.width);
+        case ModTarget::pan:      return place (value + 100.0f * m.pan);
         case ModTarget::off:      break;
     }
     return p.getValue();
+}
+
+float placeOfSeconds (const juce::RangedAudioParameter& p, bool synced, double seconds, double secondsPerQuarter)
+{
+    const auto& range = p.getNormalisableRange();
+    if (synced)
+        return juce::jlimit (0.0f, 1.0f, indexOfNote (seconds / juce::jmax (0.01, secondsPerQuarter), withZero) / range.end);
+    return p.convertTo0to1 (juce::jlimit (range.start, range.end, static_cast<float> (1000.0 * seconds)));
 }
 
 ParameterReader::LfoReader::LfoReader (juce::AudioProcessorValueTreeState& state, int number)
@@ -294,6 +333,14 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
       freezeMode (*state.getRawParameterValue (id::freezeMode.getParamID())),
       spread (*state.getRawParameterValue (id::spread.getParamID())),
       jitter (*state.getRawParameterValue (id::jitter.getParamID())),
+      range (*state.getRawParameterValue (id::range.getParamID())),
+      rangeNote (*state.getRawParameterValue (id::rangeNote.getParamID())),
+      roam (*state.getRawParameterValue (id::roam.getParamID())),
+      width (*state.getRawParameterValue (id::width.getParamID())),
+      pan (*state.getRawParameterValue (id::pan.getParamID())),
+      monoLow (*state.getRawParameterValue (id::monoLow.getParamID())),
+      inLevel (*state.getRawParameterValue (id::inLevel.getParamID())),
+      outLevel (*state.getRawParameterValue (id::outLevel.getParamID())),
       afterExpose (*state.getRawParameterValue (id::afterExpose.getParamID())),
       afterRate (*state.getRawParameterValue (id::afterRate.getParamID())),
       afterRateNote (*state.getRawParameterValue (id::afterRateNote.getParamID())),
@@ -357,7 +404,15 @@ EngineParams ParameterReader::read() const
                              .lingerNote = lingerAt (afterLingerNote) },
              .freezeLoops = freezeMode > 0.5f,
              .spread = spread / 100.0f,
-             .jitter = jitter / 100.0f };
+             .jitter = jitter / 100.0f,
+             .rangeMs = range,
+             .rangeNote = noteAt (rangeNote, withZero),
+             .roam = roam / 100.0f,
+             .width = width / 100.0f,
+             .pan = pan / 100.0f,
+             .monoLowHz = monoLow <= StereoField::lowestHz ? 0.0f : monoLow.load(),
+             .inGain = gainOf (inLevel),
+             .outGain = gainOf (outLevel) };
 }
 
 } // namespace nebula

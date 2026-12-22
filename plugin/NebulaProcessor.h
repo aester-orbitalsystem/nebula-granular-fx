@@ -34,6 +34,7 @@ public:
 
     // For the window.
     juce::RangedAudioParameter& parameter (const juce::ParameterID&) const;
+    nebula::EngineParams settings() const { return parameters.read(); }
     double hostTempo() const { return tempo; }        // 0 until the host reports one
     nebula::VisualFeed& visualFeed() { return feed; }
     std::atomic<int> windowWidth { 0 };               // saved with the project; 0 = never opened

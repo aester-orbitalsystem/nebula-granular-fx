@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 12: the grain engine with SHAPE, REVERSE, MEMORY and STRETCH, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE), and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
+This is stage 13: the grain engine with its GRAIN ENGINE, POSITION and SPATIAL panels, IN and OUT levels, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE), and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
 
 ## Build and test
 
@@ -62,6 +62,10 @@ The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed
 | PITCH | Transposes the whole processed sound. Grains have no pitch of their own, and the dry signal is never transposed |
 | FREEZE | Holds the moment heard when it is pressed, or repeats the last bar. A menu in ADV chooses. Recording continues, so release returns to the live input |
 | TEXTURE | Irregular timing, up to 1.5 s of extra delay, varied grain lengths and levels, and stereo spread |
+| SPREAD, JITTER, RANGE | Parts of TEXTURE on their own: stereo place; uneven lengths, levels and starts; and how much further back than POSITION grains read. TEXTURE adds to all three |
+| ROAM | The place where grains read moves slowly by itself, by up to 2 s in FREE and 1 bar in SYNC. It is not random. FREEZE on HOLD stops it |
+| WIDTH, PAN, MONO LOW | The stereo image of the processed sound. PAN folds one side into the other, so nothing is lost. MONO LOW centres everything below it |
+| IN, OUT | Level before the recording and the dry signal, and after MIX. The lowest place is silence. While either is above 0 dB, a limiter keeps the output below full scale |
 | SHAPE | The window of each grain, from a swell (-100 %) through even (0) to a sharp attack (100 %) |
 | REVERSE | Share of the grains that read their excerpt from its end to its start |
 | MEMORY | How much of the grains is recorded again. Each pass is softer, darker and more diffuse. The return pauses while frozen |
@@ -80,12 +84,14 @@ With LOOP BAR, FREEZE repeats the last bar before the press, with a 20 ms crossf
 
 ### SYNC
 
-SIZE, DENSITY and POSITION each have a second value in notes, from 1/64 to 4 BARS, with dotted (D) and triplet (T) notes from 1/32 to 1/2. SYNC chooses which set is in use, so switching it never loses a setting. PITCH, TEXTURE and MIX stay continuous.
+SIZE, DENSITY, POSITION and RANGE each have a second value in notes, from 1/64 to 4 BARS, with dotted (D) and triplet (T) notes from 1/32 to 1/2. SYNC chooses which set is in use, so switching it never loses a setting. PITCH, TEXTURE and MIX stay continuous.
 
 - DENSITY becomes the time from one grain to the next. When SIZE is shorter than DENSITY, there is silence between grains and a clear rhythm.
 - Grains follow the song position, so they stay on the grid through loops, jumps and tempo changes. Bars follow the time signature.
 - When the song is stopped, the grid continues at the last tempo. Without a tempo from the host, it uses 120 BPM in 4/4.
 - TEXTURE goes back by up to four whole steps of DENSITY and changes level and stereo place, but not when grains start or how long they are.
+- RANGE goes back by whole steps too. JITTER itself makes lengths uneven, but not starts.
+- ROAM moves by whole steps and repeats every 8 bars.
 - With PITCH in use, grains start early to make up for the transposer's delay. The first grain after pressing play can be late by up to 150 ms.
 - With FREEZE on HOLD, grains 60 ms or more apart repeat the same frozen moment.
 - A SIZE or POSITION too long for the buffer is halved until it fits. If more than 64 grains would overlap, grains start on every second line, or every fourth, and so on.
@@ -179,13 +185,13 @@ A new algorithm changes what `GrainEngine::nextShift()` returns when a grain sta
 
 ### Modulation
 
-Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GAP, GLOW, DIFFUSE, TINT, FLOW, SWELL, WAVES, EXPOSE or BLUR. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
+Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GAP, GLOW, DIFFUSE, TINT, FLOW, SWELL, WAVES, EXPOSE, BLUR, SPREAD, JITTER, RANGE, ROAM, WIDTH or PAN. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
 
 | Target | At 100% depth, in FREE | In SYNC |
 | --- | --- | --- |
 | SIZE, DENSITY | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25% depth nothing moves |
-| POSITION, REACH, GAP, FLOW, WAVES | From 0 to twice the value, within the control's range | The same. POSITION, GAP and FLOW move in steps of a quarter of their value |
-| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL, EXPOSE, BLUR | Up to 100 points up and down | The same |
+| POSITION, RANGE, REACH, GAP, FLOW, WAVES | From 0 to twice the value, within the control's range | The same. POSITION, RANGE, GAP and FLOW move in steps of a quarter of their value |
+| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL, EXPOSE, BLUR, SPREAD, JITTER, ROAM, WIDTH, PAN | Up to 100 points up and down | The same |
 
 RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation. PITCH is not a target yet.
 
@@ -200,8 +206,8 @@ Grain settings are fixed when a grain starts. The output is identical at every h
 - `dsp/spectrum` Fourier transform and work splitting for HALO and TIDE
 - `dsp/scheduler` grain timing, the song grid and seeded random values
 - `dsp/modulation` LFOs
-- `dsp/output` global transpose, mix ramp and safety limiter
-- `dsp/telemetry` what the engine reports to the nebula
+- `dsp/output` global transpose, stereo image, level ramps and safety limiter
+- `dsp/telemetry` what the engine reports to the nebula and to ADV
 - `plugin` VST3 plugin, built with JUCE. `plugin/ui` holds the views and controls, with every colour and font in `Theme`
 - `visual` the nebula, in C++ and OpenGL without JUCE. See its own README
 - `assets/fonts` Inter and Gilda Display, built into the plugin

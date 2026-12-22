@@ -69,18 +69,22 @@ private:
     void begin (Pass pass, std::initializer_list<Input> inputs);
     void end (Field& target);
 
+    static float distance (const GrainStart& grain);
+    void follow (std::span<const GrainStart> grains, const Controls& controls, float seconds);
     Controls glide (const Controls& knobs, float seconds);
     void advance (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds);
-    Place place (int formation, float along, float part, const std::array<float, 4>& timbre) const;
+    Place place (int formation, float along, float part, const std::array<float, 4>& timbre, float read) const;
     Shape shape (const std::array<float, 4>& timbre) const;
     Place structure (int formation, float along, float part, const std::array<float, 4>& timbre) const;
-    void drop (const Hearing& sound, int band, float amount, float scatter, float pan, float grow);
+    void drop (const Hearing& sound, int band, float amount, float scatter, float pan, float grow, float read = -1.0f);
     int pickBand (const Hearing& sound, float total);
     int pickFormation();
     float random();
     float bell() { return random() + random() + random() - 1.5f; }
 
     static constexpr int maxDrops = 48, maxBursts = 6;
+    static constexpr size_t columns = 32;
+    static constexpr float usualBack = 0.368f;   // POSITION at 200 ms
 
     Gl gl;
     std::string problem;
@@ -93,7 +97,10 @@ private:
 
     float aspect = 4.0f, step = 0.016f, time = 20.0f, turn = 0.0f, motion = 1.0f;
     float eyeX = 0.0f, eyeY = 0.0f, heat = 0.0f, breath = 0.0f, learned = 0.0f;
-    float scale = 0.5f, past = 0.22f;   // SIZE and POSITION as the matter sees them, 0 to 1
+    float scale = 0.5f;   // SIZE as the matter sees it, 0 to 1
+    float wanted = usualBack, halfwayBack = usualBack, back = usualBack, backBefore = usualBack;   // POSITION, and a few seconds ago
+    std::array<float, columns> reading {}, trace {};   // where the grains read, and where they did
+    std::array<float, columns * 2> zones {};
     std::array<float, 5> halfway {}, settled {};   // SIZE, DENSITY, TEXTURE, MIX and PITCH on their way to the knobs
     bool gliding = false;
     float slowness = 1.0f;

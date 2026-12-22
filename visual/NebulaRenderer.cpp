@@ -327,8 +327,9 @@ int NebulaRenderer::pickFormation()
     return formation;
 }
 
-// Where a formation places matter, after SIZE and POSITION. along runs along the structure and part picks a piece of it, both 0 to 1.
-NebulaRenderer::Place NebulaRenderer::place (int formation, float along, float part, const std::array<float, 4>& s) const
+// Where a formation places matter, after SIZE. With read from 0 (now) to 1 (the past), it gathers
+// where the grains read; below 0 it does not. along runs along the structure and part picks a piece of it, both 0 to 1.
+NebulaRenderer::Place NebulaRenderer::place (int formation, float along, float part, const std::array<float, 4>& s, float read) const
 {
     // SIZE breaks every structure into many short pieces or joins it into a few long ones.
     const float pieces = rounded (26.0f - 23.0f * scale), filled = 0.30f + 0.70f * scale, piece = std::floor (along * pieces);
@@ -342,11 +343,12 @@ NebulaRenderer::Place NebulaRenderer::place (int formation, float along, float p
     spot.x *= 0.86f + 0.14f * std::sin (part * 19.0f + s[2] * 5.0f);
     const float limit = 0.33f + 0.05f * std::sin (part * 13.0f + spot.x * 2.7f + s[1] * 4.0f);
 
-    // POSITION moves the centre of gravity: the edges stay, the matter between them gathers to one side and lifts.
-    const float half = aspect * 0.45f, edge = spot.x / half, sway = std::min (1.0f, past) - 0.25f, centre = 0.5f + sway * 0.40f;
+    // The ends are squeezed gently into the view, and the form leans and lifts a little.
+    constexpr float sway = -0.03f, centre = 0.488f;
+    const float half = aspect * 0.45f, edge = spot.x / half;
     const float before = 0.5f + 0.5f * edge / std::pow (1.0f + edge * edge * edge * edge, 0.25f);
     const float after = before / ((1.0f / centre - 2.0f) * (1.0f - before) + 1.0f);
-    const float lift = 0.13f * std::sin (after * 4.2f + sway * 5.0f + turn * 0.05f) * std::min (1.0f, std::abs (sway) * 2.2f);
+    const float lift = 0.13f * std::sin (after * 4.2f + sway * 5.0f + turn * 0.05f) * std::abs (sway) * 2.2f;
     spot.x = (2.0f * after - 1.0f) * half;
     spot.y = spot.y * (1.0f + 0.35f * sway * (after - 0.5f) * 2.0f) + lift;
 
@@ -355,17 +357,18 @@ NebulaRenderer::Place NebulaRenderer::place (int formation, float along, float p
     const float offset = spot.x / half - form.x, distance = std::abs (offset);
     const float x = form.x + std::copysign (std::pow (distance, 1.2f) * 1.02f, offset);
     const float tall = 0.34f + 0.80f * std::exp (-(distance * 1.45f) * (distance * 1.45f)) + 0.36f * std::sin (x * 5.1f + s[3] * 6.0f + 1.0f);
-    spot.x = x * half;
-    spot.y = limit * std::tanh ((spot.y * tall + form.y + form.slope * (x - form.x) + 0.10f * std::sin ((x - form.x) * 4.3f + s[0] * 5.0f)) / limit);
+    // The place keeps the height that the form has there.
+    const float to = (0.5f - read) * 1.8f, placed = read < 0.0f ? x : to + (x - to) * 0.24f;
+    spot.x = placed * half;
+    spot.y = limit * std::tanh ((spot.y * tall + form.y + form.slope * (placed - form.x) + 0.10f * std::sin ((x - form.x) * 4.3f + s[0] * 5.0f)) / limit);
     return spot;
 }
 
 // The centre of the main mass, x in half widths, and the lean of the whole form.
 NebulaRenderer::Shape NebulaRenderer::shape (const std::array<float, 4>& s) const
 {
-    const float sway = std::min (1.0f, past) - 0.25f;
     const float own = 0.52f * std::sin (s[0] * 1.6f + s[3] * 2.2f - 0.5f) + 0.16f * std::sin (turn * 0.06f + s[1] * 3.0f);
-    return { std::clamp (own * (1.0f - 0.6f * std::abs (sway)) + 0.62f * sway, -0.62f, 0.72f), 0.10f * std::sin (s[0] * 3.0f + 1.1f),
+    return { std::clamp (own * 0.982f - 0.0186f, -0.62f, 0.72f), 0.10f * std::sin (s[0] * 3.0f + 1.1f),
              0.30f * std::sin (s[3] * 3.1f + s[0] * 2.0f + 0.9f) };
 }
 
@@ -436,7 +439,7 @@ NebulaRenderer::Place NebulaRenderer::structure (int formation, float along, flo
 }
 
 // Adds one drop of matter for a band. grow: its size, 0 to 1.
-void NebulaRenderer::drop (const Hearing& sound, int band, float amount, float scatter, float pan, float grow)
+void NebulaRenderer::drop (const Hearing& sound, int band, float amount, float scatter, float pan, float grow, float read)
 {
     if (drops >= maxDrops)
         return;
@@ -444,7 +447,7 @@ void NebulaRenderer::drop (const Hearing& sound, int band, float amount, float s
     const float along = fraction (b * 0.61803f + 0.06f * std::sin (turn * 0.21f + b) + (random() - 0.5f) * (0.10f + 0.5f * scatter));
     const float part = fraction (hash (b) + turn * 0.013f + (random() - 0.5f) * (0.06f + 0.5f * scatter));
     const int formation = pickFormation();
-    const auto spot = place (formation, along, part, sound.timbre);
+    const auto spot = place (formation, along, part, sound.timbre, read);
     const float length = std::max (1.0e-6f, std::hypot (spot.alongX, spot.alongY));
     const float low = std::max (0.0f, 1.0f - height * 2.6f), high = std::max (0.0f, (height - 0.52f) * 2.4f),
                 mid = std::max (0.0f, 1.0f - std::abs (height - 0.42f) * 2.4f);
@@ -481,6 +484,51 @@ Controls NebulaRenderer::glide (const Controls& controls, float seconds)
     return { std::exp (settled[0]), std::exp (settled[1]), settled[2], settled[3], settled[4], controls.freeze };
 }
 
+// How far back a grain starts, spaced like the POSITION knob: 0 = now, 1 = 4 s or more.
+float NebulaRenderer::distance (const GrainStart& grain)
+{
+    return std::cbrt (std::clamp (grain.delaySeconds / 4.0f, 0.0f, 1.0f));
+}
+
+// POSITION is read from the grains themselves. Across the picture, the oldest sound is on the left and now is on the right.
+void NebulaRenderer::follow (std::span<const GrainStart> grains, const Controls& controls, float seconds)
+{
+    const auto share = [&] (float duration) { return 1.0f - std::exp (-seconds / duration); };
+    const float keepReading = std::exp (-seconds / std::clamp (controls.sizeMs / 1000.0f, 0.45f, 1.5f));
+    for (float& r : reading)
+        r *= keepReading;
+    if (! grains.empty())
+    {
+        float sum = 0.0f;
+        const float amount = (1.0f - keepReading) / (float) grains.size();
+        for (const auto& grain : grains)
+        {
+            const float age = distance (grain), at = (0.95f - 0.90f * age) * (float) (columns - 1);
+            sum += age;
+            for (size_t i = 0; i < columns; ++i)
+            {
+                const float away = ((float) i - at) / 3.1f;
+                reading[i] += std::exp (-away * away) * amount;
+            }
+        }
+        wanted += (sum / (float) grains.size() - wanted) * share (0.12f);
+    }
+
+    // The noise changes in place as POSITION moves, and the form from before the move is remembered for a few seconds.
+    halfwayBack += (wanted - halfwayBack) * share (0.28f);
+    back += (halfwayBack - back) * share (0.28f);
+    backBefore += (back - backBefore) * share (2.6f);
+
+    const float most = std::max (0.02f, *std::max_element (reading.begin(), reading.end()));
+    for (size_t i = 0; i < columns; ++i)
+    {
+        const float now = reading[i] / most;
+        trace[i] += (now - trace[i]) * share (now > trace[i] ? 0.8f : 3.2f);
+        zones[i * 2] = now;
+        zones[i * 2 + 1] = std::max (0.0f, trace[i] - now);
+    }
+}
+
 void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> grains, const Controls& controls, float seconds)
 {
     // FREEZE nearly stops the matter's clock, so the form holds but never becomes a still picture.
@@ -506,14 +554,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
 
     // SIZE as a scale of formations, 5 ms to 2 s. It never moves the view.
     scale = std::clamp (std::log (std::max (5.0f, controls.sizeMs) / 5.0f) / std::log (400.0f), 0.0f, 1.0f);
-    // POSITION is read from the grains themselves: how far back they start, on average.
-    if (! grains.empty())
-    {
-        float sumOfDelays = 0.0f;
-        for (const auto& grain : grains)
-            sumOfDelays += std::max (0.0f, grain.delaySeconds);
-        past += (std::min (1.0f, std::sqrt (sumOfDelays / (float) grains.size() / 4.0f)) - past) * (1.0f - std::exp (-seconds * 1.5f));
-    }
+    follow (grains, controls, seconds);
     const float total = std::accumulate (sound.energy.begin(), sound.energy.end(), 0.0f);
     drops = 0;
 
@@ -522,7 +563,8 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     {
         constexpr std::array radius { 0.15f, 0.10f, 0.065f }, speed { 5.5f, 6.5f, 8.0f };
         heat = std::min (1.0f, heat + attack.power * 0.8f);
-        const auto spot = place (pickFormation(), fraction (attack.band * 0.61803f + bell() * 0.16f), fraction (hash (rounded (attack.band)) + bell() * 0.22f), sound.timbre);
+        const auto spot = place (pickFormation(), fraction (attack.band * 0.61803f + bell() * 0.16f), fraction (hash (rounded (attack.band)) + bell() * 0.22f), sound.timbre,
+                                 random() < 0.4f * std::min (1.0f, controls.mix * 2.0f) ? back : -1.0f);
         bursts.push_back ({ spot.x, spot.y, radius[(size_t) attack.third], attack.power * speed[(size_t) attack.third], 0.0f });
         if ((int) bursts.size() > maxBursts)
             bursts.erase (bursts.begin());
@@ -547,7 +589,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
             for (int i = 0; i < many; ++i)
             {
                 const auto& grain = grains[(size_t) (i * count / many)];
-                drop (sound, pickBand (sound, total), amount, controls.texture, grain.pan, scale);
+                drop (sound, pickBand (sound, total), amount, controls.texture, grain.pan, scale, random() < 0.36f ? 0.05f + 0.90f * distance (grain) : -1.0f);
             }
         }
         for (int i = 0; i < 10; ++i)
@@ -646,6 +688,9 @@ void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> gra
     gl.Uniform4f (uniform ("X"), std::log2 (std::clamp (controls.density, 0.5f, 64.0f) * 2.0f) / 7.0f, scale, std::min (1.0f, sound.mid * 1.6f), controls.texture);
     gl.Uniform1f (uniform ("hue"), (sound.centre - 0.42f) * 0.55f + controls.pitchSemitones / 12.0f * 0.3f);
     gl.Uniform4fv (uniform ("W"), 1, formations.data());
+    const float moved = std::clamp ((std::abs (back - backBefore) - 0.02f) * 3.2f, 0.0f, 1.0f);
+    gl.Uniform4f (uniform ("Z"), back - usualBack, backBefore - usualBack, moved, std::min (1.0f, controls.mix * 2.0f));
+    gl.Uniform2fv (uniform ("R"), (int) columns, zones.data());
     gl.Uniform2fv (uniform ("Y"), 1, formations.data() + 4);
     gl.Uniform2f (uniform ("eye"), eyeX, eyeY);
     gl.Uniform3fv (uniform ("seed"), 1, seed.data());

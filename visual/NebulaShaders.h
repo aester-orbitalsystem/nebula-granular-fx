@@ -222,6 +222,14 @@ uniform vec3 seed;
 uniform float hue;
 out vec4 o;
 const mat3 R1=mat3(0.7642,0.2964,-0.5729,0.0867,0.8329,0.5466,0.6391,-0.4674,0.6108),R2=mat3(-0.5319,0.7155,-0.4529,-0.5868,0.0742,0.8063,0.6106,0.6946,0.3804),R3=mat3(0.1740,0.6521,-0.7379,0.6143,0.5138,0.5989,0.7696,-0.5575,-0.3112),R4=mat3(-0.3741,-0.2719,-0.8866,0.1079,-0.9623,0.2496,-0.9211,-0.0023,0.3894);
+uniform vec2 R[32];
+uniform vec4 Z;
+vec2 reads(float a)
+{
+    a=clamp(a,0.,1.)*31.;
+    int i=int(min(a,30.));
+    return mix(R[i],R[i+1],smoothstep(0.,1.,a-float(i)));
+}
 float h(vec2 p)
 {
     return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);
@@ -230,9 +238,9 @@ float body(vec4 m)
 {
     return m.r+.8*m.g+.6*m.b;
 }
-vec4 at(mat3 R,vec2 p,float f,float z,float c)
+vec4 at(mat3 Q,vec2 p,float f,float z,float c)
 {
-    return texture(N,R*vec3(p*f,z)+seed*c+c);
+    return texture(N,Q*vec3(p*f,z)+seed*c+c);
 }
 void main()
 {
@@ -249,11 +257,14 @@ void main()
     {
         float z=(float(i)+j)/float(L)*2.-1.;
         vec2 p=w*(1.+z*.10);
-        vec4 a=at(R4,p-og*.8,.23,z*.10+T*.0030,.31),b=at(R3,(p-og*.8)*vec2(.85,1.1),.17,z*.08+T*.0022,.43);
+        vec2 pb=(p-og*.8)*vec2(.85,1.1);
+        vec4 a=at(R4,p-og*.8,.23,z*.10+T*.0030+Z.x*.20,.31),b=at(R3,pb,.17,z*.08+T*.0022+Z.x*.26,.43);
         vec4 m=texture(M,tex(p+(b.ra-.5)*vec2(.95,.5)+(a.ra-.5)*(.30+.20*size)*(1.-.4*W.w)+(a.gb-.5)*.16));
         float bd=body(m);
         if(bd<.003)continue;
         float big=(b.r-.5)*1.5+(a.b-.5)*.9+mix(-.24,.06,dens)+.07*min(bd,2.)+.20*min(m.a,1.);
+        vec2 rd=Z.w*reads(.5+p.x/(A*.90)+(b.g-.6)*.30+(a.r-.5)*.34+(a.b-.5)*.16+w.y*(b.r-.5)*.5);
+        big+=.20*rd.x-.05*Z.w;
         big=big<0.?big:big/(1.+big*1.9);
         float env=1.-exp(-bd*.6);
         env*=mix(env+.35*(1.-env),1.,min(1.,dens*1.4));
@@ -262,13 +273,13 @@ void main()
         env*=rim;
         big-=(1.-rim)*.45;
         if(big<-.62||rim<=0.)continue;
-        float kind=clamp(thread+(b.a-.5)*2.6-1.1*min(big,.12),0.,1.),calm=smoothstep(.35,.7,b.g);
+        float kind=clamp(thread+(b.a-.5)*2.6-1.1*min(big,.12)+.18*rd.x-.25*rd.y,0.,1.),calm=smoothstep(.35,.7,b.g);
         vec4 k=vec4(0,1,2,3)-mid-(a.g-.62)*2.2;
         k=exp(-k*k*.55)+vec4(.05,.07,.10,.12);
         k/=k.x+k.y+k.z+k.w;
         float bend=reach*(.35+1.1*a.a*(1.-calm));
         vec2 q=p+(a.ra-.5)*bend;
-        vec4 n1=at(R1,q-og*.7,.36,z*.12+T*.005,.17);
+        vec4 n1=at(R1,q-og*.7,.36,z*.12+T*.005+Z.x*.10,.17);
         q+=(n1.ra-.5)*bend*.55;
         vec2 u2=vec2(dot(q-og*.4,vec2(.86,.51))*.55,dot(q-og*.4,vec2(-.51,.86))*1.25);
         vec4 n2=at(R2,u2,.83,z*.17+T*.007,.53);
@@ -285,13 +296,21 @@ void main()
         gas/=1.+gas*.14;
         float d=env*prof*(gas*(1.-.75*kind)+fil*kind*(.5+dens)*(7.+4.*m.g+5.*m.b)*(.15+gas*.8)*min(1.,.3+mass));
         d+=env*prof*exp(K*.26*(big+n1.r-.5))*mix(.22,.60,dens)*(.5+m.r*.5);
+        float was=0.;
+        if(Z.z>.01)
+        {
+            float o=at(R3,pb,.17,z*.08+T*.0022+Z.y*.26,.43).r;
+            was=Z.z*env*prof*exp(K*.34*((o-.5)*1.9+n1.r-.5))*(.35+.65*rd.y)*mix(.5,1.,dens);
+            d+=was;
+        }
         d/=1.+d*.13;
         float dust=smoothstep(.41,.80,n1.b*.30+n2.b*.45+n3.b*.25)*env*min(1.,mass)*smoothstep(.6,-.5,z);
         float before=texture(N,R1*vec3((p+toEye*.11-og*.7)*.36,z*.12+T*.005)+seed*.17+.17).r;
         float face=clamp(1.+(n1.r-before)*3.2,.35,2.1);
         vec2 e=(w-eye)*vec2(.62,1.);
-        float near=1./(1.+dot(e,e)*3.2),lit=(.24+.85*near)*face;
-        float t=clamp(.04+.27*log(1.+d*1.5)+.13*near+(a.a-.5)*.9+(n1.a-.5)*.4-z*.05-hue,0.,1.);
+        float near=1./(1.+dot(e,e)*3.2),lit=(.24+.85*near)*face*(1.+Z.w*(.85*rd.x+.22*rd.y-.30));
+        float cold=clamp(was/(d+.05)+.5*rd.y,0.,1.);
+        float t=clamp(.04+.27*log(1.+d*1.5)+.13*near+(a.a-.5)*.9+(n1.a-.5)*.4-z*.05-hue+.07*rd.x-.13*cold,0.,1.);
         vec3 c=mix(vec3(.035,.07,.40),vec3(.16,.12,.78),smoothstep(.0,.38,t));
         c=mix(c,vec3(.46,.17,.86),smoothstep(.34,.72,t));
         c=mix(c,vec3(.86,.42,.86),smoothstep(.78,1.1,t));

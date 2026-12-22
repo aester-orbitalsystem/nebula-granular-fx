@@ -1,6 +1,6 @@
 // Renders raw stereo 32-bit float audio at 44.1 kHz with evenly spaced grains through the nebula, offscreen, 30 pictures a second.
 // usage: render sound.f32 seconds out.ppm [sizeMs density texture freezeAtSecond reopen(0 or 1) delaySeconds turnAtSecond]
-// With turnAtSecond the knobs start at SIZE 20 ms, DENSITY 2, TEXTURE 0 and jump to the given values then; prints how much the pictures change.
+// With turnAtSecond the knobs start at SIZE 20 ms, DENSITY 2, TEXTURE 0, the grains read 0.1 s back, and all jump to the given values then; prints how much the pictures change.
 #include "../Nebula.h"
 #include "TestGl.h"
 #include <X11/Xlib.h>
@@ -83,7 +83,7 @@ int main (int argc, char** argv)
         }
         grains.clear();
         for (due += controls.density / controls.sizeMs * 1000.0 / 30.0; due >= 1.0; due -= 1.0)
-            grains.push_back ({ delay + controls.texture * 0.3f * (float) std::rand() / (float) RAND_MAX, controls.texture * (2.0f * (float) std::rand() / (float) RAND_MAX - 1.0f) });
+            grains.push_back ({ (k < turnAt ? 0.1f : delay) + controls.texture * 0.3f * (float) std::rand() / (float) RAND_MAX, controls.texture * (2.0f * (float) std::rand() / (float) RAND_MAX - 1.0f) });
         Input input;
         input.seconds = input.expectedSeconds = 1.0f / 30.0f;
         input.sampleRate = 44100.0;

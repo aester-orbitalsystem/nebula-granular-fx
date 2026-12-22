@@ -14,7 +14,7 @@ What to know:
 - Set `expectedSeconds` to the picture interval you ask for (1/60, or 1/30 when throttled). Quality drops when pictures take about 1.5 times longer than that.
 - Give silence as samples of zero. Without new samples, the last sound is heard again.
 - After `render()`, bound program and vertex array are 0. Blending, depth, stencil, scissor and culling are off. The framebuffer stays bound.
-- SIZE sets the scale of the formations and never zooms. POSITION has no field in `Controls`: it is read from `GrainStart::delaySeconds`, so give the real delay of each grain.
+- SIZE sets the scale of the formations and never zooms. POSITION has no field in `Controls`: it is read from `GrainStart::delaySeconds`, so give the real delay of each grain. Across the picture, 4 s ago and older is on the left and now is on the right (`follow()`).
 - Give the raw knob values in `Controls`, unsmoothed: the renderer glides to them in about half a second. The sound is never slowed. POSITION follows the grains.
 - `NebulaShaders.h` comes from the web prototype (`../prototype/matter.js`). Change the look there first, then here.
 

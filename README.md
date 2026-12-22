@@ -39,7 +39,9 @@ On some Windows 11 computers, Smart App Control blocks unsigned software with no
 
 ## Tell us what you think
 
-**[Report a problem or share an idea](../../issues/new/choose)**, in English or French. Two short forms ask for what we need. They require a free GitHub account.
+**[Report a problem](https://orbitalsystembyoka.github.io/nebula-feedback/#problem)** or **[share an idea](https://orbitalsystembyoka.github.io/nebula-feedback/#idea)**, in English or French. No account needed, and only ORBITAL SYSTEM reads it.
+
+If you have a GitHub account and prefer to discuss in public, [open an issue](../../issues/new/choose).
 
 ## Build
 

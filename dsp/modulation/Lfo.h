@@ -2,6 +2,8 @@
 
 #include "../scheduler/NoteDivision.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -11,8 +13,9 @@ namespace nebula
 {
 
 enum class LfoShape { sine, triangle, rampUp, rampDown, square };
-enum class ModTarget { off, size, density, position, texture, mix, reach, wander, shape, reverse, memory, stretch, radius, gap, glow, diffuse, tint, flow, swell, waves, expose, blur, spread, jitter, range, roam, width, pan };
-inline constexpr std::size_t numModTargets = 28;
+enum class ModTarget { off, size, density, position, texture, mix, reach, wander, shape, reverse, memory, stretch, radius, gap, glow, diffuse, tint, flow, swell, waves, expose, blur, spread, jitter, range, roam, width, pan,
+                       driftRate, orbitRate, tideRate, imageRate, bloom, linger, returns, monoLow };
+inline constexpr std::size_t numModTargets = 36;
 
 struct LfoParams
 {
@@ -22,6 +25,9 @@ struct LfoParams
     NoteLength rateNote { .bars = 1.0 };  // length of one cycle in SYNC
     float depth = 0.0f;                   // -1 to 1
     float phase = 0.0f;                   // 0 to 1 cycle
+    std::array<float, numModTargets> amounts {};   // more targets, each with its own share of the depth, -1 to 1
+
+    bool moves (ModTarget t) const { return depth != 0.0f && (target == t || amounts[static_cast<std::size_t> (t)] != 0.0f); }
 };
 
 // From -1 to 1. cycles is any number of cycles; only its fraction matters.
@@ -68,7 +74,41 @@ private:
     std::int64_t elapsed = 0;
 };
 
-// What the LFOs add up to at one moment. SIZE and DENSITY are in octaves, POSITION, RANGE, REACH, GAP, FLOW and WAVES are
+// A RATE in SYNC that an LFO doubles and halves. The song says where the turns are, so the rate only changes where a
+// turn of the old and of the new length begin together. The turns are counted on, so nothing jumps.
+class SyncedRate
+{
+public:
+    // length is one turn in quarter notes, before the change. Call at fixed samples.
+    void follow (bool isMoved, int wanted, double length, double position)
+    {
+        if (! isMoved)
+        {
+            *this = {};
+            return;
+        }
+        const double longer = length * std::exp2 (-std::min (now, wanted));
+        if (wanted != now && started && std::floor (position / longer) != std::floor (last / longer))
+        {
+            const double before = cycles (position, length);
+            now = wanted;
+            offset += std::round (before - cycles (position, length));
+        }
+        last = position;
+        started = true;
+    }
+
+    int octave() const { return now; }
+    double cycles (double position, double length) const { return position / (length * std::exp2 (-now)) + offset; }
+
+private:
+    int now = 0;
+    double offset = 0.0;   // whole turns
+    double last = 0.0;
+    bool started = false;
+};
+
+// What the LFOs add up to at one moment. SIZE, DENSITY, the rates and the four after them are in octaves, POSITION, RANGE, REACH, GAP, FLOW and WAVES are
 // relative to their own value, and the others are offsets.
 struct Modulation
 {
@@ -99,6 +139,14 @@ struct Modulation
     float roam = 0.0f;
     float width = 0.0f;
     float pan = 0.0f;
+    float driftRate = 0.0f;
+    float orbitRate = 0.0f;
+    float tideRate = 0.0f;
+    float imageRate = 0.0f;
+    float bloom = 0.0f;
+    float linger = 0.0f;
+    float returns = 0.0f;
+    float monoLow = 0.0f;
 
     static constexpr float octavesAtFullDepth = 2.0f;
 
@@ -133,6 +181,14 @@ struct Modulation
             case ModTarget::roam:     roam += amount; break;
             case ModTarget::width:    width += amount; break;
             case ModTarget::pan:      pan += amount; break;
+            case ModTarget::driftRate: driftRate += octavesAtFullDepth * amount; break;
+            case ModTarget::orbitRate: orbitRate += octavesAtFullDepth * amount; break;
+            case ModTarget::tideRate:  tideRate += octavesAtFullDepth * amount; break;
+            case ModTarget::imageRate: imageRate += octavesAtFullDepth * amount; break;
+            case ModTarget::bloom:     bloom += octavesAtFullDepth * amount; break;
+            case ModTarget::linger:    linger += octavesAtFullDepth * amount; break;
+            case ModTarget::returns:   returns += octavesAtFullDepth * amount; break;
+            case ModTarget::monoLow:   monoLow += octavesAtFullDepth * amount; break;
             case ModTarget::off:      break;
         }
     }

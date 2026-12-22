@@ -142,12 +142,19 @@ private:
 
     Modulation modulationAt (double samplesAhead) const;
     void updateModulation();
+    bool isMoved (ModTarget) const;
+    bool followRates (const Modulation&);
+    void updateRates();
+    double turnOf (const NoteLength&) const;
+    // What an LFO makes of a length. In SYNC it stays a note.
+    double octaves (float moved) const { return std::exp2 (static_cast<double> (params.sync ? std::round (moved) : moved)); }
     void updateTiming();
     void updateDrift();
     void updateOrbit();
     void updateHalo();
     void updateTide();
     double tideCycles() const;
+    double tideAhead() const;
     void updateAfterimage();
     void moveAfterimage();
     // How late the grains are heard. They start early by the same amount.
@@ -247,6 +254,8 @@ private:
     double driftCycles = 0.0;       // cycles per sample
     float wander = 0.0f;
     FreePhase driftPhase;
+    double driftHz = 1.0, orbitHz = 1.0, tideHz = 1.0, imageHz = 1.0;   // RATE after modulation, in FREE
+    SyncedRate driftTurns, orbitTurns, tideTurns, imageTurns;           // and in SYNC
     std::int64_t turn = 0;          // counts grains in FREE, to share them between currents or satellites
     float radius = 0.0f;            // ORBIT's, after modulation
     double gap = 0.0;               // samples

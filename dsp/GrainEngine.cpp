@@ -142,6 +142,7 @@ void GrainEngine::reset()
     orbitPhase.reset();
     tidePhase.reset();
     afterimagePhase.reset();
+    driftTurns = orbitTurns = tideTurns = imageTurns = {};
     orbitMixer.reset();
     orbitTail = 0;
     turn = 0;
@@ -212,13 +213,11 @@ void GrainEngine::setParams (const EngineParams& p)
     params.drift.reachMs = limit (p.drift.reachMs, 0.0f, 120000.0f, defaults.drift.reachMs);
     params.drift.rateHz = limit (p.drift.rateHz, 0.001f, 20.0f, defaults.drift.rateHz);
     params.drift.wander = limit (p.drift.wander, 0.0f, 1.0f, defaults.drift.wander);
-    driftPhase.setCyclesPerSample (params.drift.rateHz / config.sampleRate);
     params.orbit = p.orbit;
     params.orbit.radius = limit (p.orbit.radius, 0.0f, 1.0f, defaults.orbit.radius);
     params.orbit.rateHz = limit (p.orbit.rateHz, 0.001f, 20.0f, defaults.orbit.rateHz);
     params.orbit.gapMs = limit (p.orbit.gapMs, 0.0f, 120000.0f, defaults.orbit.gapMs);
     params.orbit.resonance = std::clamp (p.orbit.resonance, Resonance::oneOneOne, Resonance::twoThreeFour);
-    orbitPhase.setCyclesPerSample (params.orbit.rateHz / orbit::turnsPerCycle / config.sampleRate);
     params.halo = p.halo;
     params.halo.glow = limit (p.halo.glow, 0.0f, 1.0f, defaults.halo.glow);
     params.halo.diffuse = limit (p.halo.diffuse, 0.0f, 1.0f, defaults.halo.diffuse);
@@ -229,13 +228,11 @@ void GrainEngine::setParams (const EngineParams& p)
     params.tide.rateHz = limit (p.tide.rateHz, 0.001f, 20.0f, defaults.tide.rateHz);
     params.tide.swell = limit (p.tide.swell, 0.0f, 1.0f, defaults.tide.swell);
     params.tide.waves = limit (p.tide.waves, tide::fewestWaves, tide::mostWaves, defaults.tide.waves);
-    tidePhase.setCyclesPerSample (params.tide.rateHz / config.sampleRate);
     params.afterimage = p.afterimage;
     params.afterimage.expose = limit (p.afterimage.expose, 0.0f, 1.0f, defaults.afterimage.expose);
     params.afterimage.rateHz = limit (p.afterimage.rateHz, 0.001f, 20.0f, defaults.afterimage.rateHz);
     params.afterimage.lingerMs = limit (p.afterimage.lingerMs, 50.0f, 600000.0f, defaults.afterimage.lingerMs);
     params.afterimage.blur = limit (p.afterimage.blur, 0.0f, 1.0f, defaults.afterimage.blur);
-    afterimagePhase.setCyclesPerSample (params.afterimage.rateHz / config.sampleRate);
     const bool syncStarts = p.sync && ! params.sync;
     params.sync = p.sync;
 
@@ -247,6 +244,8 @@ void GrainEngine::setParams (const EngineParams& p)
         lfo.rateHz = limit (lfo.rateHz, 0.001f, 100.0f, fallback.rateHz);
         lfo.depth = limit (lfo.depth, -1.0f, 1.0f, fallback.depth);
         lfo.phase = limit (lfo.phase, 0.0f, 1.0f, fallback.phase);
+        for (auto& amount : lfo.amounts)
+            amount = limit (amount, -1.0f, 1.0f, 0.0f);
         phases[i].setCyclesPerSample (lfo.rateHz / config.sampleRate);
     }
 
@@ -274,7 +273,11 @@ Modulation GrainEngine::modulationAt (double samplesAhead) const
             const double length = lfo.rateNote.inQuarters (clock.quartersPerBar());
             cycles = length > 0.01 && length < 1.0e6 ? clock.songPosition (samplesAhead) / length : 0.0;
         }
-        sum.add (lfo.target, lfo.depth * lfoValue (lfo.shape, cycles + lfo.phase));
+        const float value = lfo.depth * lfoValue (lfo.shape, cycles + lfo.phase);
+        sum.add (lfo.target, value);
+        for (std::size_t t = 0; t < numModTargets; ++t)
+            if (lfo.amounts[t] != 0.0f)
+                sum.add (static_cast<ModTarget> (t), lfo.amounts[t] * value);
     }
     return sum;
 }
@@ -287,10 +290,49 @@ void GrainEngine::updateModulation()
     const double early = wetDelay();
     auto now = modulationAt (early + 1.0);
     now.mix = modulationAt (1.0).mix;
-    if (now == modulation)
+    if (! followRates (now) && now == modulation)
         return;
     modulation = now;
     updateTiming();
+}
+
+bool GrainEngine::isMoved (ModTarget target) const
+{
+    return std::any_of (params.lfos.begin(), params.lfos.end(), [target] (const LfoParams& lfo) { return lfo.moves (target); });
+}
+
+// One turn of RATE in SYNC, in quarter notes.
+double GrainEngine::turnOf (const NoteLength& note) const { return std::max (0.01, note.inQuarters (clock.quartersPerBar())); }
+
+// Changes the synced rates on the lines of the song. True if one changed.
+bool GrainEngine::followRates (const Modulation& m)
+{
+    const auto follow = [this] (SyncedRate& rate, ModTarget target, float octaves, const NoteLength& note, double samplesAhead)
+    {
+        const int before = rate.octave();
+        rate.follow (params.sync && isMoved (target), static_cast<int> (std::lround (octaves)), turnOf (note), clock.songPosition (samplesAhead));
+        return rate.octave() != before;
+    };
+    const double early = wetDelay() + 1.0;
+    const bool drifts = follow (driftTurns, ModTarget::driftRate, m.driftRate, params.drift.rateNote, early);
+    const bool orbits = follow (orbitTurns, ModTarget::orbitRate, m.orbitRate, params.orbit.rateNote, early);
+    const bool tides = follow (tideTurns, ModTarget::tideRate, m.tideRate, params.tide.rateNote, tideAhead());
+    const bool images = follow (imageTurns, ModTarget::imageRate, m.imageRate, params.afterimage.rateNote, early);
+    return drifts || orbits || tides || images;
+}
+
+// The rates in FREE, in Hz.
+void GrainEngine::updateRates()
+{
+    const auto moved = [] (float hz, float octaves) { return hz * std::exp2 (static_cast<double> (octaves)); };
+    driftHz = moved (params.drift.rateHz, modulation.driftRate);
+    orbitHz = moved (params.orbit.rateHz, modulation.orbitRate);
+    tideHz = moved (params.tide.rateHz, modulation.tideRate);
+    imageHz = moved (params.afterimage.rateHz, modulation.imageRate);
+    driftPhase.setCyclesPerSample (driftHz / config.sampleRate);
+    orbitPhase.setCyclesPerSample (orbitHz / orbit::turnsPerCycle / config.sampleRate);
+    tidePhase.setCyclesPerSample (tideHz / config.sampleRate);
+    afterimagePhase.setCyclesPerSample (imageHz / config.sampleRate);
 }
 
 // Halving keeps a length on the grid.
@@ -310,6 +352,7 @@ void GrainEngine::updateTiming()
     const double samplesPerMs = config.sampleRate / 1000.0;
     double length = 0.0;
     const double positionScale = std::max (0.0, 1.0 + static_cast<double> (modulation.position));
+    updateRates();
     updateOrbit();
     updateHalo();
     updateTide();
@@ -360,7 +403,10 @@ void GrainEngine::updateTiming()
     roam = std::clamp (params.roam + modulation.roam, 0.0f, 1.0f);
     width = std::clamp (params.width + modulation.width, 0.0f, 2.0f);
     pan = std::clamp (params.pan + modulation.pan, -1.0f, 1.0f);
-    field.set (width, pan, params.monoLowHz);
+    // Off is the lowest place of MONO LOW, and an LFO can raise it from there.
+    const double lowest = StereoField::lowestHz;
+    const double monoLow = std::max (lowest, static_cast<double> (params.monoLowHz)) * std::exp2 (static_cast<double> (modulation.monoLow));
+    field.set (width, pan, modulation.monoLow == 0.0f ? params.monoLowHz : monoLow <= lowest ? 0.0f : static_cast<float> (monoLow));
     wetAmount = std::clamp (params.mix + modulation.mix, 0.0f, 1.0f);
     mix.setTarget (wetAmount);
     shape = std::clamp (params.shape + modulation.shape, -1.0f, 1.0f);
@@ -385,12 +431,12 @@ void GrainEngine::updateDrift()
     {
         const double bar = clock.quartersPerBar();
         reach = drift.reachNote.inQuarters (bar) * reachScale / clock.quartersPerSample();
-        driftCycles = clock.quartersPerSample() / std::max (0.01, drift.rateNote.inQuarters (bar));
+        driftCycles = clock.quartersPerSample() / (turnOf (drift.rateNote) * std::exp2 (-driftTurns.octave()));
     }
     else
     {
         reach = drift.reachMs * reachScale * config.sampleRate / 1000.0;
-        driftCycles = drift.rateHz / config.sampleRate;
+        driftCycles = driftHz / config.sampleRate;
     }
     const double fastest = drift.reverse ? fastestReverseDrift : fastestDrift;
     reach = std::min (reach, fastest / (driftCycles * drift::steepest (wander, params.sync)));
@@ -405,8 +451,9 @@ void GrainEngine::updateAfterimage()
 {
     const auto& a = params.afterimage;
     const double secondsPerQuarter = 1.0 / (clock.quartersPerSample() * config.sampleRate);
-    const double between = params.sync ? a.rateNote.inQuarters (clock.quartersPerBar()) * secondsPerQuarter : 1.0 / a.rateHz;
-    const double linger = params.sync ? a.lingerNote.inQuarters (clock.quartersPerBar()) * secondsPerQuarter : a.lingerMs / 1000.0;
+    const double between = params.sync ? a.rateNote.inQuarters (clock.quartersPerBar()) * std::exp2 (-imageTurns.octave()) * secondsPerQuarter : 1.0 / imageHz;
+    const double lingers = params.sync ? a.lingerNote.inQuarters (clock.quartersPerBar()) * secondsPerQuarter : a.lingerMs / 1000.0;
+    const double linger = lingers * octaves (modulation.linger);
     afterimageMixer.set ({ .on = params.algorithm == Algorithm::afterimage,
                            .expose = std::clamp (a.expose + modulation.expose, 0.0f, 1.0f),
                            .blur = std::clamp (a.blur + modulation.blur, 0.0f, 1.0f),
@@ -419,7 +466,7 @@ void GrainEngine::updateAfterimage()
 void GrainEngine::moveAfterimage()
 {
     // The number comes from the place in the song in SYNC, so a loop repeats the same images.
-    const double cycles = params.sync ? clock.songPosition (wetDelay() + 1.0) / std::max (0.01, params.afterimage.rateNote.inQuarters (clock.quartersPerBar()))
+    const double cycles = params.sync ? imageTurns.cycles (clock.songPosition (wetDelay() + 1.0), turnOf (params.afterimage.rateNote))
                                       : afterimagePhase.cyclesSinceReset();
     const auto now = grainTime();
     // An image never shows what the grains have not played yet.
@@ -449,7 +496,7 @@ void GrainEngine::updateHalo()
     const double seconds = params.sync ? halo.bloomNote.inQuarters (clock.quartersPerBar()) / clock.quartersPerSample() / config.sampleRate
                                        : halo.bloomMs / 1000.0;
     haloMixer.set (params.algorithm == Algorithm::halo, std::clamp (halo.glow + modulation.glow, 0.0f, 1.0f),
-                   std::clamp (halo.diffuse + modulation.diffuse, 0.0f, 1.0f), static_cast<float> (std::clamp (seconds, 0.05, 60.0)),
+                   std::clamp (halo.diffuse + modulation.diffuse, 0.0f, 1.0f), static_cast<float> (std::clamp (seconds * octaves (modulation.bloom), 0.05, 60.0)),
                    std::clamp (halo.tint + modulation.tint, -1.0f, 1.0f));
 }
 
@@ -461,10 +508,6 @@ void GrainEngine::updateTide()
                                                    tide::mostFlowSeconds * config.sampleRate) / config.sampleRate
                                     : tide.flowMs * scale / 1000.0;
     // An LFO that passes through 0 must not switch TIDE off and on.
-    const auto isMoved = [this] (ModTarget target)
-    {
-        return std::any_of (params.lfos.begin(), params.lfos.end(), [target] (const LfoParams& lfo) { return lfo.target == target && lfo.depth != 0.0f; });
-    };
     const bool flows = params.sync ? tide.flowNote.inQuarters (clock.quartersPerBar()) > 0.0 : tide.flowMs > 0.0f;
     const bool on = params.algorithm == Algorithm::tide && (flows || tide.swell > 0.0f || isMoved (ModTarget::swell));
     tideMixer.set (on, flow, std::clamp (tide.swell + modulation.swell, 0.0f, 1.0f),
@@ -474,18 +517,19 @@ void GrainEngine::updateTide()
 // Where the waves are when the next spectrum is heard.
 double GrainEngine::tideCycles() const
 {
-    const double ahead = tideMixer.samplesAhead() + (transpose.isEngaged() ? transpose.latency() : 0.0);
+    const double ahead = tideAhead();
     if (! params.sync)
-        return tidePhase.cycles() + ahead * params.tide.rateHz / config.sampleRate;
-    return clock.songPosition (ahead) / std::max (0.01, params.tide.rateNote.inQuarters (clock.quartersPerBar()));
+        return tidePhase.cycles() + ahead * tideHz / config.sampleRate;
+    return tideTurns.cycles (clock.songPosition (ahead), turnOf (params.tide.rateNote));
 }
+
+double GrainEngine::tideAhead() const { return tideMixer.samplesAhead() + (transpose.isEngaged() ? transpose.latency() : 0.0); }
 
 double GrainEngine::orbitCycles (double samplesAhead) const
 {
     if (! params.sync)
-        return orbitPhase.cycles() + samplesAhead * params.orbit.rateHz / orbit::turnsPerCycle / config.sampleRate;
-    const double turn = std::max (0.01, params.orbit.rateNote.inQuarters (clock.quartersPerBar()));
-    return clock.songPosition (samplesAhead + wetDelay()) / (orbit::turnsPerCycle * turn);
+        return orbitPhase.cycles() + samplesAhead * orbitHz / orbit::turnsPerCycle / config.sampleRate;
+    return orbitTurns.cycles (clock.songPosition (samplesAhead + wetDelay()), turnOf (params.orbit.rateNote)) / orbit::turnsPerCycle;
 }
 
 // Runs at fixed samples, so the result does not depend on the host's buffer size.
@@ -523,7 +567,7 @@ GrainEngine::Shift GrainEngine::nextShift()
         return {};
 
     // In SYNC everything comes from the line's place in the song, so loops repeat exactly.
-    const double cycles = params.sync ? clock.playedPosition() / std::max (0.01, params.drift.rateNote.inQuarters (clock.quartersPerBar()))
+    const double cycles = params.sync ? driftTurns.cycles (clock.playedPosition(), turnOf (params.drift.rateNote))
                                       : driftPhase.cycles();
     std::array<drift::Point, drift::numCurrents> currents;
     for (int i = 0; i < drift::numCurrents; ++i)
@@ -758,7 +802,7 @@ double GrainEngine::stretchDelay() const
     const double amount = static_cast<double> (stretch);
     if (! params.sync)
         return amount * stretchTime;
-    const double window = params.stretchNote.inQuarters (clock.quartersPerBar());
+    const double window = params.stretchNote.inQuarters (clock.quartersPerBar()) * octaves (modulation.returns);
     if (! (window > 0.01 && window < 1.0e6))
         return 0.0;
     const double at = clock.songPosition (wetDelay() + 1.0);
@@ -1192,7 +1236,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
         afterimagePhase.advance (n);
         roamPhase.advance (n);
         untilModulation -= n;
-        stretchTime = std::fmod (stretchTime + n, static_cast<double> (params.stretchMs) * config.sampleRate / 1000.0);
+        stretchTime = std::fmod (stretchTime + n, static_cast<double> (params.stretchMs) * octaves (modulation.returns) * config.sampleRate / 1000.0);
         processSegment (input, numInputs, output, numOutputs, offset, n);
         offset += n;
     }
@@ -1315,8 +1359,8 @@ float GrainEngine::effectiveSizeMs() const
 
 double GrainEngine::tailSeconds() const
 {
-    const double window = params.sync ? params.stretchNote.inQuarters (clock.quartersPerBar()) / clock.quartersPerSample() / config.sampleRate
-                                      : params.stretchMs / 1000.0;
+    const double window = (params.sync ? params.stretchNote.inQuarters (clock.quartersPerBar()) / clock.quartersPerSample() / config.sampleRate
+                                       : params.stretchMs / 1000.0) * octaves (modulation.returns);
     const double spread = params.sync ? textureSteps * texture * grainInterval / config.sampleRate : textureSpread (texture);
     const double wanders = (range + longestRoam()) / config.sampleRate;
     const double furthest = std::min ((effectivePositionMs() + effectiveReachMs()) / 1000.0 + (orbit::numSatellites - 1) * gap / config.sampleRate + stretch * window + spread + wanders, longestDelay() / config.sampleRate);

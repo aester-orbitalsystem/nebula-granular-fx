@@ -3,6 +3,7 @@
 #include "NebulaProcessor.h"
 #include "ui/AdvView.h"
 #include "ui/NebulaView.h"
+#include "ui/ViewFade.h"
 #include "ui/Views.h"
 
 namespace nebula::ui
@@ -26,18 +27,20 @@ public:
 
 private:
     void showSettings();
+    void applyFade();
     void timerCallback() override;
 
     NebulaProcessor& processor;
     juce::SharedResourcePointer<Typefaces> typefaces;
     MenuLook menuLook;
     juce::Component content;   // scaled
-    NebulaView nebula;         // not scaled, because it draws at the screen's own resolution. ADV is inside it.
+    NebulaView nebula;         // not scaled, because it draws at the screen's own resolution. Both views lie on it.
     Header header;
     MainView main;
     AdvView adv;
     juce::ParameterAttachment sync;
-    double lastPicture = 0.0;
+    ViewFade fade;
+    double lastTick = 0.0, lastPicture = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NebulaEditor)
 };

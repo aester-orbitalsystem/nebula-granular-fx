@@ -526,33 +526,63 @@ TEST_CASE ("the new settings are neutral in a new project, and SYNC gives RANGE 
     CHECK (w.processor.settings().rangeNote.inQuarters (4.0) == doctest::Approx (1.0));
 }
 
-TEST_CASE ("ADV lies on the nebula, which covers MAIN's controls and then gives them back")
+TEST_CASE ("both views lie on the nebula, which keeps its place")
 {
     Window w;
     w.editor->setNebulaMode (NebulaMode::off);
     w.editor->setWindowPercent (100);
+    w.editor->setVisible (true);
     auto& nebula = *w.control ("shape").findParentComponentOfClass<NebulaView>();
-    const auto strip = nebula.getBounds();
-    const auto whole = w.editor->getLocalBounds();
-    CHECK (strip.getHeight() < whole.getHeight() / 2 + 1);
-    const auto mix = w.editor->getLocalArea (&w.control ("mix"), w.control ("mix").getLocalBounds());
-    CHECK_FALSE (nebula.getBounds().intersects (mix));
+    const auto place = nebula.getBounds();
+    // The controls of the open view get the clicks, where they are seen.
+    const auto clicked = [&] (const juce::String& id)
+    {
+        auto& control = w.control (id);
+        auto* found = w.editor->getComponentAt (w.editor->getLocalArea (&control, control.getLocalBounds()).getCentre());
+        return found != nullptr && (found == &control || control.isParentOf (found));
+    };
+    CHECK (clicked ("mix"));
+    CHECK_FALSE (clicked ("shape"));
 
     w.editor->showAdv (true);
-    CHECK (nebula.getBounds() == whole.withTop (strip.getY()));
-    CHECK (nebula.getBounds().contains (mix));
-    // Its controls get the clicks, where they are seen.
-    w.editor->setVisible (true);
-    const auto shape = w.editor->getLocalArea (&w.control ("shape"), w.control ("shape").getLocalBounds());
-    auto* clicked = w.editor->getComponentAt (shape.getCentre());
-    REQUIRE (clicked != nullptr);
-    CHECK ((clicked == &w.control ("shape") || w.control ("shape").isParentOf (clicked)));
+    CHECK (nebula.getBounds() == place);
+    CHECK (clicked ("shape"));
+    CHECK_FALSE (clicked ("mix"));
 
     w.editor->setWindowPercent (150);
     CHECK (nebula.getBottom() == w.editor->getHeight());
+    CHECK (clicked ("shape"));
     w.editor->setWindowPercent (100);
     w.editor->showAdv (false);
-    CHECK (nebula.getBounds() == strip);
+    CHECK (nebula.getBounds() == place);
+    CHECK (clicked ("mix"));
+}
+
+TEST_CASE ("one view goes out before the other appears, and asking for the open view does nothing")
+{
+    ViewFade fade;
+    fade.go (true);
+    bool bothOut = false;
+    for (float last = 1.0f; fade.isMoving();)
+    {
+        fade.advance (1.0f / 60.0f);
+        CHECK (fade.main() * fade.adv() == 0.0f);
+        CHECK (fade.main() <= last);
+        last = fade.main();
+        bothOut = bothOut || fade.main() + fade.adv() < 0.05f;
+    }
+    CHECK (bothOut);
+    CHECK (fade.adv() == 1.0f);
+    fade.go (true);
+    CHECK_FALSE (fade.isMoving());
+    CHECK (fade.adv() == 1.0f);
+
+    // Turning back halfway starts from there.
+    fade.go (false);
+    fade.advance (0.06f);
+    const float now = fade.adv();
+    fade.go (true);
+    CHECK (fade.adv() == now);
 }
 
 // The glass lets no colour of the nebula pass .34, and the panel's own tint goes over it.

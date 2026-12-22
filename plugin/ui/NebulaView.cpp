@@ -33,7 +33,7 @@ NebulaView::NebulaView (VisualFeed& f)
     setTitle ("Nebula");
     context.setPreferredVersion ({ 3, 2 });
     context.setPreferredProfile (juce::OpenGLContext::Profile::core);
-    context.setComponentPaintingEnabled (true);   // the panels of ADV
+    context.setComponentPaintingEnabled (true);   // the controls
     context.setContinuousRepainting (true);
     context.setRenderer (this);
 }
@@ -65,40 +65,19 @@ int NebulaView::framesPerSecond() const
 
 void NebulaView::setPlaces (juce::Rectangle<int> newStrip, juce::Rectangle<int> newWhole, const std::vector<juce::Rectangle<float>>& panels, float corner)
 {
-    strip = newStrip;
-    whole = newWhole;
+    strip = newStrip - newWhole.getPosition();
     {
         const juce::SpinLock::ScopedLockType lock (layoutLock);
-        layout.strip = strip.withZeroOrigin().toFloat();
+        layout.strip = strip.toFloat();
         layout.numPanels = juce::jmin (Glass::mostPanels, static_cast<int> (panels.size()));
         for (int i = 0; i < layout.numPanels; ++i)
-            layout.panels[static_cast<std::size_t> (i)] = panels[static_cast<std::size_t> (i)] - whole.getPosition().toFloat();
+            layout.panels[static_cast<std::size_t> (i)] = panels[static_cast<std::size_t> (i)] - newWhole.getPosition().toFloat();
         layout.corner = corner;
     }
-    applyBounds();
+    setBounds (newWhole);
 }
 
-void NebulaView::setBehindPanels (bool shouldBe)
-{
-    behindPanels = shouldBe;
-    if (! isDrawing())
-        openness = shouldBe ? 1.0f : 0.0f;
-    applyBounds();
-}
-
-void NebulaView::update()
-{
-    if (! isDrawing())
-        openness = behindPanels ? 1.0f : 0.0f;
-    applyBounds();
-}
-
-void NebulaView::applyBounds()
-{
-    const auto wanted = behindPanels || openness > 0.0f ? whole : strip;
-    if (wanted != getBounds())
-        setBounds (wanted);
-}
+void NebulaView::setGlass (float amount) { glassAmount = amount; }
 
 void NebulaView::paint (juce::Graphics& g)
 {
@@ -108,7 +87,7 @@ void NebulaView::paint (juce::Graphics& g)
     g.fillAll (colour::background);
     if (problem.isNotEmpty() && mode != NebulaMode::off)
         drawText (g, "The nebula needs OpenGL 3.2, which this computer's graphics driver does not offer.", textFont (14.0f), colour::muted,
-                  strip.withZeroOrigin().toFloat());
+                  strip.toFloat());
 }
 
 void NebulaView::parentHierarchyChanged()
@@ -123,8 +102,6 @@ void NebulaView::newOpenGLContextCreated()
     const int interval = juce::jmax (1, juce::roundToInt (1.0f / 60.0f / expectedSeconds.load()));
     context.setSwapInterval (interval);
     ready = glass.create (context) && nebula.create (findGlFunction);
-    opened = behindPanels ? 1.0f : 0.0f;
-    openness = opened;
     lastTime = secondsNow();
     secondsWithoutSound = 0.0f;
     if (ready)
@@ -162,7 +139,7 @@ void NebulaView::renderOpenGL()
         const juce::SpinLock::ScopedLockType lock (layoutLock);
         placed = layout;
     }
-    // The nebula keeps its size in both views, so it never starts again.
+    // Another size would make the nebula start again, so it is the same in both views.
     const auto scale = static_cast<float> (context.getRenderingScale());
     const int stripWidth = juce::roundToInt (scale * placed.strip.getWidth()), stripHeight = juce::roundToInt (scale * placed.strip.getHeight());
     const auto framebuffer = ready && stripWidth > 0 && stripHeight > 0 ? glass.begin (stripWidth, stripHeight) : 0u;
@@ -176,7 +153,7 @@ void NebulaView::renderOpenGL()
     // Some drivers ignore the screen's rate. This keeps them from drawing thousands of pictures.
     const float screen = expectedSeconds;
     const float expected = screen * static_cast<float> (juce::jmax (1, juce::roundToInt (1.0f / 60.0f / screen)));
-    // The window must not wait meanwhile. JUCE holds its lock here when it is about to draw the panels.
+    // The window must not wait meanwhile. JUCE holds its lock here when it is about to draw the controls.
     const bool windowWaits = juce::MessageManager::existsAndIsLockedByCurrentThread();
     if (const double early = 0.5 * expected - (secondsNow() - lastTime); early > 0.0 && ! windowWaits)
         juce::Thread::sleep (juce::roundToInt (1000.0 * early));
@@ -212,15 +189,12 @@ void NebulaView::renderOpenGL()
                      .controls = { values.sizeMs, values.overlap, values.texture, values.mix, values.pitchSemitones, values.freeze, values.stretch } },
                    framebuffer, stripWidth, stripHeight);
 
-    // It opens and closes in about a third of a second, gently at both ends.
-    opened = juce::jlimit (0.0f, 1.0f, opened + (behindPanels ? seconds : -seconds) / 0.35f);
-    placed.open = opened * opened * (3.0f - 2.0f * opened);
+    placed.open = glassAmount;
     placed.strip *= scale;
     placed.corner *= scale;
     for (auto& panel : placed.panels)
         panel *= scale;
     glass.finish (context.getFrameBufferID(), width, height, placed);
-    openness = opened;
 }
 
 } // namespace nebula::ui

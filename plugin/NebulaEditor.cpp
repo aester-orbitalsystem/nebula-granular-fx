@@ -30,11 +30,11 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p)
 {
     setOpaque (true);
     addAndMakeVisible (content);
-    addAndMakeVisible (nebula);   // in ADV it covers MAIN
+    addAndMakeVisible (nebula);
     content.setInterceptsMouseClicks (false, true);
     content.setBounds (0, 0, designWidth, designHeight);
     content.addAndMakeVisible (header);
-    content.addAndMakeVisible (main);
+    nebula.addAndMakeVisible (main);
     nebula.addChildComponent (adv);
     for (auto* view : std::initializer_list<juce::Component*> { &main, &adv })
     {
@@ -81,13 +81,14 @@ void NebulaEditor::showSound (float seconds)
 void NebulaEditor::timerCallback()
 {
     showModulation();
-    nebula.update();
-    if (adv.isVisible() && adv.getAlpha() < 1.0f)
-        adv.setAlpha (juce::jmin (1.0f, adv.getAlpha() + 0.07f));
-    if (main.isVisible() && main.getAlpha() < 1.0f && nebula.isStrip())
-        main.setAlpha (juce::jmin (1.0f, main.getAlpha() + 0.1f));
-    // Half as often is enough for the pictures.
     const double now = juce::Time::getMillisecondCounterHiRes();
+    const auto passed = static_cast<float> (0.001 * (now - std::exchange (lastTick, now)));
+    if (fade.isMoving())
+    {
+        fade.advance (juce::jmin (0.05f, passed));
+        applyFade();
+    }
+    // Half as often is enough for the pictures.
     if (now - lastPicture < 28.0)
         return;
     showSound (juce::jmin (0.25f, static_cast<float> (0.001 * (now - std::exchange (lastPicture, now)))));
@@ -101,7 +102,8 @@ void NebulaEditor::resized()
     auto panels = adv.panels();
     for (auto& panel : panels)
         panel *= scale;
-    adv.setTransform (juce::AffineTransform::scale (scale).translated (0.0f, static_cast<float> (-strip.getY())));
+    for (auto* view : std::initializer_list<juce::Component*> { &main, &adv })
+        view->setTransform (juce::AffineTransform::scale (scale).translated (0.0f, static_cast<float> (-strip.getY())));
     nebula.setPlaces (strip, getLocalBounds().withTop (strip.getY()), panels, panelCorner * scale);
     processor.windowWidth = getWidth();
 }
@@ -110,12 +112,19 @@ void NebulaEditor::showAdv (bool shouldShowAdv)
 {
     header.main.setToggleState (! shouldShowAdv, juce::dontSendNotification);
     header.adv.setToggleState (shouldShowAdv, juce::dontSendNotification);
-    main.setVisible (! shouldShowAdv);
-    nebula.setBehindPanels (shouldShowAdv);
-    adv.setVisible (shouldShowAdv);
-    // The panels fade in while the nebula opens up behind them. MAIN's controls do once it has closed.
-    adv.setAlpha (nebula.isDrawing() ? 0.0f : 1.0f);
-    main.setAlpha (nebula.isDrawing() && ! nebula.isStrip() ? 0.0f : 1.0f);
+    fade.go (shouldShowAdv);
+    if (! isShowing())
+        fade.finish();
+    applyFade();
+}
+
+void NebulaEditor::applyFade()
+{
+    main.setVisible (fade.main() > 0.0f);
+    main.setAlpha (fade.main());
+    adv.setVisible (fade.adv() > 0.0f);
+    adv.setAlpha (fade.adv());
+    nebula.setGlass (fade.adv());
 }
 
 void NebulaEditor::setWindowPercent (int percent)

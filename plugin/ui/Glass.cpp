@@ -58,7 +58,9 @@ void main()
         vec2 d = abs (p - panels[i].xy) - panels[i].zw + corner;
         glass = max (glass, clamp (.5 + corner - length (max (d, 0.)) - min (max (d.x, d.y), 0.), 0., 1.));
     }
-    vec3 frosted = inside ? texture (soft, at).rgb : background;
+    // The panels below the nebula catch its glow, turned over as in a mirror and fading downwards.
+    float below = max (0., -at.y);
+    vec3 frosted = mix (background, texture (soft, vec2 (at.x, abs (at.y))).rgb, .6 * clamp (1. - below, 0., 1.) + .4 * float (inside));
     // Faint places are lifted a little, and no colour ever passes .34, so text stays readable whatever the nebula shows.
     float brightest = max (frosted.r, max (frosted.g, frosted.b));
     frosted *= .34 * (1. - exp (-4.6 * brightest)) / max (brightest, .001);
@@ -143,12 +145,8 @@ void Glass::finish (unsigned framebuffer, int width, int height, const Layout& l
         fill (*blur, soft.getFrameBufferID(), across.getTextureID(), w, h);
     }
 
-    // In ADV the picture reaches a little past the sides, so it grows more alike in both directions.
     const auto whole = juce::Rectangle { static_cast<float> (width), static_cast<float> (height) };
-    const auto wide = whole.withSizeKeepingCentre (1.25f * whole.getWidth(), 1.08f * whole.getHeight());
-    const auto between = [open] (float a, float b) { return a + open * (b - a); };
-    const juce::Rectangle<float> place { between (layout.strip.getX(), wide.getX()), between (layout.strip.getY(), wide.getY()),
-                                         between (layout.strip.getWidth(), wide.getWidth()), between (layout.strip.getHeight(), wide.getHeight()) };
+    const auto& place = layout.strip;
     std::array<float, 4 * mostPanels> panels {};
     for (int i = 0; i < layout.numPanels; ++i)
     {

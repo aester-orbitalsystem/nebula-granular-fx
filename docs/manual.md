@@ -56,6 +56,8 @@ In ADV the same nebula goes on behind the panels. `plugin/ui/Glass` takes its fi
 
 The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed.h`: the finished sound, every grain that starts, and the current values after modulation. It never waits, and while the nebula is hidden it sends only the values, so that they are right when it opens.
 
+The logo and the name in the header open the version panel (`plugin/ui/AboutPanel`): the full version, the DAW, the system, the graphics card and the audio settings, a button that copies them, and links to the feedback forms, this manual and the licences. Nothing is sent, and the browser opens only on a click. `plugin/About` collects these facts. The version is the installer's: pass `-DNEBULA_VERSION=0.1.0-alpha.2` to CMake.
+
 ## Presets
 
 The name in the header opens the presets, in place of MAIN's controls. FACTORY is built into the plugin. ARTIST lists everyone's own presets, by artist.

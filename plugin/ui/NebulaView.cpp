@@ -65,7 +65,7 @@ int NebulaView::framesPerSecond() const
     return average > 0.0f ? juce::roundToInt (1.0f / average) : 0;
 }
 
-void NebulaView::setPlaces (juce::Rectangle<int> newStrip, juce::Rectangle<int> newWhole, const std::vector<juce::Rectangle<float>>& panels, float corner)
+void NebulaView::setPlaces (juce::Rectangle<int> newStrip, juce::Rectangle<int> newWhole, const std::vector<juce::Rectangle<float>>& panels, juce::Rectangle<float> cover, float corner)
 {
     strip = newStrip - newWhole.getPosition();
     {
@@ -74,17 +74,25 @@ void NebulaView::setPlaces (juce::Rectangle<int> newStrip, juce::Rectangle<int> 
         layout.numPanels = juce::jmin (Glass::mostPanels, static_cast<int> (panels.size()));
         for (int i = 0; i < layout.numPanels; ++i)
             layout.panels[static_cast<std::size_t> (i)] = panels[static_cast<std::size_t> (i)] - newWhole.getPosition().toFloat();
+        layout.cover = cover - newWhole.getPosition().toFloat();
         layout.corner = corner;
     }
     setBounds (newWhole);
 }
 
 void NebulaView::setGlass (float amount) { glassAmount = amount; }
+void NebulaView::setCover (float amount) { coverAmount = amount; }
+
+juce::String NebulaView::graphicsCard() const
+{
+    const juce::ScopedLock lock (cardLock);
+    return card;
+}
 
 void NebulaView::paint (juce::Graphics& g)
 {
     // What OpenGL draws lies under this.
-    if (context.isAttached() && problem.isEmpty())
+    if (isDrawn())
         return;
     g.fillAll (colour::background);
     if (problem.isNotEmpty() && mode != NebulaMode::off)
@@ -103,6 +111,11 @@ void NebulaView::newOpenGLContextCreated()
     // 60 pictures a second are enough on faster screens.
     const int interval = juce::jmax (1, juce::roundToInt (1.0f / 60.0f / expectedSeconds.load()));
     context.setSwapInterval (interval);
+    if (const auto* name = juce::gl::glGetString (juce::gl::GL_RENDERER))
+    {
+        const juce::ScopedLock lock (cardLock);
+        card = juce::String::fromUTF8 (reinterpret_cast<const char*> (name));
+    }
     ready = glass.create (context) && nebula.create (findGlFunction);
     lastTime = secondsNow();
     secondsWithoutSound = 0.0f;
@@ -228,7 +241,9 @@ void NebulaView::renderOpenGL()
         opening.seen = true;
 
     placed.open = glassAmount;
+    placed.coverOpen = coverAmount;
     placed.strip *= scale;
+    placed.cover *= scale;
     placed.corner *= scale;
     for (auto& panel : placed.panels)
         panel *= scale;

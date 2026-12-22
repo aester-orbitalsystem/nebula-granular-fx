@@ -403,6 +403,40 @@ void NavButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     drawFocus (g, *this, area, 4.0f);
 }
 
+void AboutButton::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    if (highlighted)
+    {
+        g.setColour (colour::accentFill.withAlpha (0.5f));
+        g.fillRoundedRectangle (area, 8.0f);
+    }
+    const float middle = area.getCentreY();
+    const auto logo = juce::AffineTransform::scale (56.0f / 90.0f).translated (14.0f, middle - 23.0f * 56.0f / 90.0f);
+    g.setColour (colour::ink);
+    g.strokePath (juce::Drawable::parseSVGPath ("M27 40 C12 47 0 45 5 35 C12 21 47 3 72 2 C89 2 88 11 70 22"), juce::PathStrokeType { 2.0f }, logo);
+    g.fillPath (juce::Drawable::parseSVGPath ("M46 9 C46.6 17.5 47.6 19.6 57 21 C47.6 22 46.4 24.4 44.5 37 C43.9 24.6 42.6 22.6 33 22.6 C42.2 20.8 44 18.4 46 9Z"), logo);
+
+    const auto left = juce::Justification::centredLeft;
+    const auto brand = textFont (17.0f, 0.06f);
+    drawText (g, "ORBITAL", brand, colour::ink, { 80.0f, middle - 20.0f, 100.0f, 20.0f }, left);
+    drawText (g, "SYSTEM", brand, colour::ink, { 80.0f, middle, 100.0f, 20.0f }, left);
+    drawText (g, "Nebula", titleFont (36.0f), colour::ink, { 229.0f, middle - 28.0f, 150.0f, 34.0f }, left);
+    drawText (g, "GRANULAR FX", textFont (12.0f, 0.26f), colour::ink, { 230.0f, middle + 9.0f, 150.0f, 15.0f }, left);
+    g.setColour (colour::strongLine);
+    g.fillRect (196.0f, middle - 23.0f, 1.0f, 46.0f);
+
+    const juce::Point<float> centre { 370.0f, middle };
+    const float way = getToggleState() ? -1.0f : 1.0f;   // up while the panel is open
+    juce::Path chevron;
+    chevron.startNewSubPath (centre.translated (-6.0f, -3.0f * way));
+    chevron.lineTo (centre.translated (0.0f, 3.0f * way));
+    chevron.lineTo (centre.translated (6.0f, -3.0f * way));
+    g.setColour (highlighted || getToggleState() ? colour::ink : colour::muted);
+    g.strokePath (chevron, juce::PathStrokeType { 1.6f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded });
+    drawFocus (g, *this, area, 8.0f);
+}
+
 void ChevronButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
     const auto area = getLocalBounds().toFloat();
@@ -470,6 +504,12 @@ void SaveButton::paintButton (juce::Graphics& g, bool highlighted, bool)
         g.fillRect (area.withSizeKeepingCentre (48.0f, 3.0f).withY (area.getBottom() - 4.0f));
     }
     drawFocus (g, *this, area, 4.0f);
+}
+
+void BoxButton::setMain (bool isMain)
+{
+    if (std::exchange (main, isMain) != isMain)
+        repaint();
 }
 
 void BoxButton::paintButton (juce::Graphics& g, bool highlighted, bool)

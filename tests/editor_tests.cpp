@@ -1,5 +1,6 @@
 #include "NebulaEditor.h"
 #include "NebulaShaders.h"
+#include "ui/AboutPanel.h"
 #include "ui/Controls.h"
 #include "ui/Hints.h"
 #include "ui/LfoTabs.h"
@@ -826,6 +827,80 @@ TEST_CASE ("text on the glass stays readable over the brightest nebula")
         CHECK ((light (text) + 0.05f) / (light (behind) + 0.05f) >= 4.5f);
 }
 
+TEST_CASE ("the logo opens the version panel, in both views")
+{
+    Window w;
+    w.editor->setNebulaMode (NebulaMode::off);
+    w.editor->setWindowPercent (100);
+    w.editor->setVisible (true);
+    auto& button = dynamic_cast<juce::Button&> (w.control ("about nebula"));
+    auto& panel = dynamic_cast<AboutPanel&> (w.control ("about"));
+    CHECK_FALSE (panel.isVisible());
+    const auto at = [&] (int x, int y) { return w.editor->getComponentAt (juce::Point { x, y }.toFloat() * 0.75f); };
+    CHECK (at (120, 38) == &button);
+    CHECK (at (300, 38) == &button);
+
+    for (const bool isAdv : { false, true })
+    {
+        w.editor->showAdv (isAdv);
+        // A click beside the panel closes it, and moves nothing.
+        for (const auto place : { juce::Point { 236, 484 }, juce::Point { 1192, 38 }, juce::Point { 1040, 640 } })
+        {
+            button.onClick();
+            REQUIRE (panel.isVisible());
+            CHECK (button.getToggleState());
+            CHECK (at (120, 38) == &button);
+            auto* under = at (place.x, place.y);
+            REQUIRE (under != nullptr);
+            CHECK (dynamic_cast<ValueControl*> (under) == nullptr);
+            CHECK (dynamic_cast<juce::Button*> (under) == nullptr);
+            under->mouseDown (Window::mouse (*under, { 1.0f, 1.0f }));
+            CHECK_FALSE (panel.isVisible());
+            CHECK_FALSE (button.getToggleState());
+        }
+        CHECK (dynamic_cast<juce::Button&> (w.control ("adv")).getToggleState() == isAdv);
+        // So do the logo again, the cross and Escape, but not a click on the panel itself.
+        button.onClick();
+        button.onClick();
+        CHECK_FALSE (panel.isVisible());
+        button.onClick();
+        auto* inside = at (300, 330);
+        REQUIRE (inside != nullptr);
+        inside->mouseDown (Window::mouse (*inside, { 300.0f, 330.0f }));
+        CHECK (panel.isVisible());
+        dynamic_cast<juce::Button&> (*at (711, 113)).onClick();
+        CHECK_FALSE (panel.isVisible());
+        button.onClick();
+        CHECK (panel.keyPressed (juce::KeyPress { juce::KeyPress::escapeKey }));
+        CHECK_FALSE (panel.isVisible());
+    }
+}
+
+TEST_CASE ("the version panel copies what it shows, and opens the pages")
+{
+    Window w;
+    w.processor.setPlayConfigDetails (2, 2, 48000, 480);
+    auto& panel = dynamic_cast<AboutPanel&> (w.control ("about"));
+    dynamic_cast<juce::Button&> (w.control ("about nebula")).onClick();
+    juce::String copied;
+    juce::StringArray opened;
+    panel.copy = [&] (const juce::String& text) { copied = text; };
+    panel.browse = [&] (const juce::URL& page) { opened.add (page.toString (true)); };
+    const auto press = [&] (const char* id) { dynamic_cast<juce::Button&> (w.control (id)).onClick(); };
+
+    press ("copy these details");
+    CHECK (copied.contains ("Audio: 48 kHz, 480 samples"));
+    CHECK (dynamic_cast<juce::Button&> (w.control ("copy these details")).getButtonText() == "COPIED");
+    for (const char* id : { "report a problem", "share an idea", "github", "manual", "licences" })
+        press (id);
+    REQUIRE (opened.size() == 5);
+    CHECK (opened[0].contains ("template=1-problem.yml&version="));
+    CHECK (opened[1].endsWith ("template=2-feedback.yml"));
+    for (const auto& page : opened)
+        CHECK (page.startsWith ("https://github.com/orbitalsystembyoka/nebula-granular-fx"));
+    CHECK (panel.isVisible());
+}
+
 // Set NEBULA_SNAPSHOTS to a folder to look at the views.
 TEST_CASE ("the views draw")
 {
@@ -877,6 +952,13 @@ TEST_CASE ("the views draw")
         w.processor.parameter (*id).setValueNotifyingHost (place);
     w.editor->setWindowPercent (100);
     save ("main-range");
+    w.processor.setPlayConfigDetails (2, 2, 44100, 512);
+    dynamic_cast<juce::Button&> (w.control ("about nebula")).onClick();
+    save ("about");
+    w.editor->showAdv (true);
+    dynamic_cast<AboutPanel&> (w.control ("about")).copy = [] (const juce::String&) {};
+    dynamic_cast<juce::Button&> (w.control ("copy these details")).onClick();
+    save ("about-adv");
 }
 
 TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")

@@ -19,6 +19,8 @@ public:
         int numPanels = 0;
         float corner = 0.0f;
         float open = 0.0f;                                    // 0 = MAIN, 1 = ADV
+        juce::Rectangle<float> cover;                         // a panel that opens over MAIN, where nothing else darkens
+        float coverOpen = 0.0f;
     };
 
     // False when the graphics driver refuses.

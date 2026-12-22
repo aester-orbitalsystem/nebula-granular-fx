@@ -1,6 +1,7 @@
 #pragma once
 
 #include "NebulaProcessor.h"
+#include "ui/AboutPanel.h"
 #include "ui/AdvView.h"
 #include "ui/NebulaView.h"
 #include "ui/PresetBrowser.h"
@@ -22,6 +23,7 @@ public:
 
     void showAdv (bool shouldShowAdv);
     void showBrowser (bool shouldShow, bool saving = false);   // the presets, in place of MAIN's controls
+    void showAbout (bool shouldShow);   // the version panel
     void stepPreset (int step);   // to the next or the previous one
     void showPreset();   // names the current preset, and marks it if it was changed
     void setWindowPercent (int percent);
@@ -45,12 +47,23 @@ private:
         NebulaEditor& editor;
     };
 
+    // Over the header while the version panel is open: a click there closes the panel, except on the logo, which has its own way.
+    struct Shield final : juce::Component
+    {
+        bool hitTest (int x, int y) override { return ! logo.contains (x, y); }
+        void mouseDown (const juce::MouseEvent&) override { onPress(); }
+        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override {}
+        juce::Rectangle<int> logo;
+        std::function<void()> onPress;
+    };
+
     // An LFO on its way from its tab to a control.
     void followCarried();
     void dropCarried();
     void endCarry();
     void showLinks();
 
+    void showSetup();
     void showSettings();
     void updateHint();
     void applyFade();
@@ -67,6 +80,8 @@ private:
     PresetLibrary library;
     PresetBrowser browser;
     AdvView adv;
+    AboutPanel about;
+    Shield shield;
     CarriedLfo carriedOverHeader { links }, carriedOverViews { links };   // the nebula has a window of its own, so it takes two
     std::vector<ValueControl*> controls;    // all of them
     const NavButton* held = nullptr;        // the view that an LFO is being held over, and since when
@@ -76,6 +91,7 @@ private:
     juce::ParameterAttachment sync;
     ViewFade fade;
     ViewFade browserFade;   // from the controls of MAIN to the presets
+    ViewFade aboutFade;
     double lastPresetCheck = 0.0;
     double lastTick = 0.0, lastPicture = 0.0;
 

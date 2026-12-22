@@ -37,12 +37,19 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
     nebula.addAndMakeVisible (main);
     nebula.addChildComponent (browser);
     nebula.addChildComponent (adv);
+    nebula.addChildComponent (about);
+    content.addChildComponent (shield);
+    about.setBounds (content.getLocalBounds());
     for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &adv })
     {
         view->setInterceptsMouseClicks (false, true);
         view->setBounds (content.getLocalBounds());
     }
     header.setBounds (content.getLocalBounds().removeFromTop (76));
+    shield.setBounds (header.getBounds());
+    shield.logo = header.about.getBounds();
+    shield.onPress = about.onClose = [this] { showAbout (false); };
+    header.about.onClick = [this] { showAbout (! about.isOpen()); };
     header.main.onClick = [this]
     {
         showBrowser (false);
@@ -225,15 +232,18 @@ void NebulaEditor::timerCallback()
     else
         for (auto* button : { &header.main, &header.adv })
             button->setHeld (0.0f, {});
-    if (fade.isMoving() || browserFade.isMoving())
+    if (fade.isMoving() || browserFade.isMoving() || aboutFade.isMoving())
     {
         fade.advance (juce::jmin (0.05f, passed));
         browserFade.advance (juce::jmin (0.05f, passed));
+        aboutFade.advance (juce::jmin (0.05f, passed));
         applyFade();
     }
     if (now - lastPresetCheck > 150.0)
     {
         lastPresetCheck = now;
+        if (about.isOpen())
+            showSetup();
         showPreset();
     }
     // Half as often is enough for the pictures.
@@ -250,9 +260,9 @@ void NebulaEditor::resized()
     auto panels = adv.panels();
     for (auto& panel : panels)
         panel *= scale;
-    for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &adv, &carriedOverViews })
+    for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &adv, &about, &carriedOverViews })
         view->setTransform (juce::AffineTransform::scale (scale).translated (0.0f, static_cast<float> (-strip.getY())));
-    nebula.setPlaces (strip, getLocalBounds().withTop (strip.getY()), panels, panelCorner * scale);
+    nebula.setPlaces (strip, getLocalBounds().withTop (strip.getY()), panels, AboutPanel::area.toFloat() * scale, panelCorner * scale);
     processor.windowWidth = getWidth();
 }
 
@@ -281,6 +291,25 @@ void NebulaEditor::showBrowser (bool shouldShow, bool saving)
         browserFade.finish();
     applyFade();
 }
+
+void NebulaEditor::showAbout (bool shouldShow)
+{
+    if (shouldShow)
+    {
+        showSetup();
+        about.open();
+    }
+    else
+        about.close();
+    header.about.setToggleState (shouldShow, juce::dontSendNotification);
+    shield.setVisible (shouldShow);
+    aboutFade.go (shouldShow);
+    if (! isShowing())
+        aboutFade.finish();
+    applyFade();
+}
+
+void NebulaEditor::showSetup() { about.setSetup (setupOf (processor, nebula.graphicsCard()), nebula.framesPerSecond()); }
 
 void NebulaEditor::stepPreset (int step)
 {
@@ -313,6 +342,10 @@ void NebulaEditor::applyFade()
     adv.setVisible (fade.adv() > 0.0f);
     adv.setAlpha (fade.adv());
     nebula.setGlass (fade.adv());
+    show (about, aboutFade.over());
+    about.setInterceptsMouseClicks (about.isOpen(), about.isOpen());   // not while it goes out
+    about.setSolid (nebula.isDrawn() ? fade.adv() : 1.0f);
+    nebula.setCover (aboutFade.over());
 }
 
 void NebulaEditor::setWindowPercent (int percent)

@@ -27,9 +27,12 @@ public:
     int framesPerSecond() const;   // over the last second or so, 0 while nothing is drawn
     void paint (juce::Graphics&) override;
 
-    // In the window: where the nebula is, everything the views cover, and ADV's panels.
-    void setPlaces (juce::Rectangle<int> strip, juce::Rectangle<int> whole, const std::vector<juce::Rectangle<float>>& panels, float corner);
+    // In the window: where the nebula is, everything the views cover, and ADV's panels, and the one that opens over MAIN.
+    void setPlaces (juce::Rectangle<int> strip, juce::Rectangle<int> whole, const std::vector<juce::Rectangle<float>>& panels, juce::Rectangle<float> cover, float corner);
     void setGlass (float amount);   // from 0, the nebula alone, to 1, seen behind ADV's panels
+    void setCover (float amount);   // the same for the panel over MAIN
+    bool isDrawn() const { return context.isAttached() && problem.isEmpty(); }
+    juce::String graphicsCard() const;   // empty until OpenGL has started
     void parentHierarchyChanged() override;
 
 private:
@@ -40,9 +43,11 @@ private:
     visual::Signature signatureNow();
 
     juce::Rectangle<int> strip;   // in this component
-    std::atomic<float> glassAmount { 0.0f };
+    std::atomic<float> glassAmount { 0.0f }, coverAmount { 0.0f };
     juce::SpinLock layoutLock;
     Glass::Layout layout;                     // in this component's own units
+    juce::CriticalSection cardLock;
+    juce::String card;
 
     VisualFeed& feed;
     NebulaOpening& opening;

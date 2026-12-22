@@ -97,6 +97,7 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/ui/PresetBrowser.cpp
     plugin/ui/Theme.cpp
     plugin/ui/ValueControl.cpp
+    plugin/ui/AboutPanel.cpp
     plugin/ui/Views.cpp)
   target_include_directories(Nebula PRIVATE plugin)
   # What the plugin calls itself. GitHub's build passes the version that the installer gets too.

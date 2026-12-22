@@ -18,6 +18,7 @@ public:
     void setPreset (const juce::String& name, const juce::String& artist, bool changed);
     void setSaving (bool);
 
+    AboutButton about;
     ChevronButton previous { "Previous preset", false }, next { "Next preset", true };
     PresetNameButton preset;
     SaveButton save;
@@ -27,7 +28,7 @@ public:
     // One line beside SYNC, or nothing. In MAIN it goes below the preset's name.
     void showHint (const juce::String&);
     const juce::String& shownHint() const { return hint; }
-    bool isShowingOwnHint() const { return sync.isOver() || main.isOver() || adv.isOver(); }
+    bool isShowingOwnHint() const { return about.isOver() || sync.isOver() || main.isOver() || adv.isOver(); }
     juce::Rectangle<float> hintArea() const;   // in ADV
     static juce::Font hintFont() { return textFont (15.0f); }
 

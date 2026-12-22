@@ -128,6 +128,14 @@ private:
     juce::Colour heldColour;
 };
 
+// The logo and the name, which open the version panel.
+class AboutButton final : public PushButton
+{
+public:
+    AboutButton() : PushButton ("About Nebula") {}
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+};
+
 // An arrow to step through presets.
 class ChevronButton final : public PushButton
 {
@@ -170,6 +178,7 @@ class BoxButton final : public PushButton
 {
 public:
     explicit BoxButton (const juce::String& name, bool isMain = false) : PushButton (name), main (isMain) {}
+    void setMain (bool);
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
 private:

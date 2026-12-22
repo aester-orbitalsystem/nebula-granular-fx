@@ -239,15 +239,35 @@ TEST_CASE ("the plugin knows its version, and what to put in a report")
 {
     CHECK (nebula::pluginVersion().matchesWildcard ("?*.?*.?*", false));
     NebulaProcessor p;
-    CHECK (nebula::supportInfo (p, {}).contains ("Audio: not running"));
+    CHECK (nebula::setupOf (p, {}).audio == "Not running");
+    CHECK (nebula::setupOf (p, {}).graphics == "Unavailable");
+    p.setPlayConfigDetails (2, 2, 44100, 512);
+    CHECK (nebula::setupOf (p, {}).audio == "44.1 kHz, 512 samples");
     p.setPlayConfigDetails (2, 2, 48000, 480);
-    const auto info = nebula::supportInfo (p, "Some Card");
-    CHECK (info.startsWith ("Nebula " + nebula::pluginVersion()));
-    CHECK (info.contains ("48000 Hz, buffer of up to 480 samples"));
-    CHECK (info.contains ("Graphics: Some Card"));
+    // Drivers add how the card is plugged in.
+    const auto setup = nebula::setupOf (p, "GeForce RTX 3060/PCIe/SSE2");
+    CHECK (setup.audio == "48 kHz, 480 samples");
+    CHECK (setup.graphics == "GeForce RTX 3060");
+    CHECK (setup.daw.isNotEmpty());
+    CHECK (setup.system.isNotEmpty());
+
+    const auto details = nebula::detailsOf (setup, 60);
+    CHECK (details.startsWith ("Nebula " + nebula::pluginVersion() + "\n"));
+    for (const auto& line : { "DAW: " + setup.daw, "System: " + setup.system, "Graphics: " + setup.graphics + ", 60 frames/s", "Audio: " + setup.audio })
+        CHECK_MESSAGE (details.contains (line), line.toStdString());
     // Nothing that says who it is.
-    CHECK_FALSE (info.containsIgnoreCase (juce::SystemStats::getLogonName() + "/"));
-    CHECK_FALSE (info.contains (juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName() + "/"));
+    CHECK_FALSE (details.containsChar (0x40));
+    CHECK_FALSE (details.contains (juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName() + "/"));
+    CHECK_FALSE (details.contains (juce::SystemStats::getComputerName()));
+}
+
+TEST_CASE ("the form for a problem opens with the version, the DAW and the computer filled in")
+{
+    const auto address = nebula::problemForm ({ .daw = "FL Studio 25.1 & more", .system = "Windows 11", .graphics = "Card #1", .audio = "48 kHz" }).toString (true);
+    CHECK (address.startsWith ("https://github.com/orbitalsystembyoka/nebula-granular-fx/issues/new?template=1-problem.yml&"));
+    CHECK (address.contains ("version=" + juce::URL::addEscapeChars (nebula::pluginVersion(), true)));
+    CHECK (address.contains ("daw=FL%20Studio%2025.1%20%26%20more"));
+    CHECK (address.contains ("computer=Windows%2011%2C%20Card%20%231"));
 }
 
 TEST_CASE ("the plugin tells the host how late it is")

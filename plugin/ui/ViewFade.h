@@ -22,6 +22,7 @@ public:
     bool isMoving() const { return position != target; }
     float main() const { return smooth (1.0f - 2.0f * position); }   // how visible each view is, from 0 to 1
     float adv() const { return smooth (2.0f * position - 1.0f); }
+    float over() const { return smooth (position); }   // for something that opens over a view, which stays
 
 private:
     static float smooth (float x)

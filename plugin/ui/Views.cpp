@@ -7,7 +7,7 @@ namespace nebula::ui
 
 Header::Header (NebulaProcessor& p) : sync ("SYNC", &p.parameter (id::sync)), processor (p)
 {
-    for (auto* button : std::initializer_list<PushButton*> { &previous, &preset, &next, &save, &sync, &main, &adv, &settings })
+    for (auto* button : std::initializer_list<PushButton*> { &about, &previous, &preset, &next, &save, &sync, &main, &adv, &settings })
         addAndMakeVisible (button);
     sync.onHover = [this] (bool over)
     {
@@ -17,6 +17,7 @@ Header::Header (NebulaProcessor& p) : sync ("SYNC", &p.parameter (id::sync)), pr
         const auto bpm = juce::String (tempo > 0.0 ? tempo : 120.0, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
         showHint (sync.getToggleState() ? "Following the host at " + bpm + " BPM" : juce::String { "Lock SIZE, DENSITY and POSITION to the tempo" });
     };
+    about.onHover = [this] (bool over) { showHint (over ? "Version, feedback and licences" : ""); };
     main.onHover = [this] (bool over) { showHint (over ? "Essential controls" : ""); };
     adv.onHover = [this] (bool over) { showHint (over ? "Every setting of the grains, the algorithm and the output" : ""); };
 }
@@ -75,6 +76,7 @@ void Header::resized()
     place (adv, adv.bestWidth(), 8);
     place (main, main.bestWidth(), 37);
     place (sync, sync.bestWidth(), 0);
+    about.setBounds (30, 6, 392, 64);
     const int middle = getHeight() / 2;
     previous.setBounds (juce::Rectangle<int> { 44, 44 }.withCentre ({ 520, middle }));
     next.setBounds (juce::Rectangle<int> { 44, 44 }.withCentre ({ 880, middle }));
@@ -85,20 +87,7 @@ void Header::resized()
 void Header::paint (juce::Graphics& g)
 {
     const float middle = 0.5f * static_cast<float> (getHeight());
-    const auto logo = juce::AffineTransform::scale (56.0f / 90.0f).translated (44.0f, middle - 23.0f * 56.0f / 90.0f);
-    g.setColour (colour::ink);
-    g.strokePath (juce::Drawable::parseSVGPath ("M27 40 C12 47 0 45 5 35 C12 21 47 3 72 2 C89 2 88 11 70 22"), juce::PathStrokeType { 2.0f }, logo);
-    g.fillPath (juce::Drawable::parseSVGPath ("M46 9 C46.6 17.5 47.6 19.6 57 21 C47.6 22 46.4 24.4 44.5 37 C43.9 24.6 42.6 22.6 33 22.6 C42.2 20.8 44 18.4 46 9Z"), logo);
-
-    const auto left = juce::Justification::centredLeft;
-    const auto brand = textFont (17.0f, 0.06f);
-    drawText (g, "ORBITAL", brand, colour::ink, { 110.0f, middle - 20.0f, 100.0f, 20.0f }, left);
-    drawText (g, "SYSTEM", brand, colour::ink, { 110.0f, middle, 100.0f, 20.0f }, left);
-    drawText (g, "Nebula", titleFont (36.0f), colour::ink, { 259.0f, middle - 28.0f, 180.0f, 34.0f }, left);
-    drawText (g, "GRANULAR FX", textFont (12.0f, 0.26f), colour::ink, { 260.0f, middle + 9.0f, 180.0f, 15.0f }, left);
-
     g.setColour (colour::strongLine);
-    g.fillRect (226.0f, middle - 23.0f, 1.0f, 46.0f);
     for (const int x : { settings.getX() - 19, main.getX() - 19 })
         g.fillRect (static_cast<float> (x), middle - 16.0f, 1.0f, 32.0f);
 

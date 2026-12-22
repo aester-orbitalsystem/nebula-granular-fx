@@ -41,26 +41,29 @@ uniform vec2 size;
 uniform vec4 place;        // of the picture: left, bottom, width, height
 uniform vec4 panels[8];    // centre and half size
 uniform int count;
-uniform float corner, open;
+uniform vec4 cover;        // the same, for a panel over MAIN
+uniform float corner, open, coverOpen;
 uniform vec3 background;
 out vec4 colour;
 float noise (vec2 p) { return fract (sin (dot (p, vec2 (12.9898, 78.233))) * 43758.5453) * .98 - .49; }
+float within (vec4 panel)
+{
+    vec2 d = abs (gl_FragCoord.xy - panel.xy) - panel.zw + corner;
+    return clamp (.5 + corner - length (max (d, 0.)) - min (max (d.x, d.y), 0.), 0., 1.);
+}
 void main()
 {
     vec2 p = gl_FragCoord.xy, at = (p - place.xy) / place.zw;
     bool inside = all (greaterThanEqual (at, vec2 (0.))) && all (lessThanEqual (at, vec2 (1.)));
     vec3 sharp = inside ? texture (source, at).rgb : background;
-    if (open <= 0.)
+    if (open <= 0. && coverOpen <= 0.)
     {
         colour = vec4 (sharp, 1.);
         return;
     }
     float glass = 0.;
     for (int i = 0; i < count; ++i)
-    {
-        vec2 d = abs (p - panels[i].xy) - panels[i].zw + corner;
-        glass = max (glass, clamp (.5 + corner - length (max (d, 0.)) - min (max (d.x, d.y), 0.), 0., 1.));
-    }
+        glass = max (glass, within (panels[i]));
     // The panels below the nebula catch its glow, turned over as in a mirror and fading downwards.
     float below = max (0., -at.y);
     vec3 frosted = mix (background, texture (soft, vec2 (at.x, abs (at.y))).rgb, .6 * clamp (1. - below, 0., 1.) + .4 * float (inside));
@@ -68,7 +71,8 @@ void main()
     float brightest = max (frosted.r, max (frosted.g, frosted.b));
     frosted *= .34 * (1. - exp (-4.6 * brightest)) / max (brightest, .001);
     vec3 seen = mix (sharp * .62 + background * .38, frosted, glass);
-    colour = vec4 (mix (sharp, seen, open) + noise (p) / 255., 1.);
+    seen = mix (mix (sharp, seen, open), frosted, coverOpen * within (cover));
+    colour = vec4 (seen + noise (p) / 255., 1.);
 }
 )";
 }
@@ -138,7 +142,7 @@ void Glass::finish (unsigned framebuffer, int width, int height, const Layout& l
         glDisable (feature);
     glBindVertexArray (vertices);
     const float open = layout.open;
-    if (open > 0.0f)
+    if (open > 0.0f || layout.coverOpen > 0.0f)
     {
         const int w = soft.getWidth(), h = soft.getHeight();
         blur->use();
@@ -150,19 +154,24 @@ void Glass::finish (unsigned framebuffer, int width, int height, const Layout& l
 
     const auto whole = juce::Rectangle { static_cast<float> (width), static_cast<float> (height) };
     const auto& place = layout.strip;
+    const auto centreAndHalf = [&] (const juce::Rectangle<float>& panel) {
+        return std::array { panel.getCentreX(), whole.getHeight() - panel.getCentreY(), 0.5f * panel.getWidth(), 0.5f * panel.getHeight() };
+    };
     std::array<float, 4 * mostPanels> panels {};
     for (int i = 0; i < layout.numPanels; ++i)
     {
-        const auto& panel = layout.panels[static_cast<std::size_t> (i)];
-        const float values[] { panel.getCentreX(), whole.getHeight() - panel.getCentreY(), 0.5f * panel.getWidth(), 0.5f * panel.getHeight() };
-        std::copy (std::begin (values), std::end (values), panels.begin() + 4 * i);
+        const auto values = centreAndHalf (layout.panels[static_cast<std::size_t> (i)]);
+        std::copy (values.begin(), values.end(), panels.begin() + 4 * i);
     }
+    const auto cover = centreAndHalf (layout.cover);
     show->use();
     show->setUniform ("place", place.getX(), whole.getHeight() - place.getBottom(), place.getWidth(), place.getHeight());
     glUniform4fv (show->getUniformIDFromName ("panels"), mostPanels, panels.data());
     show->setUniform ("count", layout.numPanels);
     show->setUniform ("corner", layout.corner);
     show->setUniform ("open", open);
+    show->setUniform ("cover", cover[0], cover[1], cover[2], cover[3]);
+    show->setUniform ("coverOpen", layout.coverOpen);
     show->setUniform ("background", colour::background.getFloatRed(), colour::background.getFloatGreen(), colour::background.getFloatBlue());
     show->setUniform ("soft", 1);
     glActiveTexture (GL_TEXTURE1);

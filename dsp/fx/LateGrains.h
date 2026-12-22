@@ -59,8 +59,9 @@ public:
                 continue;
             const float amount = fade.next();
             const auto from = (time - static_cast<std::size_t> (old)) & mask, to = (time - static_cast<std::size_t> (delay)) & mask;
-            lateLeft[i] = lines[0][from] + amount * (lines[0][to] - lines[0][from]);
-            lateRight[i] = lines[1][from] + amount * (lines[1][to] - lines[1][from]);
+            // Exact at both ends, wherever a buffer of the host is cut.
+            lateLeft[i] = (1.0f - amount) * lines[0][from] + amount * lines[0][to];
+            lateRight[i] = (1.0f - amount) * lines[1][from] + amount * lines[1][to];
         }
         return isLate;
     }

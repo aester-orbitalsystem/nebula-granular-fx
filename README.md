@@ -48,7 +48,7 @@ build/nebula-render guitar.wav out.wav --size 180 --density 10 --position 150 --
 build/nebula-preview guitar.wav size=500 freeze=On
 ```
 
-In the window, dragging up or down turns a ring, Shift makes it finer, and double-click resets. Right-click opens the host's own menu for that parameter, if it has one. The gear sets the window size and the nebula's quality, both saved with the project. The nebula draws in its own OpenGL 3.2 area. If the computer cannot offer that, the area stays plain and everything else works.
+In the window, dragging up or down turns a ring, Shift makes it finer, and double-click resets. Right-click opens the host's own menu for that parameter, if it has one. The gear sets the window size and the nebula's quality, both saved with the project, and its menu shows how many pictures a second the nebula draws. The nebula draws in its own OpenGL 3.2 area. If the computer cannot offer that, the area stays plain and everything else works.
 
 The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed.h`: the finished sound, every grain that starts, and the current values after modulation. It never waits, and it sends nothing while the nebula is hidden.
 

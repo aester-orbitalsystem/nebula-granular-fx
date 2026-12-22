@@ -92,7 +92,8 @@ void NebulaEditor::showSettings()
     menu.addSectionHeader ("Window size");
     for (const int percent : windowPercents)
         menu.addItem (percent, juce::String (percent) + " %", true, getWidth() == designWidth * percent / 100);
-    menu.addSectionHeader ("Nebula");
+    const int rate = nebula.framesPerSecond();
+    menu.addSectionHeader (rate > 0 ? "Nebula (" + juce::String (rate) + " frames/s)" : juce::String ("Nebula"));
     const char* const modes[] { "Full", "Light", "Off" };
     for (int i = 0; i < 3; ++i)
         menu.addItem (nebulaItems + i, modes[i], true, processor.nebulaMode == i);

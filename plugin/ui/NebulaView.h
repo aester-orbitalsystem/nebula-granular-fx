@@ -20,6 +20,7 @@ public:
     ~NebulaView() override;
 
     void setMode (NebulaMode);
+    int framesPerSecond() const;   // over the last second or so, 0 while nothing is drawn
     void paint (juce::Graphics&) override;
     void parentHierarchyChanged() override;
 
@@ -35,6 +36,7 @@ private:
     juce::String problem;
     std::atomic<visual::Quality> quality { visual::Quality::full };
     std::atomic<float> expectedSeconds { 1.0f / 60.0f };
+    std::atomic<float> averageSeconds { 0.0f };
 
     // Used only on the OpenGL thread.
     visual::Nebula nebula;

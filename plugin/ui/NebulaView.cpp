@@ -58,6 +58,12 @@ void NebulaView::setMode (NebulaMode newMode)
     repaint();
 }
 
+int NebulaView::framesPerSecond() const
+{
+    const float average = averageSeconds;
+    return average > 0.0f ? juce::roundToInt (1.0f / average) : 0;
+}
+
 void NebulaView::paint (juce::Graphics& g)
 {
     g.fillAll (colour::background);
@@ -92,6 +98,7 @@ void NebulaView::newOpenGLContextCreated()
 void NebulaView::openGLContextClosing()
 {
     feed.close();
+    averageSeconds = 0.0f;
     if (std::exchange (ready, false))
         nebula.release();
 }
@@ -122,6 +129,8 @@ void NebulaView::renderOpenGL()
     const double now = secondsNow();
     const auto seconds = static_cast<float> (now - lastTime);
     lastTime = now;
+    const float average = averageSeconds;
+    averageSeconds = average > 0.0f ? average + juce::jmin (1.0f, seconds) * (seconds - average) : seconds;
 
     const auto values = feed.values();
     int samples = feed.readAudio (audio.data(), static_cast<int> (audio.size()));

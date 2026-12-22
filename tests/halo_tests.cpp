@@ -227,3 +227,19 @@ TEST_CASE ("HALO recovers from invalid input, and its tail is reported")
     CHECK (std::all_of (out.begin(), out.end(), [] (float v) { return std::isfinite (v); }));
     CHECK (peak (Mono (out.end() - 48000, out.end())) < 0.001f);
 }
+
+TEST_CASE ("HALO also starts when it is switched on in the middle of a buffer grid")
+{
+    const auto in = sine (220, 5);
+    for (int block : { 100, 441 })
+    {
+        auto p = haloed (1, 0.2f);
+        p.density = 8;
+        const auto out = play (p, in, block, [&] (GrainEngine& e, std::size_t at) {
+            p.algorithm = at >= static_cast<std::size_t> (3 * block) ? Algorithm::halo : Algorithm::off;
+            e.setParams (p);
+        });
+        CAPTURE (block);
+        CHECK (rms (out.left, 48000 * 3) > 0.2);
+    }
+}

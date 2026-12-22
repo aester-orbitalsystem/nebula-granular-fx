@@ -51,6 +51,13 @@ inline const juce::ParameterID haloBloom { "haloBloom", 1 };
 inline const juce::ParameterID haloBloomNote { "haloBloomNote", 1 };
 inline const juce::ParameterID haloTint { "haloTint", 1 };
 
+inline const juce::ParameterID tideFlow { "tideFlow", 1 };
+inline const juce::ParameterID tideFlowNote { "tideFlowNote", 1 };
+inline const juce::ParameterID tideRate { "tideRate", 1 };
+inline const juce::ParameterID tideRateNote { "tideRateNote", 1 };
+inline const juce::ParameterID tideSwell { "tideSwell", 1 };
+inline const juce::ParameterID tideWaves { "tideWaves", 1 };
+
 // lfo is 1 or 2. For example, lfo (2, "Depth") is "lfo2Depth".
 inline juce::ParameterID lfo (int number, const char* setting) { return { "lfo" + juce::String (number) + setting, 1 }; }
 }
@@ -118,6 +125,12 @@ private:
     const std::atomic<float>& haloBloom;
     const std::atomic<float>& haloBloomNote;
     const std::atomic<float>& haloTint;
+    const std::atomic<float>& tideFlow;
+    const std::atomic<float>& tideFlowNote;
+    const std::atomic<float>& tideRate;
+    const std::atomic<float>& tideRateNote;
+    const std::atomic<float>& tideSwell;
+    const std::atomic<float>& tideWaves;
     std::array<LfoReader, 2> lfos;
 };
 

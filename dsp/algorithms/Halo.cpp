@@ -1,7 +1,6 @@
 #include "Halo.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <numbers>
 
@@ -21,7 +20,6 @@ constexpr float mostTint = 5.0f;              // 15 dB
 constexpr double middleHz = 120.0, wideHz = 520.0;   // below the first the halo is mono, above the second it is wide
 constexpr int partialReach = 3;                // bins on each side of a peak that belong to it
 constexpr int circleSize = 4096;
-constexpr double partCost = 12000.0;          // nanoseconds in one part of the work, at most
 
 // Moves a phase, in turns, to 0 up to 1.
 float wrapped (float turns) { return turns - std::floor (turns); }
@@ -40,48 +38,33 @@ void HaloMixer::prepare (double sampleRate)
     size = 1 << std::max (10, static_cast<int> (std::lround (std::log2 (spectrumSeconds * rate))));
     hop = size / 4;
     bins = size / 2 + 1;
-    passes = std::countr_zero (static_cast<unsigned> (size));
+    fourier.prepare (size);
+    const int passes = fourier.numPasses();
 
     // The costs are measured, in nanoseconds for one bin or sample. They only need to be right roughly.
-    parts.clear();
-    wholeCost = 0.0;
-    const auto add = [this] (void (HaloMixer::*work) (int, int, int), int which, int total, double cost)
-    {
-        const int most = std::max (1, static_cast<int> (partCost / cost));
-        for (int from = 0; from < total; from += most)
-        {
-            const int to = std::min (total, from + most);
-            parts.push_back ({ work, which, from, to, wholeCost });
-            wholeCost += cost * (to - from);
-        }
-    };
+    work.clear();
     const auto addTransform = [&] (int first)
     {
         for (int pass = 0; pass < passes; ++pass)
-            add (&HaloMixer::transform, first + pass, size / 2, std::max (1.0, 7.0 / (1 << pass)));
+            work.add (&HaloMixer::transform, first + pass, size / 2, SplitFourier::costOf (pass));
     };
-    add (&HaloMixer::takeFrame, 0, size, 1.0);
+    work.add (&HaloMixer::takeFrame, 0, size, 1.0);
     addTransform (0);
-    add (&HaloMixer::measure, 0, bins, 45.0);
-    add (&HaloMixer::hold, 0, bins, 9.0);
-    add (&HaloMixer::findPartials, 0, bins, 3.5);
-    add (&HaloMixer::turnPartials, 0, 1, 2.0 * bins);
+    work.add (&HaloMixer::measure, 0, bins, 45.0);
+    work.add (&HaloMixer::hold, 0, bins, 9.0);
+    work.add (&HaloMixer::findPartials, 0, bins, 3.5);
+    work.add (&HaloMixer::turnPartials, 0, 1, 2.0 * bins);
     for (const int channel : { 0, 0, 1, 1 })   // twice in a row gives a round shape
     {
-        add (&HaloMixer::scatter, channel, bins, 8.0);
-        add (&HaloMixer::gather, channel, bins, 3.0);
+        work.add (&HaloMixer::scatter, channel, bins, 8.0);
+        work.add (&HaloMixer::gather, channel, bins, 3.0);
     }
-    add (&HaloMixer::build, 0, bins, 25.0);
+    work.add (&HaloMixer::build, 0, bins, 25.0);
     addTransform (passes);
-    add (&HaloMixer::addFrame, 0, size, 1.0);
+    work.add (&HaloMixer::addFrame, 0, size, 1.0);
 
     const auto n = static_cast<std::size_t> (size);
     const auto b = static_cast<std::size_t> (bins);
-    for (auto& buffer : buffers)
-        buffer.assign (n, {});
-    twiddles.resize (n / 2);
-    for (std::size_t i = 0; i < n / 2; ++i)
-        twiddles[i] = Complex { std::polar (1.0, -2.0 * std::numbers::pi * static_cast<double> (i) / size) };
     window.resize (n);
     for (std::size_t i = 0; i < n; ++i)
         window[i] = static_cast<float> (0.5 - 0.5 * std::cos (2.0 * std::numbers::pi * static_cast<double> (i) / size));
@@ -126,6 +109,7 @@ void HaloMixer::reset()
     random.seed (11);
     core.jumpToTarget();
     halo.jumpToTarget();
+    working = wanted;
     clear();
 }
 
@@ -143,7 +127,7 @@ void HaloMixer::clear()
         frequency[k] = 0.25f * static_cast<float> (k % 4);
     }
     time = 0;
-    partsDone = 0;
+    work.restart();
     hasBefore = false;
     silent = true;
 }
@@ -151,20 +135,38 @@ void HaloMixer::clear()
 void HaloMixer::set (bool on, float glow, float newDiffuse, float bloomSeconds, float newTint)
 {
     const float angle = on ? glow : 0.0f;
-    core.setTarget (angle >= 1.0f ? 0.0f : std::cos (0.5f * std::numbers::pi_v<float> * angle));
-    halo.setTarget (std::sin (0.5f * std::numbers::pi_v<float> * angle));
+    coreGain = angle >= 1.0f ? 0.0f : std::cos (0.5f * std::numbers::pi_v<float> * angle);
+    haloGain = std::sin (0.5f * std::numbers::pi_v<float> * angle);
+    core.setTarget (coreGain);
+    halo.setTarget (haloGain);
     diffuse = newDiffuse;
     tint = newTint;
     bloom = on ? static_cast<double> (bloomSeconds) : 0.0;
     const double hopSeconds = hop / rate;
     falling = std::pow (10.0, -6.0 * hopSeconds / std::max (0.05, bloom));
     rising = 1.0 - std::exp (-hopSeconds / (risingShare * std::max (0.05, bloom)));
-    if (on)
-        working = true;
+    wanted = on;
+}
+
+// From the grains alone, which is what was heard while HALO was off.
+void HaloMixer::startRamps()
+{
+    core.setTarget (1.0f);
+    halo.setTarget (0.0f);
+    core.jumpToTarget();
+    halo.jumpToTarget();
+    core.setTarget (coreGain);
+    halo.setTarget (haloGain);
 }
 
 void HaloMixer::advance()
 {
+    // It starts only here, because the spectra must start on the same samples as these calls.
+    if (wanted && ! working)
+    {
+        working = true;
+        startRamps();
+    }
     if (! working)
         return;
     if (core.isAt (1.0f) && bloom <= 0.0)   // switched off, and faded out
@@ -177,14 +179,11 @@ void HaloMixer::advance()
     // The work on one spectrum is spread evenly over half a hop.
     const int at = static_cast<int> (time % hop);
     if (at == 0)
-        partsDone = 0;
-    const double due = wholeCost * (at + interval) / (hop / 2);
-    for (; partsDone < parts.size() && parts[partsDone].after < due; ++partsDone)
-        (this->*parts[partsDone].work) (parts[partsDone].which, parts[partsDone].from, parts[partsDone].to);
+        work.restart();
+    work.run (*this, static_cast<double> (at + interval) / (hop / 2));
 }
 
-// One transform handles both channels: left as the real part and right as the imaginary part. The oldest
-// samples are taken first, before new ones overwrite them.
+// The oldest samples are taken first, before new ones overwrite them.
 void HaloMixer::takeFrame (int, int from, int to)
 {
     if (from == 0)
@@ -198,39 +197,19 @@ void HaloMixer::takeFrame (int, int from, int to)
     {
         const auto source = static_cast<std::size_t> ((start + i) & (size - 1));
         const auto k = static_cast<std::size_t> (i);
-        buffers[0][k] = { input[0][source] * window[k], input[1][source] * window[k] };
+        fourier.samples()[k] = { input[0][source] * window[k], input[1][source] * window[k] };
     }
 }
 
-// A part of one pass of a Fourier transform (Stockham, radix 2). The second half of the passes goes back
-// from the spectrum to samples.
 void HaloMixer::transform (int pass, int from, int to)
 {
-    const bool back = pass >= passes;
-    if (back && silent)
-        return;
-    const int stride = 1 << (back ? pass - passes : pass);
-    const Complex* source = buffers[static_cast<std::size_t> (pass & 1)].data();
-    Complex* target = buffers[static_cast<std::size_t> (~pass & 1)].data();
-    for (int i = from; i < to;)
-    {
-        const int base = i & ~(stride - 1);
-        const int last = std::min (to, base + stride);
-        const float c = twiddles[static_cast<std::size_t> (base)].real();
-        const float s = back ? -twiddles[static_cast<std::size_t> (base)].imag() : twiddles[static_cast<std::size_t> (base)].imag();
-        for (; i < last; ++i)
-        {
-            const Complex a = source[i], b = source[i + size / 2];
-            const Complex d = a - b;
-            target[i + base] = a + b;
-            target[i + base + stride] = { d.real() * c - d.imag() * s, d.real() * s + d.imag() * c };
-        }
-    }
+    if (pass < fourier.numPasses() || ! silent)
+        fourier.run (pass, from, to);
 }
 
 void HaloMixer::measure (int, int from, int to)
 {
-    const auto& spectrum = buffers[static_cast<std::size_t> (passes & 1)];
+    const auto& spectrum = fourier.spectrum();
     const Complex aside = std::polar (1.0f, 0.5f);
     for (int i = from; i < to; ++i)
     {
@@ -366,7 +345,7 @@ void HaloMixer::build (int, int from, int to)
 {
     if (silent)
         return;
-    auto& spectrum = buffers[static_cast<std::size_t> (passes & 1)];
+    auto& spectrum = fourier.spectrum();
     // Overlapping frames of the steady layer add up in level, and those of the diffuse one in power.
     const float angle = 0.5f * std::numbers::pi_v<float> * frameDiffuse;
     const float steadyGain = std::cos (angle) / 1.5f / static_cast<float> (size);
@@ -405,8 +384,8 @@ void HaloMixer::addFrame (int, int from, int to)
     {
         const auto target = static_cast<std::size_t> ((start + i) & (2 * size - 1));
         const auto k = static_cast<std::size_t> (i);
-        output[0][target] += buffers[0][k].real() * window[k];
-        output[1][target] += buffers[0][k].imag() * window[k];
+        output[0][target] += fourier.samples()[k].real() * window[k];
+        output[1][target] += fourier.samples()[k].imag() * window[k];
     }
 }
 
@@ -421,9 +400,9 @@ void HaloMixer::process (float* left, float* right, int numSamples)
         const auto out = static_cast<std::size_t> (time & (2 * mask + 1));
         input[0][in] = left[i];
         input[1][in] = right[i];
-        const float coreGain = core.next(), haloGain = halo.next();
-        left[i] = coreGain * left[i] + haloGain * output[0][out];
-        right[i] = coreGain * right[i] + haloGain * output[1][out];
+        const float direct = core.next(), glowing = halo.next();
+        left[i] = direct * left[i] + glowing * output[0][out];
+        right[i] = direct * right[i] + glowing * output[1][out];
         output[0][out] = output[1][out] = 0.0f;
     }
 }

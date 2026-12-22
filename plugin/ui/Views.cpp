@@ -19,6 +19,7 @@ juce::String inPercent (float v) { return juce::String (juce::roundToInt (v)) + 
 juce::String inSignedPercent (float v) { return signedValue (v) + " %"; }
 juce::String inHz (float v) { return juce::String (v, v < 9.995f ? 2 : 1) + " Hz"; }
 juce::String inDegrees (float v) { return juce::String (juce::roundToInt (v)) + juce::String::fromUTF8 ("\xc2\xb0"); }
+juce::String inWaves (float v) { return juce::String (v, 1); }
 
 constexpr Knob::Style panelKnob { .diameter = 104.0f, .stroke = 3.6f, .valueSize = 17.0f, .gap = 14.0f, .nameSize = 15.0f, .valueAlwaysVisible = true };
 // For four in a row.
@@ -294,7 +295,11 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
       glow ("GLOW", p.parameter (id::haloGlow), inPercent, smallKnob),
       diffuse ("DIFFUSE", p.parameter (id::haloDiffuse), inPercent, smallKnob),
       bloom ("BLOOM", p.parameter (id::haloBloom), inMs, smallKnob),
-      tint ("TINT", p.parameter (id::haloTint), inSignedPercent, centred (smallKnob))
+      tint ("TINT", p.parameter (id::haloTint), inSignedPercent, centred (smallKnob)),
+      flow ("FLOW", p.parameter (id::tideFlow), inMs, smallKnob),
+      tideRate ("RATE", p.parameter (id::tideRate), inHz, smallKnob),
+      swell ("SWELL", p.parameter (id::tideSwell), inPercent, smallKnob),
+      waves ("WAVES", p.parameter (id::tideWaves), inWaves, smallKnob)
 {
     setTitle ("ALGORITHM");
     reach.setSyncedParameter (p.parameter (id::driftReachNote));
@@ -309,10 +314,15 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
     glow.setModTarget (ModTarget::glow);
     diffuse.setModTarget (ModTarget::diffuse);
     tint.setModTarget (ModTarget::tint);
+    flow.setSyncedParameter (p.parameter (id::tideFlowNote));
+    tideRate.setSyncedParameter (p.parameter (id::tideRateNote));
+    flow.setModTarget (ModTarget::flow);
+    swell.setModTarget (ModTarget::swell);
+    waves.setModTarget (ModTarget::waves);
     addAndMakeVisible (type);
-    for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander, &resonance, &play, &radius, &orbitRate, &gap, &glow, &diffuse, &bloom, &tint })
+    for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander, &resonance, &play, &radius, &orbitRate, &gap, &glow, &diffuse, &bloom, &tint, &flow, &tideRate, &swell, &waves })
         addChildComponent (c);
-    wander.onChange = reach.onChange = radius.onChange = glow.onChange = diffuse.onChange = tint.onChange = [this] { repaint(); };
+    wander.onChange = reach.onChange = radius.onChange = glow.onChange = diffuse.onChange = tint.onChange = flow.onChange = swell.onChange = waves.onChange = [this] { repaint(); };
     type.onChange = [this]
     {
         for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander })
@@ -321,6 +331,8 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
             c->setVisible (chosen() == Algorithm::orbit);
         for (auto* knob : { &glow, &diffuse, &bloom, &tint })
             knob->setVisible (chosen() == Algorithm::halo);
+        for (auto* knob : { &flow, &tideRate, &swell, &waves })
+            knob->setVisible (chosen() == Algorithm::tide);
         resized();
         repaint();
     };
@@ -331,7 +343,7 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
 void AlgorithmPanel::setSynced (bool shouldBeSynced)
 {
     synced = shouldBeSynced;
-    for (auto* knob : { &reach, &rate, &orbitRate, &gap, &bloom })
+    for (auto* knob : { &reach, &rate, &orbitRate, &gap, &bloom, &flow, &tideRate })
         knob->setSynced (synced);
     // PLAY is about the lines of the grid, so it does nothing in FREE.
     play.setEnabled (synced);
@@ -341,7 +353,7 @@ void AlgorithmPanel::setSynced (bool shouldBeSynced)
 
 void AlgorithmPanel::showModulation (const Modulation& modulation, const MovedTargets& moved)
 {
-    for (auto* knob : { &reach, &wander, &radius, &gap, &glow, &diffuse, &tint })
+    for (auto* knob : { &reach, &wander, &radius, &gap, &glow, &diffuse, &tint, &flow, &swell, &waves })
         knob->showModulation (modulation, moved);
 }
 
@@ -363,6 +375,8 @@ void AlgorithmPanel::resized()
         layOutPanel (getLocalBounds(), { &type, &resonance, &play }, { &radius, &orbitRate, &gap });
     else if (chosen() == Algorithm::halo)
         layOutPanel (getLocalBounds(), { &type }, { &glow, &diffuse, &bloom, &tint });
+    else if (chosen() == Algorithm::tide)
+        layOutPanel (getLocalBounds(), { &type }, { &flow, &tideRate, &swell, &waves });
     else
         layOutPanel (getLocalBounds(), { &type, &reverse }, { &reach, &rate, &wander });
 }
@@ -380,6 +394,7 @@ void AlgorithmPanel::paint (juce::Graphics& g)
             drawBoxName (g, play);
             return drawOrbits (g, area);
         case Algorithm::halo: return drawHalo (g, area);
+        case Algorithm::tide: return drawWaves (g, area);
         case Algorithm::off: break;
     }
     drawText (g, "The granulator plays alone", textFont (15.0f), colour::muted, area);
@@ -432,6 +447,29 @@ void AlgorithmPanel::drawHalo (juce::Graphics& g, juce::Rectangle<float> area) c
         g.fillPath (halo);
         g.setColour (colour::ink.withAlpha (std::cos (angle)));
         g.fillRect (juce::Rectangle<float> { x - 0.8f, area.getBottom() - line, 1.6f, line });
+    }
+}
+
+// One chord, from its lows at the bottom to its highs at the top. A region that the wave holds back lies
+// further to the right, and one that rises is thicker.
+void AlgorithmPanel::drawWaves (juce::Graphics& g, juce::Rectangle<float> area) const
+{
+    g.setColour (colour::line);
+    g.fillRect (area.withWidth (1.0f));
+
+    constexpr int regions = 13;
+    const float across = waves.parameter().convertFrom0to1 (waves.proportion());
+    const float length = 0.34f * area.getWidth();
+    for (int i = 0; i < regions; ++i)
+    {
+        const float place = static_cast<float> (i) / (regions - 1);
+        const float crest = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * across * place);
+        const float x = area.getX() + 6.0f + (area.getWidth() - length - 6.0f) * flow.proportion() * crest;
+        const float rise = swell.proportion() * (2.0f * crest - 1.0f);
+        const float thickness = 3.0f + 2.0f * rise;
+        const float y = area.getBottom() - thickness - (area.getHeight() - 6.0f) * place;
+        g.setColour (colour::accent.withAlpha (0.65f + 0.35f * rise));
+        g.fillRoundedRectangle (x, y, length, thickness, 0.5f * thickness);
     }
 }
 

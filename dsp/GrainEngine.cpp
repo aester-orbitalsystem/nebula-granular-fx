@@ -97,6 +97,7 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     memory.prepare (config.sampleRate);
     orbitMixer.prepare (config.sampleRate);
     haloMixer.prepare (config.sampleRate);
+    tideMixer.prepare (config.sampleRate);
     mix.prepare (std::max (1, static_cast<int> (mixRampSeconds * config.sampleRate)));
     setParams (params);
     reset();
@@ -112,6 +113,7 @@ void GrainEngine::reset()
         phase.reset();
     driftPhase.reset();
     orbitPhase.reset();
+    tidePhase.reset();
     orbitMixer.reset();
     orbitTail = 0;
     turn = 0;
@@ -126,6 +128,7 @@ void GrainEngine::reset()
     started = 0;
     memory.reset();
     haloMixer.reset();
+    tideMixer.reset();
     stretchTime = 0.0;
     lanes.fill ({});
 }
@@ -166,6 +169,12 @@ void GrainEngine::setParams (const EngineParams& p)
     params.halo.diffuse = limit (p.halo.diffuse, 0.0f, 1.0f, defaults.halo.diffuse);
     params.halo.bloomMs = limit (p.halo.bloomMs, 50.0f, 60000.0f, defaults.halo.bloomMs);
     params.halo.tint = limit (p.halo.tint, -1.0f, 1.0f, defaults.halo.tint);
+    params.tide = p.tide;
+    params.tide.flowMs = limit (p.tide.flowMs, 0.0f, 120000.0f, defaults.tide.flowMs);
+    params.tide.rateHz = limit (p.tide.rateHz, 0.001f, 20.0f, defaults.tide.rateHz);
+    params.tide.swell = limit (p.tide.swell, 0.0f, 1.0f, defaults.tide.swell);
+    params.tide.waves = limit (p.tide.waves, tide::fewestWaves, tide::mostWaves, defaults.tide.waves);
+    tidePhase.setCyclesPerSample (params.tide.rateHz / config.sampleRate);
     const bool syncStarts = p.sync && ! params.sync;
     params.sync = p.sync;
 
@@ -213,8 +222,8 @@ Modulation GrainEngine::modulationAt (double samplesAhead) const
 void GrainEngine::updateModulation()
 {
     // A grain starts on the first sample after its line. Looking one sample ahead puts a jump of the
-    // LFO on that same line. Grains also start early when the transposer delays them.
-    const double early = transpose.isEngaged() ? transpose.latency() : 0.0;
+    // LFO on that same line. Grains also start early when something after them adds a delay.
+    const double early = wetDelay();
     auto now = modulationAt (early + 1.0);
     now.mix = modulationAt (1.0).mix;
     if (now == modulation)
@@ -242,6 +251,7 @@ void GrainEngine::updateTiming()
     const double positionScale = std::max (0.0, 1.0 + static_cast<double> (modulation.position));
     updateOrbit();
     updateHalo();
+    updateTide();
     if (params.sync)
     {
         const double bar = clock.quartersPerBar();
@@ -340,12 +350,39 @@ void GrainEngine::updateHalo()
                    std::clamp (halo.tint + modulation.tint, -1.0f, 1.0f));
 }
 
+void GrainEngine::updateTide()
+{
+    const auto& tide = params.tide;
+    const double scale = std::max (0.0, 1.0 + static_cast<double> (modulation.flow));
+    const double flow = params.sync ? halvedToFit (tide.flowNote.inQuarters (clock.quartersPerBar()) * std::round (4.0 * scale) / 4.0,
+                                                   tide::mostFlowSeconds * config.sampleRate) / config.sampleRate
+                                    : tide.flowMs * scale / 1000.0;
+    // An LFO that passes through 0 must not switch TIDE off and on.
+    const auto isMoved = [this] (ModTarget target)
+    {
+        return std::any_of (params.lfos.begin(), params.lfos.end(), [target] (const LfoParams& lfo) { return lfo.target == target && lfo.depth != 0.0f; });
+    };
+    const bool flows = params.sync ? tide.flowNote.inQuarters (clock.quartersPerBar()) > 0.0 : tide.flowMs > 0.0f;
+    const bool on = params.algorithm == Algorithm::tide && (flows || tide.swell > 0.0f || isMoved (ModTarget::swell));
+    tideMixer.set (on, flow, std::clamp (tide.swell + modulation.swell, 0.0f, 1.0f),
+                   std::clamp (tide.waves * std::max (0.0f, 1.0f + modulation.waves), tide::fewestWaves, tide::mostWaves));
+}
+
+// Where the waves are when the next spectrum is heard.
+double GrainEngine::tideCycles() const
+{
+    const double ahead = tideMixer.samplesAhead() + (transpose.isEngaged() ? transpose.latency() : 0.0);
+    if (! params.sync)
+        return tidePhase.cycles() + ahead * params.tide.rateHz / config.sampleRate;
+    return clock.songPosition (ahead) / std::max (0.01, params.tide.rateNote.inQuarters (clock.quartersPerBar()));
+}
+
 double GrainEngine::orbitCycles (double samplesAhead) const
 {
     if (! params.sync)
         return orbitPhase.cycles() + samplesAhead * params.orbit.rateHz / orbit::turnsPerCycle / config.sampleRate;
     const double turn = std::max (0.01, params.orbit.rateNote.inQuarters (clock.quartersPerBar()));
-    return clock.songPosition (samplesAhead + (transpose.isEngaged() ? transpose.latency() : 0.0)) / (orbit::turnsPerCycle * turn);
+    return clock.songPosition (samplesAhead + wetDelay()) / (orbit::turnsPerCycle * turn);
 }
 
 // Runs at fixed samples, so the result does not depend on the host's buffer size.
@@ -417,8 +454,8 @@ double GrainEngine::grainDelay() const
     double shortest = 0.0;
     if (params.freeze)
         shortest = grainLength;                          // a grain must end before the freeze point
-    else if (transpose.isEngaged())
-        wanted = std::max (0.0, wanted - transpose.latency());  // the transposer adds the rest
+    else
+        wanted = std::max (0.0, wanted - wetDelay());
     return std::clamp (wanted, shortest, longestDelay());
 }
 
@@ -433,10 +470,14 @@ double GrainEngine::spreadSeconds (bool frozen) const
     return std::max (fromTexture, freezeSpreadSeconds * buzz);
 }
 
-// The transposer delays the grains, so synced grains start early by the same amount.
+double GrainEngine::wetDelay() const
+{
+    return (transpose.isEngaged() ? transpose.latency() : 0.0) + (tideMixer.isEngaged() ? tideMixer.latency() : 0.0);
+}
+
 void GrainEngine::updateLookahead()
 {
-    clock.setLookahead (transpose.isEngaged() ? transpose.latency() : 0.0);
+    clock.setLookahead (wetDelay());
 }
 
 void GrainEngine::updateFreeze()
@@ -482,7 +523,7 @@ double GrainEngine::stretchDelay() const
     const double window = params.stretchNote.inQuarters (clock.quartersPerBar());
     if (! (window > 0.01 && window < 1.0e6))
         return 0.0;
-    const double at = clock.songPosition ((transpose.isEngaged() ? transpose.latency() : 0.0) + 1.0);
+    const double at = clock.songPosition (wetDelay() + 1.0);
     return amount * (at - std::floor (at / window) * window) / clock.quartersPerSample();
 }
 
@@ -680,7 +721,7 @@ void GrainEngine::reportGrain (double delay, float pan)
 {
     if (feed == nullptr || ! feed->wantsData())
         return;
-    const double added = ! recorder.isFrozen() && transpose.isEngaged() ? transpose.latency() : 0.0;
+    const double added = recorder.isFrozen() ? 0.0 : wetDelay();
     feed->grainStarted ({ static_cast<float> ((delay + added) / config.sampleRate), pan });
 }
 
@@ -706,6 +747,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
             untilModulation = modulationInterval;
             moveSatellites();
             haloMixer.advance();
+            tideMixer.advance (tideCycles());
         }
         updateFreeze();
         const int most = std::min ({ maxSegment, untilModulation, numSamples - offset });
@@ -727,6 +769,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
             phase.advance (n);
         driftPhase.advance (n);
         orbitPhase.advance (n);
+        tidePhase.advance (n);
         untilModulation -= n;
         stretchTime = std::fmod (stretchTime + n, static_cast<double> (params.stretchMs) * config.sampleRate / 1000.0);
         processSegment (input, numInputs, output, numOutputs, offset, n);
@@ -785,9 +828,15 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
         for (auto& grain : grains)
             if (grain.active())
                 grain.render (recorder.source (grain.readsHeld), wetLeft, wetRight, numSamples);
-        memory.process (wetLeft, wetRight, wetLeft, wetRight, numSamples);
+        // With TIDE the grains start early, so MEMORY has to record them later to stay in time.
+        float lateLeft[maxSegment], lateRight[maxSegment];
+        const bool late = tideMixer.isEngaged();
+        if (late)
+            tideMixer.makeLate (wetLeft, wetRight, lateLeft, lateRight, numSamples);
+        memory.process (late ? lateLeft : wetLeft, late ? lateRight : wetRight, wetLeft, wetRight, numSamples);
     }
     haloMixer.process (wetLeft, wetRight, numSamples);
+    tideMixer.process (wetLeft, wetRight, numSamples);
     transpose.process (wetLeft, wetRight, numSamples);
 
     for (int i = 0; i < numSamples; ++i)
@@ -833,14 +882,14 @@ double GrainEngine::tailSeconds() const
     // Enough passes through MEMORY to fall by 60 dB. Every pass takes one delay and one grain.
     const double once = furthest + longestLength() / config.sampleRate;
     const double passes = std::max (1.0, std::log (0.001) / std::log (static_cast<double> (std::clamp (MemoryLoop::mostReturned * returned, 1.0e-6f, 0.99f))));
-    return std::min (once * passes, std::max (once, longestTailSeconds)) + 0.5 + (haloMixer.isWorking() ? haloMixer.tailSeconds() : 0.0);
+    return std::min (once * passes, std::max (once, longestTailSeconds)) + 0.5 + (haloMixer.isWorking() ? haloMixer.tailSeconds() : 0.0) + tideMixer.tailSeconds();
 }
 
 float GrainEngine::effectiveReachMs() const { return static_cast<float> (reach * 1000.0 / config.sampleRate); }
 
 float GrainEngine::effectivePositionMs() const
 {
-    const double added = ! params.freeze && transpose.isEngaged() ? transpose.latency() : 0.0;
+    const double added = params.freeze ? 0.0 : wetDelay();
     return static_cast<float> ((grainDelay() + added) * 1000.0 / config.sampleRate);
 }
 

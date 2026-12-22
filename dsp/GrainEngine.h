@@ -3,6 +3,7 @@
 #include "algorithms/Drift.h"
 #include "algorithms/Halo.h"
 #include "algorithms/Orbit.h"
+#include "algorithms/Tide.h"
 #include "core/FreezeRecorder.h"
 #include "core/Grain.h"
 #include "modulation/Lfo.h"
@@ -23,7 +24,7 @@ namespace nebula
 {
 
 // The ORBITAL algorithms. Projects store the index, so add new ones at the end.
-enum class Algorithm { off, drift, orbit, halo };
+enum class Algorithm { off, drift, orbit, halo, tide };
 
 struct EngineParams
 {
@@ -56,6 +57,7 @@ struct EngineParams
 
     OrbitParams orbit {};
     HaloParams halo {};
+    TideParams tide {};
 };
 
 struct EngineConfig
@@ -112,6 +114,10 @@ private:
     void updateDrift();
     void updateOrbit();
     void updateHalo();
+    void updateTide();
+    double tideCycles() const;
+    // How late the grains are heard. They start early by the same amount.
+    double wetDelay() const;
     double halvedToFit (double quarters, double longestSamples) const;
     void updateFreeze();
     void updateLookahead();
@@ -180,6 +186,8 @@ private:
     OrbitMixer orbitMixer;
     orbit::Places satellites {};
     HaloMixer haloMixer;
+    TideMixer tideMixer;
+    FreePhase tidePhase;
     int orbitTail = 0;              // samples until the satellites have died away
     Modulation modulation;
     int untilModulation = 0;

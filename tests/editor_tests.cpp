@@ -262,6 +262,20 @@ TEST_CASE ("choosing HALO shows its four settings, and BLOOM is in notes in SYNC
     CHECK (w.value ("haloBloom").text() == "1/8");
 }
 
+TEST_CASE ("choosing TIDE shows its four settings, and FLOW and RATE are in notes in SYNC")
+{
+    Window w;
+    choose (w, "Tide");
+    CHECK_FALSE (w.control ("haloGlow").isVisible());
+    for (const char* id : { "tideFlow", "tideRate", "tideSwell", "tideWaves" })
+        CHECK (w.control (id).isVisible());
+    CHECK (w.value ("tideFlow").text() == "250 ms");
+    CHECK (w.value ("tideWaves").text() == "1.0");
+    dynamic_cast<juce::Button&> (w.control ("sync")).setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.value ("tideFlow").text() == "1/8");
+    CHECK (w.value ("tideRate").text() == "2 BARS");
+}
+
 TEST_CASE ("a project saved with DRIFT still opens with DRIFT")
 {
     // Adding algorithms changes the scale of the parameter, but projects store its index.
@@ -345,6 +359,8 @@ TEST_CASE ("the views draw")
     save ("adv-orbit");
     choose (w, "Halo");
     save ("adv-halo");
+    choose (w, "Tide");
+    save ("adv-tide");
     w.processor.parameter (nebula::id::sync).setValueNotifyingHost (1.0f);
     w.processor.parameter (nebula::id::orbitPlay).setValueNotifyingHost (1.0f);
     w.editor->setWindowPercent (75);

@@ -3,6 +3,8 @@
 #include "../output/LinearRamp.h"
 #include "../scheduler/GrainScheduler.h"
 #include "../scheduler/NoteDivision.h"
+#include "../spectrum/SplitFourier.h"
+#include "../spectrum/SplitWork.h"
 
 #include <array>
 #include <complex>
@@ -35,7 +37,7 @@ public:
 
     // diffuse, tint and bloom apply from the next spectrum on. When off, the halo fades out and stops working.
     void set (bool on, float glow, float diffuse, float bloomSeconds, float tint);
-    bool isWorking() const { return working; }
+    bool isWorking() const { return wanted || working; }
 
     // Call at fixed samples. Does a small part of the work each time, so no single buffer has to carry it all.
     void advance();
@@ -47,15 +49,8 @@ public:
 private:
     using Complex = std::complex<float>;
 
-    // One small part of the work on a spectrum. The parts run in order.
-    struct Part
-    {
-        void (HaloMixer::*work) (int which, int from, int to);
-        int which, from, to;
-        double after;   // the cost of all parts before this one
-    };
-
     void clear();
+    void startRamps();
     void takeFrame (int, int from, int to);
     void transform (int pass, int from, int to);
     void measure (int, int from, int to);
@@ -69,11 +64,8 @@ private:
 
     double rate = 48000.0;
     int size = 0, hop = 0, bins = 0;       // of one spectrum
-    int passes = 0;                        // of one Fourier transform
-    std::vector<Part> parts;
-    double wholeCost = 0.0;
-    std::array<std::vector<Complex>, 2> buffers;      // the transform goes back and forth between these
-    std::vector<Complex> twiddles;
+    SplitWork<HaloMixer> work;
+    SplitFourier fourier;
     std::vector<float> window, octave, width, apart;
     std::array<std::vector<float>, 2> input, output;
     std::array<std::vector<double>, 2> measured, held, diffused;
@@ -84,13 +76,13 @@ private:
     std::vector<int> peaks;
     std::vector<Complex> circle;
     std::int64_t time = 0;
-    std::size_t partsDone = 0;
-    bool working = false, hasBefore = false, silent = true;
+    bool wanted = false, working = false, hasBefore = false, silent = true;
     double evenly = 0.0, tinted = 0.0, scale = 1.0;
     double bloom = 2.0;
     float diffuse = 0.0f, tint = 0.0f;
     float frameDiffuse = 0.0f, frameTint = 0.0f;
     double falling = 0.0, rising = 1.0;
+    float coreGain = 1.0f, haloGain = 0.0f;
     LinearRamp core, halo;
     Random random;
 };

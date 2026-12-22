@@ -86,6 +86,7 @@ private:
     void drawCurrents (juce::Graphics&, juce::Rectangle<float>) const;
     void drawOrbits (juce::Graphics&, juce::Rectangle<float>) const;
     void drawHalo (juce::Graphics&, juce::Rectangle<float>) const;
+    void drawWaves (juce::Graphics&, juce::Rectangle<float>) const;
     Algorithm chosen() const { return static_cast<Algorithm> (juce::roundToInt (type.value())); }
 
     ChoiceBox type;
@@ -94,6 +95,7 @@ private:
     ChoiceBox resonance, play;                // ORBIT
     Knob radius, orbitRate, gap;
     Knob glow, diffuse, bloom, tint;          // HALO
+    Knob flow, tideRate, swell, waves;        // TIDE
     orbit::Places satellites {};
     bool synced = false;
 };

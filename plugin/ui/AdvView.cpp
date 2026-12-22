@@ -260,135 +260,6 @@ void PositionPanel::paint (juce::Graphics& g)
     }
 }
 
-ModulationPanel::Lfo::Lfo (NebulaProcessor& p, int number, MenuLook& menuLook, LfoLinks& links)
-    : shape ("SHAPE", p.parameter (id::lfo (number, "Shape")), menuLook),
-      targets (links, number - 1),
-      rate ("RATE", p.parameter (id::lfo (number, "Rate")), inHz, panelKnob),
-      depth ("DEPTH", p.parameter (id::lfo (number, "Depth")), inSignedPercent, centred (panelKnob)),
-      phase ("PHASE", p.parameter (id::lfo (number, "Phase")), inDegrees, panelKnob)
-{
-    rate.setSyncedParameter (p.parameter (id::lfo (number, "RateNote")));
-    depth.setResetValue (1.0f);
-}
-
-ModulationPanel::ModulationPanel (NebulaProcessor& p, MenuLook& menuLook, LfoLinks& l)
-    : links (l), tabs (l), lfos { Lfo { p, 1, menuLook, l }, Lfo { p, 2, menuLook, l } }, list (l)
-{
-    setTitle ("MODULATION");
-    addAndMakeVisible (tabs);
-    addChildComponent (list);
-    for (auto& lfo : lfos)
-    {
-        for (auto* part : lfo.parts())
-            addChildComponent (part);
-        lfo.shape.onChange = lfo.depth.onChange = lfo.phase.onChange = [this] { repaint(); };
-        lfo.targets.onClick = [this] { showList (true); };
-    }
-    list.onClose = [this] { showList (false); };
-    tabs.onChange = [this] { showChosen(); };
-    showChosen();
-}
-
-void ModulationPanel::showChosen()
-{
-    for (int i = 0; i < numLfos; ++i)
-        for (auto* part : lfos[static_cast<std::size_t> (i)].parts())
-            part->setVisible (i == tabs.chosen() && ! list.isVisible());
-    list.setLfo (tabs.chosen());
-    repaint();
-}
-
-void ModulationPanel::showList (bool shouldShow)
-{
-    list.setVisible (shouldShow);
-    showChosen();
-}
-
-void ModulationPanel::showLinks (const juce::String& algorithmInUse)
-{
-    std::array<bool, numLfos> moving {};
-    for (int i = 0; i < numLfos; ++i)
-    {
-        moving[static_cast<std::size_t> (i)] = ! links.targetsOf (i).empty();
-        lfos[static_cast<std::size_t> (i)].targets.showCount();
-    }
-    if (std::exchange (isMoving, moving) != moving)
-        repaint();
-    if (list.isVisible())
-        list.showLinks (algorithmInUse);
-}
-
-void ModulationPanel::showCycles (const std::array<float, numLfos>& now)
-{
-    const auto shown = static_cast<std::size_t> (tabs.chosen());
-    const bool isSame = std::abs (cycles[shown] - now[shown]) < 0.002f;
-    cycles = now;
-    if (! isSame && ! list.isVisible())
-        repaint (pictureArea (*this, true).expanded (6.0f).getSmallestIntegerContainer());
-}
-
-void ModulationPanel::setSynced (bool synced)
-{
-    for (auto& lfo : lfos)
-        lfo.rate.setSynced (synced);
-}
-
-void ModulationPanel::resized()
-{
-    tabs.setBounds (getWidth() - 212, 17, 184, 34);
-    list.setBounds (getLocalBounds().withTrimmedTop (66));
-    for (auto& lfo : lfos)
-    {
-        placeSideBox (*this, lfo.shape, 1);
-        placeSideBox (*this, lfo.targets, 2);
-        placeKnobs (*this, { &lfo.rate, &lfo.depth, &lfo.phase });
-    }
-}
-
-void ModulationPanel::paint (juce::Graphics& g)
-{
-    drawPanel (g, *this);
-    if (list.isVisible())
-        return;
-    const auto& chosen = lfos[static_cast<std::size_t> (tabs.chosen())];
-    drawBoxName (g, chosen.shape);
-    drawBoxName (g, chosen.targets);
-    const auto area = pictureArea (*this, true);
-    g.setColour (colour::line);
-    g.fillRect (area.withSizeKeepingCentre (area.getWidth(), 1.0f));
-    drawCurve (g, 1 - tabs.chosen(), false);
-    drawCurve (g, tabs.chosen(), true);
-}
-
-// Two cycles, as the engine computes them. An LFO that moves nothing is dimmed.
-void ModulationPanel::drawCurve (juce::Graphics& g, int index, bool inFront) const
-{
-    const auto& lfo = lfos[static_cast<std::size_t> (index)];
-    const auto area = pictureArea (*this, true);
-    const auto shape = static_cast<LfoShape> (juce::roundToInt (lfo.shape.value()));
-    const float depth = 2.0f * lfo.depth.proportion() - 1.0f;
-    juce::Path curve;
-    const int points = juce::roundToInt (area.getWidth());
-    for (int i = 0; i <= points; ++i)
-    {
-        const float x = static_cast<float> (i) / static_cast<float> (points);
-        const juce::Point at { area.getX() + x * area.getWidth(),
-                               area.getCentreY() - 0.48f * area.getHeight() * depth * lfoValue (shape, 2.0 * x + lfo.phase.proportion()) };
-        i == 0 ? curve.startNewSubPath (at) : curve.lineTo (at);
-    }
-    const bool isOff = ! isMoving[static_cast<std::size_t> (index)];
-    if (isOff && ! inFront)
-        return;
-    g.setColour (link::colourOf (index).withAlpha (inFront ? (isOff ? 0.4f : 1.0f) : 0.28f));
-    g.strokePath (curve, juce::PathStrokeType { inFront ? 2.0f : 1.5f, juce::PathStrokeType::curved });
-    if (! inFront)
-        return;
-    const float now = cycles[static_cast<std::size_t> (index)];
-    g.setColour (colour::ink.withAlpha (isOff ? 0.4f : 1.0f));
-    g.fillEllipse (juce::Rectangle<float> { 8.0f, 8.0f }.withCentre ({ area.getX() + 0.5f * now * area.getWidth(),
-                                                                       area.getCentreY() - 0.48f * area.getHeight() * depth * lfoValue (shape, now + lfo.phase.proportion()) }));
-}
-
 SpatialPanel::SpatialPanel (NebulaProcessor& p)
     : width ("WIDTH", p.parameter (id::width), inPercent, panelKnob),
       pan ("PAN", p.parameter (id::pan), asPan, centred (panelKnob)),
@@ -454,10 +325,10 @@ void SpatialPanel::paint (juce::Graphics& g)
 }
 
 AdvView::AdvView (NebulaProcessor& p, MenuLook& menuLook, LfoLinks& links)
-    : processor (p), in ("IN", p.parameter (id::inLevel)), out ("OUT", p.parameter (id::outLevel)), grain (p), position (p, menuLook),
+    : processor (p), grain (p), position (p, menuLook),
       algorithm (p, menuLook), modulation (p, menuLook, links), spatial (p)
 {
-    for (auto* c : std::initializer_list<juce::Component*> { &in, &grain, &position, &algorithm, &modulation, &spatial, &out })
+    for (auto* c : std::initializer_list<juce::Component*> { &grain, &position, &algorithm, &modulation, &spatial })
         addAndMakeVisible (c);
     reading.grains.reserve (VisualFeed::grainCapacity);
 }
@@ -498,7 +369,7 @@ void AdvView::showModulation (const Modulation& m, const MovedTargets& movedByLf
     spatial.showModulation (shown, moved);
 }
 
-void AdvView::showLinks() { modulation.showLinks (processor.parameter (id::algorithm).getCurrentValueAsText().toUpperCase()); }
+void AdvView::showLinks() { modulation.showLinks(); }
 
 void AdvView::advance (float seconds)
 {
@@ -554,8 +425,6 @@ std::vector<juce::Rectangle<float>> AdvView::panels() const
 
 void AdvView::resized()
 {
-    in.setBounds (56 - LevelBar::width / 2, 88, LevelBar::width, LevelBar::height);
-    out.setBounds (1384 - LevelBar::width / 2, 88, LevelBar::width, LevelBar::height);
     grain.setBounds (92, 92, 590, 256);
     position.setBounds (696, 92, 652, 256);
     algorithm.setBounds (92, 362, 409, 328);

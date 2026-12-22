@@ -138,6 +138,30 @@ TEST_CASE ("SYNC settings are saved, and a project from before SYNC opens in FRE
             CHECK (named->getCurrentValueAsText() == "Off");
 }
 
+TEST_CASE ("a project from before FX opens with every effect off, and the old parameters keep their numbers")
+{
+    NebulaProcessor a, b;
+    const juce::StringArray fx { "siftOn", "siftAmount", "siftTilt", "siftSize", "smearOn", "smearAmount", "smearLength", "smearLengthNote", "combOn", "combFreq",
+                                 "combRing", "combRingNote", "combAmount", "sinkOn", "sinkCycle", "sinkDepth", "sinkTail", "sinkTailNote" };
+    const auto& all = a.getParameters();
+    REQUIRE (all.size() > fx.size());
+    for (int i = 0; i < fx.size(); ++i)
+        CHECK (dynamic_cast<juce::AudioProcessorParameterWithID*> (all[all.size() - fx.size() + i])->paramID == fx[i]);
+
+    for (const char* id : { "siftOn", "smearOn", "combOn", "sinkOn" })
+        set (b, id, "On");
+    set (b, "sinkCycle", "32 BARS");
+    juce::MemoryBlock data;
+    a.getStateInformation (data);
+    auto old = juce::AudioProcessor::getXmlFromBinary (data.getData(), static_cast<int> (data.getSize()));
+    for (const auto& id : fx)
+        old->removeChildElement (old->getChildByAttribute ("id", id), true);
+    juce::AudioProcessor::copyXmlToBinary (*old, data);
+    b.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
+    for (int i = 0; i < all.size(); ++i)
+        CHECK (all[i]->getCurrentValueAsText() == b.getParameters()[i]->getCurrentValueAsText());
+}
+
 TEST_CASE ("the FREEZE menu makes the plugin repeat the last bar")
 {
     const auto firstOutput = [] (const char* mode)

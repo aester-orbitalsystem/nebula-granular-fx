@@ -100,7 +100,13 @@ visual::Stage NebulaView::stage() const
     return secondsNow() - stageTime < 3.0 ? shownStage : visual::Stage {};
 }
 
-void NebulaView::setGlass (float amount) { glassAmount = amount; }
+void NebulaView::setGlass (const std::vector<float>& shown, float dark)
+{
+    const juce::SpinLock::ScopedLockType lock (layoutLock);
+    layout.shown = {};
+    std::copy_n (shown.begin(), juce::jmin (Glass::mostPanels, static_cast<int> (shown.size())), layout.shown.begin());
+    layout.dark = dark;
+}
 void NebulaView::setCover (float amount) { coverAmount = amount; }
 
 juce::String NebulaView::graphicsCard() const
@@ -271,7 +277,6 @@ void NebulaView::renderOpenGL()
         stageTime = secondsNow();
     }
 
-    placed.open = glassAmount;
     placed.coverOpen = coverAmount;
     placed.strip *= scale;
     placed.strip.translate (stage.shakeX * placed.strip.getHeight(), stage.shakeY * placed.strip.getHeight());

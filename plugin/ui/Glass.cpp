@@ -39,10 +39,12 @@ const char* const showShader = R"(#version 150
 uniform sampler2D source, soft;
 uniform vec2 size;
 uniform vec4 place;        // of the picture: left, bottom, width, height
-uniform vec4 panels[8];    // centre and half size
+uniform vec4 panels[12];   // centre and half size
+uniform float shown[12];
 uniform int count;
 uniform vec4 cover;        // the same, for a panel over MAIN
-uniform float corner, open, coverOpen;
+uniform float corner, dark, coverOpen;
+uniform bool plain;        // nothing lies over the nebula
 uniform vec3 background;
 out vec4 colour;
 float noise (vec2 p) { return fract (sin (dot (p, vec2 (12.9898, 78.233))) * 43758.5453) * .98 - .49; }
@@ -56,22 +58,22 @@ void main()
     vec2 p = gl_FragCoord.xy, at = (p - place.xy) / place.zw;
     bool inside = all (greaterThanEqual (at, vec2 (0.))) && all (lessThanEqual (at, vec2 (1.)));
     vec3 sharp = inside ? texture (source, at).rgb : background;
-    if (open <= 0. && coverOpen <= 0.)
+    if (plain)
     {
         colour = vec4 (sharp, 1.);
         return;
     }
     float glass = 0.;
     for (int i = 0; i < count; ++i)
-        glass = max (glass, within (panels[i]));
+        glass = max (glass, shown[i] * within (panels[i]));
     // The panels below the nebula catch its glow, turned over as in a mirror and fading downwards.
     float below = max (0., -at.y);
     vec3 frosted = mix (background, texture (soft, vec2 (at.x, abs (at.y))).rgb, .6 * clamp (1. - below, 0., 1.) + .4 * float (inside));
     // Faint places are lifted a little, and no colour ever passes .34, so text stays readable whatever the nebula shows.
     float brightest = max (frosted.r, max (frosted.g, frosted.b));
     frosted *= .34 * (1. - exp (-4.6 * brightest)) / max (brightest, .001);
-    vec3 seen = mix (sharp * .62 + background * .38, frosted, glass);
-    seen = mix (mix (sharp, seen, open), frosted, coverOpen * within (cover));
+    vec3 seen = mix (mix (sharp, sharp * .62 + background * .38, dark), frosted, glass);
+    seen = mix (seen, frosted, coverOpen * within (cover));
     colour = vec4 (seen + noise (p) / 255., 1.);
 }
 )";
@@ -141,8 +143,9 @@ void Glass::finish (unsigned framebuffer, int width, int height, const Layout& l
     for (const auto feature : { GL_BLEND, GL_DEPTH_TEST, GL_SCISSOR_TEST, GL_CULL_FACE, GL_STENCIL_TEST })
         glDisable (feature);
     glBindVertexArray (vertices);
-    const float open = layout.open;
-    if (open > 0.0f || layout.coverOpen > 0.0f)
+    const auto lastShown = layout.shown.begin() + layout.numPanels;
+    const bool plain = layout.dark <= 0.0f && layout.coverOpen <= 0.0f && std::all_of (layout.shown.begin(), lastShown, [] (float s) { return s <= 0.0f; });
+    if (! plain)
     {
         const int w = soft.getWidth(), h = soft.getHeight();
         blur->use();
@@ -169,7 +172,9 @@ void Glass::finish (unsigned framebuffer, int width, int height, const Layout& l
     glUniform4fv (show->getUniformIDFromName ("panels"), mostPanels, panels.data());
     show->setUniform ("count", layout.numPanels);
     show->setUniform ("corner", layout.corner);
-    show->setUniform ("open", open);
+    glUniform1fv (show->getUniformIDFromName ("shown"), mostPanels, layout.shown.data());
+    show->setUniform ("dark", layout.dark);
+    show->setUniform ("plain", plain ? 1 : 0);
     show->setUniform ("cover", cover[0], cover[1], cover[2], cover[3]);
     show->setUniform ("coverOpen", layout.coverOpen);
     show->setUniform ("background", colour::background.getFloatRed(), colour::background.getFloatGreen(), colour::background.getFloatBlue());

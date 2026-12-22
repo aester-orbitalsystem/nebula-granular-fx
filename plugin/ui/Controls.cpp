@@ -376,6 +376,12 @@ int NavButton::bestWidth() const
     return juce::roundToInt (juce::GlyphArrangement::getStringWidth (textFont (16.0f, 0.09f), getName())) + 40;
 }
 
+void NavButton::setMark (bool isMarked)
+{
+    if (std::exchange (marked, isMarked) != isMarked)
+        repaint();
+}
+
 void NavButton::setHeld (float amount, juce::Colour c)
 {
     heldColour = c;
@@ -388,6 +394,12 @@ void NavButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     const auto area = getLocalBounds().toFloat();
     const bool on = getToggleState();
     drawText (g, getName(), textFont (16.0f, 0.09f), on ? juce::Colour { 0xfff4effc } : brighterWhen (highlighted, colour::muted), area);
+    if (marked)
+    {
+        const float right = 0.5f * (area.getWidth() + juce::GlyphArrangement::getStringWidth (textFont (16.0f, 0.09f), getName()));
+        g.setColour (colour::accent);
+        g.fillEllipse (juce::Rectangle<float> { 6.0f, 6.0f }.withCentre ({ right + 6.0f, area.getCentreY() - 8.0f }));
+    }
     if (on)
     {
         g.setColour (colour::accent);
@@ -657,6 +669,32 @@ void ToggleBox::paintButton (juce::Graphics& g, bool highlighted, bool)
     g.drawRoundedRectangle (area.reduced (0.5f), 6.0f, 1.0f);
     drawText (g, getName(), textFont (16.0f, 0.05f), on ? colour::ink : brighterWhen (highlighted, colour::muted), area);
     drawFocus (g, *this, area, 6.0f);
+}
+
+EffectSwitch::EffectSwitch (const juce::String& name, juce::RangedAudioParameter& p, bool isTitle) : PushButton (name, &p), title (isTitle)
+{
+    buttonStateChanged();
+}
+
+void EffectSwitch::buttonStateChanged()
+{
+    setHelpText ((getToggleState() ? "" : "Off. ") + hintFor (getComponentID()));
+    PushButton::buttonStateChanged();
+}
+
+void EffectSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    const bool on = getToggleState();
+    const float margin = title ? 20.0f : 10.0f, middle = title ? 23.0f : 21.0f;
+    drawText (g, getName(), title ? panelTitleFont() : mediumFont (15.0f, 0.1f), on ? colour::ink : title ? colour::ink.withAlpha (0.68f) : colour::muted,
+              area.withTrimmedLeft (margin).withHeight (2.0f * middle), juce::Justification::centredLeft);
+    const auto track = juce::Rectangle<float> { 36.0f, 20.0f }.withCentre ({ area.getRight() - margin - 18.0f, middle });
+    g.setColour (on ? colour::accent : highlighted ? colour::strongLine : colour::ring);
+    g.fillRoundedRectangle (track, 10.0f);
+    g.setColour (on ? colour::background : highlighted ? colour::ink : colour::muted);
+    g.fillEllipse (juce::Rectangle<float> { 13.0f, 13.0f }.withCentre ({ on ? track.getRight() - 10.0f : track.getX() + 10.0f, middle }));
+    drawFocus (g, *this, area.reduced (2.0f), 6.0f);
 }
 
 SettingsButton::SettingsButton() : PushButton ("Settings") {}

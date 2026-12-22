@@ -21,11 +21,12 @@ int firstWidth()
 }
 
 NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
-    : AudioProcessorEditor (p), processor (p), nebula (p.visualFeed(), p.nebulaOpening), header (p), main (p), library (presetsFolder), browser (p, library), adv (p, menuLook, links),
+    : AudioProcessorEditor (p), processor (p), nebula (p.visualFeed(), p.nebulaOpening), header (p), main (p), library (presetsFolder), browser (p, library), adv (p, menuLook, links), fx (p, menuLook, links), levels (p),
       sync (p.parameter (id::sync), [this] (float on)
       {
           main.setSynced (on >= 0.5f);
           adv.setSynced (on >= 0.5f);
+          fx.setSynced (on >= 0.5f);
       })
 {
     setOpaque (true);
@@ -34,15 +35,17 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
     addAndMakeVisible (nebula);
     nebula.addAndMakeVisible (main);
     nebula.addChildComponent (browser);
+    nebula.addChildComponent (levels);
     nebula.addChildComponent (adv);
+    nebula.addChildComponent (fx);
     nebula.addAndMakeVisible (header);
     nebula.addChildComponent (about);
     nebula.addAndMakeVisible (carried);
     nebula.addChildComponent (veil);
     const juce::Rectangle<int> whole { designWidth, designHeight };
-    for (auto* layer : std::initializer_list<juce::Component*> { &main, &browser, &adv, &about, &carried, &veil })
+    for (auto* layer : std::initializer_list<juce::Component*> { &main, &browser, &levels, &adv, &fx, &about, &carried, &veil })
         layer->setBounds (whole);
-    for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &adv })
+    for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &levels, &adv, &fx })
         view->setInterceptsMouseClicks (false, true);
     header.setBounds (whole.withHeight (76));
     about.onClose = [this] { showAbout (false); };
@@ -60,7 +63,7 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
     header.main.onClick = [this]
     {
         showBrowser (false);
-        showAdv (false);
+        showView (View::main);
     };
     header.preset.onClick = [this] { showBrowser (! browser.isOpen()); };
     header.save.onClick = [this] { showBrowser (! browser.isSaving(), true); };
@@ -73,9 +76,11 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
     };
     browser.onClose = [this] { showBrowser (false); };
     showPreset();
-    header.adv.onClick = [this] { showAdv (true); };
-    adv.addMouseListener (&hover, true);
-    main.addMouseListener (&hover, true);
+    header.adv.onClick = [this] { showView (View::adv); };
+    header.fx.onClick = [this] { showView (View::fx); };
+    fx.onFade = [this] { applyFade(); };
+    for (auto* part : std::initializer_list<juce::Component*> { &main, &levels, &adv, &fx })
+        part->addMouseListener (&hover, true);
     const std::function<void (juce::Component&)> findControls = [&] (juce::Component& in)
     {
         for (auto* child : in.getChildren())
@@ -85,11 +90,16 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
             findControls (*child);
         }
     };
-    findControls (main);
-    findControls (adv);
+    for (auto* part : std::initializer_list<juce::Component*> { &main, &levels, &adv, &fx })
+        findControls (*part);
     for (auto* control : controls)
         control->setLinks (links);
-    links.onChoose = [this] (int lfo) { adv.chooseLfo (lfo); };
+    // ADV and FX show the same LFO.
+    links.onChoose = adv.lfos().onChoose = fx.lfos().onChoose = [this] (int lfo)
+    {
+        adv.lfos().tabs.choose (lfo);
+        fx.lfos().tabs.choose (lfo);
+    };
     links.onCarry = [this] { followCarried(); };
     links.onDrop = [this] { dropCarried(); };
     menuLook.onHint = [this] (const juce::String& hint)
@@ -98,7 +108,8 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
         updateHint();
     };
     header.settings.onClick = [this] { showSettings(); };
-    showAdv (false);
+    showView (View::main);
+    fade.finish();
     nebula.setMode (static_cast<NebulaMode> (processor.nebulaMode.load()));
     sync.sendInitialUpdate();
 
@@ -118,6 +129,7 @@ void NebulaEditor::showModulation()
     const auto modulation = processor.visualFeed().modulation();
     main.showModulation (modulation, moved);
     adv.showModulation (modulation, moved);
+    fx.showModulation (modulation, moved);
     showLinks();
 }
 
@@ -126,32 +138,36 @@ void NebulaEditor::showLinks()
     for (auto* control : controls)
         control->showLinks();
     adv.showLinks();
+    fx.showLinks();
+    const auto now = processor.settings();
+    header.fx.setMark (view != View::fx && (now.sift.on || now.smear.on || now.comb.on || now.sink.on));
     updateHint();
 }
 
 namespace
 {
-constexpr double secondsToSwitch = 0.38;   // with an LFO held over MAIN or ADV
+constexpr double secondsToSwitch = 0.38;   // with an LFO held over the name of another view
 }
 
 void NebulaEditor::followCarried()
 {
-    const bool isInAdv = header.adv.getToggleState();
-    auto& view = isInAdv ? static_cast<juce::Component&> (adv) : main;
+    juce::Component* const parts[] { &main, &adv, &fx };
     const auto place = links.carry->now;
-    const auto* control = dynamic_cast<const ValueControl*> (view.getComponentAt (place));
+    const auto* control = dynamic_cast<const ValueControl*> (parts[static_cast<std::size_t> (view)]->getComponentAt (place));
+    if (control == nullptr && view != View::main)
+        control = dynamic_cast<const ValueControl*> (levels.getComponentAt (place));
     links.under = control != nullptr ? control->modTarget() : ModTarget::off;
 
     const NavButton* over = nullptr;
-    for (const auto* button : { &header.main, &header.adv })
+    for (const auto* button : header.views())
         if (button->getBounds().toFloat().contains (place) && ! button->getToggleState())
             over = button;
     if (std::exchange (held, over) != over)
         heldSince = 0.001 * juce::Time::getMillisecondCounterHiRes();
     carryHint = links.under != ModTarget::off ? juce::String {}
                 : control != nullptr          ? "An LFO cannot move " + control->getTitle()
-                                              : juce::String { "Drop it on a knob, or hold it over " } + (isInAdv ? "MAIN" : "ADV");
-    carried.follow (isInAdv);
+                                              : juce::String { "Drop it on a knob, or hold it over another tab" };
+    carried.follow (view);
     showLinks();
 }
 
@@ -162,9 +178,9 @@ void NebulaEditor::endCarry()
     links.hovered = -1;
     held = nullptr;
     carryHint.clear();
-    for (auto* button : { &header.main, &header.adv })
+    for (auto* button : header.views())
         button->setHeld (0.0f, {});
-    carried.follow (false);
+    carried.follow (view);
     showLinks();
 }
 
@@ -210,6 +226,8 @@ void NebulaEditor::showSound (float seconds)
 {
     if (adv.isVisible())
         adv.advance (seconds);
+    if (fx.isVisible())
+        fx.advance (seconds);
 }
 
 void NebulaEditor::timerCallback()
@@ -229,26 +247,27 @@ void NebulaEditor::timerCallback()
     if (held != nullptr)
     {
         const double part = (0.001 * now - heldSince) / secondsToSwitch;
-        for (auto* button : { &header.main, &header.adv })
+        for (auto* button : header.views())
             button->setHeld (button == held ? static_cast<float> (juce::jmin (1.0, part)) : 0.0f, link::colourOf (links.carry->lfo));
         if (part >= 1.0)
         {
-            showAdv (held == &header.adv);
+            showView (held == &header.main ? View::main : held == &header.adv ? View::adv : View::fx);
             followCarried();
         }
     }
     else
-        for (auto* button : { &header.main, &header.adv })
+        for (auto* button : header.views())
             button->setHeld (0.0f, {});
     followLogo (nebula.isDrawn());
     showStage (nebula.stage());
     if (processor.nebulaOpening.star)
     {
-        const bool isMain = header.main.getToggleState() && ! fade.isMoving() && ! browser.isOpen() && ! about.isOpen();
+        const bool isMain = view == View::main && ! fade.isMoving() && ! browser.isOpen() && ! about.isOpen();
         const bool isWatched = isShowing() && getLocalBounds().contains (getMouseXYRelative());
         if (starWait.advance (juce::jmin (0.25f, passed), isMain && isWatched && ! isMouseButtonDownAnywhere()))
             nebula.sendStar();
     }
+    fx.fade (juce::jmin (0.05f, passed));
     if (fade.isMoving() || browserFade.isMoving() || aboutFade.isMoving())
     {
         fade.advance (juce::jmin (0.05f, passed));
@@ -276,23 +295,27 @@ void NebulaEditor::resized()
     const float scale = static_cast<float> (getWidth()) / static_cast<float> (designWidth);
     const auto strip = (juce::Rectangle<float> { 0.0f, 78.0f, 1440.0f, 348.0f } * scale).toNearestInt();
     auto panels = adv.panels();
+    const auto more = fx.panels();
+    panels.insert (panels.end(), more.begin(), more.end());
+    jassert (panels.size() <= static_cast<std::size_t> (Glass::mostPanels));
     for (auto& panel : panels)
         panel *= scale;
-    for (auto* layer : std::initializer_list<juce::Component*> { &header, &main, &browser, &adv, &about, &carried, &veil })
+    for (auto* layer : std::initializer_list<juce::Component*> { &header, &main, &browser, &levels, &adv, &fx, &about, &carried, &veil })
         layer->setTransform (juce::AffineTransform::scale (scale));
     nebula.setBounds (getLocalBounds());
     nebula.setPlaces (strip, panels, AboutPanel::area.toFloat() * scale, panelCorner * scale);
     processor.windowWidth = getWidth();
 }
 
-void NebulaEditor::showAdv (bool shouldShowAdv)
+void NebulaEditor::showView (View wanted)
 {
-    header.main.setToggleState (! shouldShowAdv, juce::dontSendNotification);
-    header.adv.setToggleState (shouldShowAdv, juce::dontSendNotification);
-    fade.go (shouldShowAdv);
-    if (shouldShowAdv)
+    view = wanted;
+    for (std::size_t i = 0; i < header.views().size(); ++i)
+        header.views()[i]->setToggleState (static_cast<View> (i) == view, juce::dontSendNotification);
+    fade.go (view);
+    if (view != View::main)
         showBrowser (false);
-    header.showPresets (! shouldShowAdv);
+    header.showPresets (view == View::main);
     if (! isShowing())
         fade.finish();
     applyFade();
@@ -445,13 +468,18 @@ void NebulaEditor::applyFade()
         view.setAlpha (amount);
     };
     const float all = stage.controls;
-    show (main, all * fade.main() * browserFade.main());
-    show (browser, all * fade.main() * browserFade.adv());
-    show (adv, all * fade.adv());
-    nebula.setGlass (all * fade.adv());
+    show (main, all * fade.of (View::main) * browserFade.under());
+    show (browser, all * fade.of (View::main) * browserFade.instead());
+    show (levels, all * fade.besideMain());
+    show (adv, all * fade.of (View::adv));
+    show (fx, all * fade.of (View::fx));
+    std::vector<float> glass (adv.panels().size(), all * fade.of (View::adv));
+    glass.insert (glass.end(), fx.panels().size(), all * fade.of (View::fx));
+    glass.back() *= fx.modulationShown();
+    nebula.setGlass (glass, all * fade.of (View::adv));
     show (about, all * aboutFade.over());
     about.setInterceptsMouseClicks (about.isOpen(), about.isOpen());   // not while it goes out
-    about.setSolid (nebula.isDrawn() ? fade.adv() : 1.0f);
+    about.setSolid (nebula.isDrawn() ? juce::jmax (fade.of (View::adv), fade.of (View::fx)) : 1.0f);
     nebula.setCover (all * aboutFade.over());
 }
 

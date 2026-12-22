@@ -1,7 +1,7 @@
 #pragma once
 
 #include "AlgorithmPanel.h"
-#include "LfoTabs.h"
+#include "ModulationPanel.h"
 
 namespace nebula::ui
 {
@@ -84,40 +84,6 @@ private:
     bool synced = false;
 };
 
-// Both LFOs, one at a time.
-class ModulationPanel final : public juce::Component
-{
-public:
-    ModulationPanel (NebulaProcessor&, MenuLook& menuLook, LfoLinks&);
-    void setSynced (bool);
-    void showLinks (const juce::String& algorithmInUse);
-    void choose (int lfo) { tabs.choose (lfo); }
-    void showList (bool);
-    void showCycles (const std::array<float, numLfos>&);   // where the LFOs are, from 0 to 1
-    void resized() override;
-    void paint (juce::Graphics&) override;
-
-private:
-    struct Lfo
-    {
-        Lfo (NebulaProcessor&, int number, MenuLook&, LfoLinks&);
-        std::array<juce::Component*, 5> parts() { return { &shape, &targets, &rate, &depth, &phase }; }
-
-        ChoiceBox shape;
-        TargetsButton targets;
-        Knob rate, depth, phase;
-    };
-    void drawCurve (juce::Graphics&, int lfo, bool inFront) const;
-    void showChosen();
-
-    LfoLinks& links;
-    LfoTabs tabs;
-    std::array<Lfo, numLfos> lfos;
-    std::array<float, numLfos> cycles {};
-    std::array<bool, numLfos> isMoving {};   // whether each one moves anything
-    TargetList list;
-};
-
 // The stereo image from above, with the listener at the bottom and each grain where it is heard.
 class SpatialPanel final : public juce::Component
 {
@@ -134,7 +100,6 @@ private:
     float shownWidth = 1.0f, shownPan = 0.0f;
 };
 
-// Sound comes in on the left, passes through the panels and goes out on the right.
 class AdvView final : public juce::Component
 {
 public:
@@ -143,7 +108,7 @@ public:
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);
     void showLinks();
-    void chooseLfo (int lfo) { modulation.choose (lfo); }
+    ModulationPanel& lfos() { return modulation; }
     void advance (float seconds);   // moves the pictures; call about 30 times a second while visible
     void resized() override;
     void visibilityChanged() override;
@@ -151,7 +116,6 @@ public:
 
 private:
     NebulaProcessor& processor;
-    LevelBar in, out;
     GrainPanel grain;
     PositionPanel position;
     AlgorithmPanel algorithm;

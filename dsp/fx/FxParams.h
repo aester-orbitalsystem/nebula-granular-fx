@@ -1,0 +1,87 @@
+#pragma once
+
+#include "../scheduler/NoteDivision.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+// The effects of the FX tab. The processed sound goes through them after the grains, in this order. To add one: its
+// settings here, its values in FxValues, and its place in FxChain.
+namespace nebula
+{
+
+// Cuts every frequency below a threshold, and leaves the others untouched.
+struct SiftParams
+{
+    bool on = false;
+    float amount = 0.72f;   // how high the threshold is
+    float tilt = 0.3f;      // -1 = lows get through first, 1 = highs
+    int size = 1024;        // of the FFT
+};
+
+// Melts the attacks and spreads each note out.
+struct SmearParams
+{
+    bool on = false;
+    float amount = 0.55f;
+    float lengthMs = 900.0f;                       // in FREE
+    NoteLength lengthNote { .quarters = 2.0 };     // in SYNC
+};
+
+// Rings like a tuned string.
+struct CombParams
+{
+    bool on = false;
+    float hz = 87.0f;
+    float ringMs = 900.0f;                         // in FREE
+    NoteLength ringNote { .quarters = 2.0 };       // in SYNC
+    float amount = 0.6f;
+};
+
+// The pitch sinks slowly, then climbs back, always in time with the song.
+struct SinkParams
+{
+    bool on = false;
+    NoteLength cycle { .bars = 8.0 };              // one fall and one rise
+    float semitones = 3.0f;
+    float tailMs = 13000.0f;                       // in FREE
+    NoteLength tailNote { .bars = 4.0 };           // in SYNC
+};
+
+// What the effects have to do now: with the LFOs, within limits, and with every note in seconds.
+struct FxValues
+{
+    struct Sift { bool on = false; float amount = 0.0f, tilt = 0.0f; int size = 1024; } sift {};
+    struct Smear { bool on = false; float amount = 0.0f; double seconds = 0.9; } smear {};
+    struct Comb { bool on = false; double hz = 87.0, seconds = 0.9; float amount = 0.0f; } comb {};
+    // cycle is the place in the song from 0 to 1, at the next sample. It moves on by perSample.
+    struct Sink { bool on = false; double cycle = 0.0, perSample = 0.0; float semitones = 0.0f; double seconds = 13.0; } sink {};
+};
+
+namespace fx
+{
+// The levels in the picture are in bands, from low to high, in dB. A sine at full scale is at 0 dB. The bands are evenly
+// spaced to the ear, from the note F2 to A7. What is lower counts for the first one, what is higher for the last one.
+inline constexpr int numBands = 30;
+inline constexpr double lowestHz = 87.307, highestHz = 3520.0;
+inline constexpr float silence = -100.0f;
+using Bands = std::array<float, numBands>;
+
+inline double hzOf (double band) { return lowestHz * std::pow (highestHz / lowestHz, band / (numBands - 1)); }
+inline double bandOf (double hz) { return std::clamp ((numBands - 1) * std::log (hz / lowestHz) / std::log (highestHz / lowestHz), 0.0, numBands - 1.0); }
+
+inline constexpr Bands noBands = [] { Bands b {}; b.fill (silence); return b; }();
+}
+
+// What the effects do now, for the picture. All floats, so that they cross to it one by one.
+struct FxNow
+{
+    fx::Bands levels = fx::noBands;   // after SIFT and SMEAR
+    float siftAmount = 0.0f, siftTilt = 0.0f;
+    float smearAmount = 0.0f, smearSeconds = 0.0f;
+    float combHz = 87.0f, combSeconds = 0.0f, combAmount = 0.0f;
+    float sinkCycle = 0.0f, sinkSemitones = 0.0f, sinkSeconds = 0.0f;
+};
+
+} // namespace nebula

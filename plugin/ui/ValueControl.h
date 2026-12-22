@@ -33,6 +33,7 @@ public:
 
     void setLinks (LfoLinks&);   // the window does this for every control
     void showLinks();            // redraws if an LFO's link to this control, or the gesture on it, changed
+    void setAsleep (bool);       // dimmed, because what it sets is off. It still moves.
     ModTarget modTarget() const { return target; }
     bool isOnLink() const { return hovered.has_value(); }   // the mouse is on a dot or an arc of an LFO
 
@@ -84,7 +85,7 @@ private:
         std::array<std::optional<float>, numLfos> amounts;
         std::array<float, numLfos> depths {};
         int carried = -1, inUse = -1;
-        bool isUnder = false;
+        bool isUnder = false, isAsleep = false;
         float visible = 1.0f;
         bool operator== (const Look&) const = default;
     };
@@ -125,6 +126,7 @@ private:
     float liveValue = -1.0f;
     float resetTo = -1.0f;
     LfoLinks* links = nullptr;
+    bool asleep = false;
     Look look;
     std::optional<Grip> hovered;
     std::optional<LinkDrag> linkDrag;

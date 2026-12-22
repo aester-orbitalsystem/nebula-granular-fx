@@ -1,6 +1,7 @@
 #include "GrainEngine.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <numeric>
 #include <utility>
@@ -52,6 +53,11 @@ constexpr double roamSeconds = 2.0;
 constexpr double roamHz = 0.08;
 constexpr double roamBars = 8.0;
 constexpr double peakFallSeconds = 0.1;
+// Limits of the effects, with what the LFOs add.
+constexpr float lowestCombHz = 10.0f, highestCombHz = 8000.0f;
+constexpr float mostSinkSemitones = 24.0f;
+constexpr double shortestFxSeconds = 0.005, longestFxSeconds = 120.0;
+constexpr double longestFxDelaySeconds = 0.25;
 
 double textureSpread (float texture)
 {
@@ -108,6 +114,9 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     recorder.prepare (static_cast<std::size_t> (std::ceil (config.bufferSeconds * config.sampleRate)), static_cast<int> (loopFadeSeconds * config.sampleRate));
     grains.assign (static_cast<std::size_t> (std::max (1, config.maxGrains)), Grain {});
     transpose.prepare (config.sampleRate, maxSegment);
+    effects.prepare (config.sampleRate, maxSegment);
+    lateGrains.prepare (config.sampleRate, static_cast<int> (longestFxDelaySeconds * config.sampleRate));
+    meter.prepare (config.sampleRate);
     limiter.prepare (config.sampleRate);
     outLimiter.prepare (config.sampleRate);
     waiting.assign (static_cast<std::size_t> (limiter.latency()), {});
@@ -152,6 +161,10 @@ void GrainEngine::reset()
     clock.restart();
     random.seed (config.seed);
     transpose.reset();
+    effects.reset();
+    updateFx();
+    lateGrains.reset (effects.latency());
+    meter.reset();
     limiter.reset();
     outLimiter.reset();
     std::fill (waiting.begin(), waiting.end(), Waiting { 0.0f, 0.0f, mixGains (wetAmount), params.outGain });
@@ -233,6 +246,20 @@ void GrainEngine::setParams (const EngineParams& p)
     params.afterimage.rateHz = limit (p.afterimage.rateHz, 0.001f, 20.0f, defaults.afterimage.rateHz);
     params.afterimage.lingerMs = limit (p.afterimage.lingerMs, 50.0f, 600000.0f, defaults.afterimage.lingerMs);
     params.afterimage.blur = limit (p.afterimage.blur, 0.0f, 1.0f, defaults.afterimage.blur);
+    params.sift = p.sift;
+    params.sift.amount = limit (p.sift.amount, 0.0f, 1.0f, defaults.sift.amount);
+    params.sift.tilt = limit (p.sift.tilt, -1.0f, 1.0f, defaults.sift.tilt);
+    params.sift.size = static_cast<int> (std::bit_ceil (static_cast<unsigned> (std::clamp (p.sift.size, 512, 4096))));
+    params.smear = p.smear;
+    params.smear.amount = limit (p.smear.amount, 0.0f, 1.0f, defaults.smear.amount);
+    params.smear.lengthMs = limit (p.smear.lengthMs, 20.0f, 60000.0f, defaults.smear.lengthMs);
+    params.comb = p.comb;
+    params.comb.hz = limit (p.comb.hz, lowestCombHz, highestCombHz, defaults.comb.hz);
+    params.comb.ringMs = limit (p.comb.ringMs, 5.0f, 60000.0f, defaults.comb.ringMs);
+    params.comb.amount = limit (p.comb.amount, 0.0f, 1.0f, defaults.comb.amount);
+    params.sink = p.sink;
+    params.sink.semitones = limit (p.sink.semitones, 0.0f, mostSinkSemitones, defaults.sink.semitones);
+    params.sink.tailMs = limit (p.sink.tailMs, 20.0f, 120000.0f, defaults.sink.tailMs);
     const bool syncStarts = p.sync && ! params.sync;
     params.sync = p.sync;
 
@@ -291,7 +318,19 @@ void GrainEngine::updateModulation()
     // LFO on that same line. Grains also start early when something after them adds a delay.
     const double early = wetDelay();
     auto now = modulationAt (early + 1.0);
-    now.mix = modulationAt (1.0).mix;
+    const auto heard = modulationAt (1.0);
+    now.mix = heard.mix;
+    // The effects change what is heard now, or a little later behind SIFT and SMEAR.
+    const auto spectral = effects.latency() > 0 ? modulationAt (effects.latency() + 1.0) : heard;
+    now.siftAmount = spectral.siftAmount;
+    now.siftTilt = spectral.siftTilt;
+    now.smearAmount = spectral.smearAmount;
+    now.smearLength = spectral.smearLength;
+    now.combFreq = heard.combFreq;
+    now.combRing = heard.combRing;
+    now.combAmount = heard.combAmount;
+    now.sinkDepth = heard.sinkDepth;
+    now.sinkTail = heard.sinkTail;
     if (! followRates (now) && now == modulation)
         return;
     modulation = now;
@@ -523,6 +562,26 @@ void GrainEngine::updateTide()
     tideMixer.set (on, flow, now.swell, now.waves);
 }
 
+// Runs at fixed samples, so the result does not depend on the host's buffer size.
+void GrainEngine::updateFx()
+{
+    const auto share = [] (float value, float moved, float lowest = 0.0f) { return std::clamp (value + moved, lowest, 1.0f); };
+    const auto seconds = [this] (float ms, const NoteLength& note, float moved)
+    {
+        const double length = params.sync ? note.inQuarters (clock.quartersPerBar()) / clock.quartersPerSample() / config.sampleRate : ms / 1000.0;
+        return std::clamp (length * octaves (moved), shortestFxSeconds, longestFxSeconds);
+    };
+    const double turn = turnOf (params.sink.cycle);
+    const double cycles = clock.songPosition (0.0) / turn;
+    fxValues = { .sift = { params.sift.on, share (params.sift.amount, modulation.siftAmount), share (params.sift.tilt, modulation.siftTilt, -1.0f), params.sift.size },
+                 .smear = { params.smear.on, share (params.smear.amount, modulation.smearAmount), seconds (params.smear.lengthMs, params.smear.lengthNote, modulation.smearLength) },
+                 .comb = { params.comb.on, std::clamp (params.comb.hz * std::exp2 (static_cast<double> (modulation.combFreq)), static_cast<double> (lowestCombHz), static_cast<double> (highestCombHz)),
+                           seconds (params.comb.ringMs, params.comb.ringNote, modulation.combRing), share (params.comb.amount, modulation.combAmount) },
+                 .sink = { params.sink.on, cycles - std::floor (cycles), clock.quartersPerSample() / turn,
+                           std::clamp (params.sink.semitones + modulation.sinkDepth, 0.0f, mostSinkSemitones), seconds (params.sink.tailMs, params.sink.tailNote, modulation.sinkTail) } };
+    effects.set (fxValues);
+}
+
 // Where the waves are when the next spectrum is heard.
 double GrainEngine::tideCycles() const
 {
@@ -532,7 +591,7 @@ double GrainEngine::tideCycles() const
     return tideTurns.cycles (clock.songPosition (ahead), turnOf (params.tide.rateNote));
 }
 
-double GrainEngine::tideAhead() const { return tideMixer.samplesAhead() + (transpose.isEngaged() ? transpose.latency() : 0.0); }
+double GrainEngine::tideAhead() const { return tideMixer.samplesAhead() + (transpose.isEngaged() ? transpose.latency() : 0.0) + effects.latency(); }
 
 double GrainEngine::orbitCycles (double samplesAhead) const
 {
@@ -667,7 +726,7 @@ double GrainEngine::roamDelay() const
 
 double GrainEngine::wetDelay() const
 {
-    return (transpose.isEngaged() ? transpose.latency() : 0.0) + (tideMixer.isEngaged() ? tideMixer.latency() : 0.0);
+    return (transpose.isEngaged() ? transpose.latency() : 0.0) + (tideMixer.isEngaged() ? tideMixer.latency() : 0.0) + effects.latency();
 }
 
 void GrainEngine::updateLookahead()
@@ -1174,6 +1233,31 @@ void GrainEngine::reportAlgorithm()
     feed->setAlgorithm (now);
 }
 
+void GrainEngine::reportFx()
+{
+    if (! feed->wantsFx())
+    {
+        isMeasuring = false;
+        return;
+    }
+    if (! std::exchange (isMeasuring, true))
+        meter.reset();   // it still holds the sound from when the picture was last open
+    auto& now = fxNow;
+    now.siftAmount = fxValues.sift.amount;
+    now.siftTilt = fxValues.sift.tilt;
+    now.smearAmount = fxValues.smear.amount;
+    now.smearSeconds = static_cast<float> (fxValues.smear.seconds);
+    now.combHz = static_cast<float> (fxValues.comb.hz);
+    now.combSeconds = static_cast<float> (fxValues.comb.seconds);
+    now.combAmount = fxValues.comb.amount;
+    const double cycles = clock.songPosition (0.0) / turnOf (params.sink.cycle);
+    now.sinkCycle = static_cast<float> (cycles - std::floor (cycles));
+    now.sinkSemitones = fxValues.sink.semitones;
+    now.sinkSeconds = static_cast<float> (fxValues.sink.seconds);
+    now.levels = meter.levels();
+    feed->setFx (now);
+}
+
 // The waveform in ADV shows what the grains can read: the recording, or the bar that repeats. A held moment
 // stands still.
 void GrainEngine::reportRecorded (int numSamples)
@@ -1239,7 +1323,8 @@ void GrainEngine::process (const float* const* input, int numInputs,
             moveAfterimage();
             haloMixer.advance();
             tideMixer.advance (tideCycles());
-            updateLookahead();   // TIDE may have started or stopped
+            updateFx();
+            updateLookahead();   // TIDE, SIFT or SMEAR may have started or stopped
         }
         updateFreeze();
         int most = std::min ({ maxSegment, untilModulation, numSamples - offset });
@@ -1276,6 +1361,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
     if (feed != nullptr)
     {
         reportAlgorithm();
+        reportFx();
         feed->setModulation (modulation);
         feed->setSatellites (satellites);
         feed->setImages (afterimageMixer.pictures());
@@ -1301,14 +1387,18 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
     reportRecorded (numSamples);
 
     float wetLeft[maxSegment] {}, wetRight[maxSegment] {}, mono[maxSegment];
-    // With TIDE the grains start early, so MEMORY has to record them later to stay in time.
+    // With TIDE, SIFT and SMEAR the grains start early, so MEMORY has to record them later to stay in time.
     const auto remember = [&] (const float* grainsLeft, const float* grainsRight)
     {
         float lateLeft[maxSegment], lateRight[maxSegment];
         const bool late = tideMixer.isEngaged();
         if (late)
             tideMixer.makeLate (grainsLeft, grainsRight, lateLeft, lateRight, numSamples);
-        memory.process (late ? lateLeft : grainsLeft, late ? lateRight : grainsRight, wetLeft, wetRight, numSamples);
+        const float* left = late ? lateLeft : grainsLeft;
+        const float* right = late ? lateRight : grainsRight;
+        float laterLeft[maxSegment], laterRight[maxSegment];
+        const bool later = lateGrains.process (left, right, laterLeft, laterRight, effects.latency(), numSamples);
+        memory.process (later ? laterLeft : left, later ? laterRight : right, wetLeft, wetRight, numSamples);
     };
     if (isOrbiting() || orbitTail > 0)
     {
@@ -1345,6 +1435,7 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
     tideMixer.process (wetLeft, wetRight, numSamples);
     afterimageMixer.process (wetLeft, wetRight, numSamples);
     transpose.process (wetLeft, wetRight, numSamples);
+    effects.process (wetLeft, wetRight, numSamples, feed != nullptr && feed->wantsFx() ? &meter : nullptr);
     field.process (wetLeft, wetRight, numSamples);
 
     if (params.inGain > 1.0f || params.outGain > 1.0f)
@@ -1402,7 +1493,7 @@ double GrainEngine::tailSeconds() const
     const double passes = std::max (1.0, std::log (0.001) / std::log (static_cast<double> (std::clamp (MemoryLoop::mostReturned * returned, 1.0e-6f, 0.99f))));
     // A released sound goes on until its line.
     const double waits = params.freeze && freezeWaits() ? freezeStep() / clock.quartersPerSample() / config.sampleRate : 0.0;
-    return std::min (once * passes, std::max (once, longestTailSeconds)) + waits + 0.5 + (haloMixer.isWorking() ? haloMixer.tailSeconds() : 0.0) + tideMixer.tailSeconds() + std::min (afterimageMixer.tailSeconds(), longestTailSeconds);
+    return std::min (once * passes, std::max (once, longestTailSeconds)) + waits + 0.5 + (haloMixer.isWorking() ? haloMixer.tailSeconds() : 0.0) + tideMixer.tailSeconds() + std::min (afterimageMixer.tailSeconds(), longestTailSeconds) + std::min (effects.tailSeconds(), longestTailSeconds);
 }
 
 float GrainEngine::effectiveReachMs() const { return static_cast<float> (reach * 1000.0 / config.sampleRate); }

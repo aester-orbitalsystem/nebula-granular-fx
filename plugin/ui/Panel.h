@@ -10,7 +10,7 @@ namespace nebula::ui
 inline constexpr Knob::Style panelKnob { .diameter = 80.0f, .valueSize = 15.0f, .gap = 12.0f, .nameSize = 15.0f, .valueAlwaysVisible = true };
 Knob::Style centred (Knob::Style);
 
-void placeKnobs (const juce::Component& panel, std::initializer_list<Knob*>);
+void placeKnobs (const juce::Component& panel, std::initializer_list<Knob*>, int width = 0);   // in the whole width, or in so much of it
 inline constexpr float panelCorner = 10.0f;
 // Row 0 is beside the title.
 void placeSideBox (const juce::Component& panel, juce::Component& box, int row);

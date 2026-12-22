@@ -2,6 +2,7 @@
 
 #include "NebulaProcessor.h"
 #include "Theme.h"
+#include "ViewFade.h"
 
 namespace nebula::ui
 {
@@ -21,6 +22,7 @@ inline constexpr float dotDistance = 23.0f;
 inline constexpr float lift = 4.0f;                // of a dot in use in ADV, to leave room for the arrows
 inline constexpr float arrow = 7.0f, arrowWidth = 1.8f;
 inline constexpr float tint = 0.07f, tintUnderMouse = 0.22f;   // of the controls that can take the LFO being carried
+inline constexpr float asleep = 0.45f;             // the knobs of an effect that is off
 inline constexpr float faded = 0.28f;              // the controls that are not concerned
 inline constexpr float dragForAll = 150.0f;        // a drag this long goes from 0 to 100 %
 inline constexpr float fine = 0.2f;                // with Shift
@@ -30,7 +32,8 @@ inline constexpr float room = 6.0f;                // around a ring, for the arc
 }
 
 juce::String targetName (ModTarget);        // as on its control
-juce::String targetAlgorithm (ModTarget);   // empty when it is not part of an algorithm
+juce::String targetOwner (ModTarget);       // its algorithm or its effect, or empty
+juce::String fullTargetName (ModTarget);    // with the effect, because several have an AMOUNT
 juce::String shownAmount (float amount);    // "+30 %"
 
 // An LFO's numbered dot, and the arrows around it that say which way to drag.
@@ -51,7 +54,7 @@ public:
     {
         int lfo;
         juce::Point<float> from, now;     // in the window's design pixels
-        bool startedInAdv;
+        View startedIn;
     };
 
     LfoLinks (NebulaProcessor&, MenuLook&);
@@ -61,6 +64,8 @@ public:
     std::vector<ModTarget> targetsOf (int lfo) const;   // the oldest first, as far as this window knows
     float depth (int lfo) const { return depths[static_cast<std::size_t> (lfo)]; }
     MovedTargets moved() const;
+    // Its algorithm is chosen or its effect is on. What an LFO moves in the others waits.
+    bool isAwake (ModTarget t) const { return targetOwner (t).isEmpty() || awake.contains (targetOwner (t)); }
 
     void set (Link, float amount);   // during a gesture
     void finish();                   // at its end
@@ -86,6 +91,7 @@ private:
 
     NebulaProcessor& processor;
     LfoAmounts amounts;
+    juce::StringArray awake;   // the algorithm in use and the effects that are on
     std::array<float, numLfos> depths {};
     std::array<std::vector<ModTarget>, numLfos> order;
     std::optional<Link> last;

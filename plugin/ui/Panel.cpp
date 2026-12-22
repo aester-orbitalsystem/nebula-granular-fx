@@ -9,9 +9,9 @@ Knob::Style centred (Knob::Style s)
     return s;
 }
 
-void placeKnobs (const juce::Component& panel, std::initializer_list<Knob*> knobs)
+void placeKnobs (const juce::Component& panel, std::initializer_list<Knob*> knobs, int width)
 {
-    const auto cell = static_cast<float> (panel.getWidth() - 56) / static_cast<float> (knobs.size());
+    const auto cell = static_cast<float> ((width > 0 ? width : panel.getWidth()) - 56) / static_cast<float> (knobs.size());
     float x = 28.0f;
     for (auto* knob : knobs)
     {
@@ -39,7 +39,7 @@ void drawPanel (juce::Graphics& g, const juce::Component& panel)
     g.fillRoundedRectangle (area, panelCorner);
     g.setColour (colour::line);
     g.drawRoundedRectangle (area.reduced (0.5f), panelCorner, 1.0f);
-    drawText (g, panel.getTitle(), mediumFont (16.0f, 0.16f), colour::ink, { 28.0f, 22.0f, 200.0f, 22.0f }, juce::Justification::centredLeft);
+    drawText (g, panel.getTitle(), panelTitleFont(), colour::ink, { 28.0f, 22.0f, 200.0f, 22.0f }, juce::Justification::centredLeft);
 }
 
 void drawBoxName (juce::Graphics& g, const juce::Component& box)

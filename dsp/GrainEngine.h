@@ -7,6 +7,9 @@
 #include "algorithms/Tide.h"
 #include "core/FreezeRecorder.h"
 #include "core/Grain.h"
+#include "fx/BandMeter.h"
+#include "fx/FxChain.h"
+#include "fx/LateGrains.h"
 #include "modulation/Lfo.h"
 #include "output/GlobalTranspose.h"
 #include "output/Limiter.h"
@@ -82,6 +85,12 @@ struct EngineParams
 
     NoteLength freezeStart {};                 // FREEZE waits for the next line of this grid, or not at all at 0
     NoteLength freezeLength { .bars = 1.0 };   // how much it repeats
+
+    // The effects after the grains.
+    SiftParams sift {};
+    SmearParams smear {};
+    CombParams comb {};
+    SinkParams sink {};
 };
 
 struct EngineConfig
@@ -157,6 +166,8 @@ private:
     double tideAhead() const;
     void updateAfterimage();
     void moveAfterimage();
+    void updateFx();
+    void reportFx();
     // How late the grains are heard. They start early by the same amount.
     double wetDelay() const;
     double halvedToFit (double quarters, double longestSamples) const;
@@ -277,6 +288,12 @@ private:
     GrainScheduler scheduler;
     GridClock clock;
     GlobalTranspose transpose;
+    FxChain effects;
+    FxValues fxValues;              // after modulation
+    LateGrains lateGrains;          // for MEMORY
+    BandMeter meter;                // for the picture
+    FxNow fxNow;
+    bool isMeasuring = false;
     Limiter limiter;
     LinearRamp mix;
     Random random;

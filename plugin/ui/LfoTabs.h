@@ -11,15 +11,18 @@ class LfoTabs final : public juce::Component
 public:
     explicit LfoTabs (LfoLinks&);
     int chosen() const { return tabs[1].getToggleState() ? 1 : 0; }
-    void choose (int lfo) { tabs[static_cast<std::size_t> (lfo)].setToggleState (true, juce::sendNotificationSync); }
+    void choose (int lfo);
     std::function<void()> onChange;
+    std::function<void (int)> onClick;   // on either one, also the one that is chosen
+    void setHint (int lfo, const juce::String& text) { tabs[static_cast<std::size_t> (lfo)].setHelpText (text); }
+    void setView (View v) { view = v; }  // the one that the tabs are in
     void resized() override;
 
 private:
     class Tab final : public juce::Button
     {
     public:
-        Tab (LfoLinks&, int lfo);
+        Tab (LfoTabs&, LfoLinks&, int lfo);
         void mouseDown (const juce::MouseEvent&) override;
         void mouseDrag (const juce::MouseEvent&) override;
         void mouseUp (const juce::MouseEvent&) override;
@@ -28,12 +31,15 @@ private:
         void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
     private:
+        const LfoTabs& owner;
         LfoLinks& links;
         const int lfo;
         juce::Point<float> pressed;
         bool canCarry = false;
     };
     std::array<Tab, numLfos> tabs;
+    View view = View::adv;
+    bool isChoosing = false;
 };
 
 // The wire and the dot from the tab to the mouse. It covers the window and lets every click through.
@@ -41,7 +47,7 @@ class CarriedLfo final : public juce::Component
 {
 public:
     explicit CarriedLfo (const LfoLinks&);
-    void follow (bool isInAdv);   // the wire is only drawn in the view it started from
+    void follow (View now);   // the wire is only drawn in the view it started from
     void paint (juce::Graphics&) override;
 
 private:
@@ -70,9 +76,10 @@ private:
 class TargetList final : public juce::Component
 {
 public:
-    explicit TargetList (LfoLinks&);
+    // The narrow one stands beside the LFO's settings, so it needs no way back to them.
+    TargetList (LfoLinks&, bool isNarrow);
     void setLfo (int);
-    void showLinks (const juce::String& algorithmInUse);
+    void showLinks();
     std::function<void()> onClose;
 
     void mouseMove (const juce::MouseEvent&) override;
@@ -84,7 +91,8 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void paint (juce::Graphics&) override;
 
-    static constexpr int rows = 5, rowHeight = 38;
+    static constexpr int rowHeight = 38;
+    int rows() const { return narrow ? 4 : 5; }
     juce::Rectangle<float> bar (int row) const;
     juce::Rectangle<float> cross (int row) const;
     juce::Rectangle<float> back() const;
@@ -102,10 +110,11 @@ private:
     void scrollTo (int);
 
     LfoLinks& links;
+    const bool narrow;
     int lfo = 0, first = 0;
     std::vector<ModTarget> targets;
     std::vector<float> amounts;
-    juce::String algorithm;
+    std::vector<bool> awake;
     Place hovered, press, pressBefore;
     float exact = 0.0f, lastX = 0.0f, wheel = 0.0f;
     bool dragging = false, moved = false;

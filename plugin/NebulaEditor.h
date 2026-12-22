@@ -3,6 +3,7 @@
 #include "NebulaProcessor.h"
 #include "ui/AboutPanel.h"
 #include "ui/AdvView.h"
+#include "ui/FxView.h"
 #include "ui/NebulaView.h"
 #include "ui/PresetBrowser.h"
 #include "ui/ViewFade.h"
@@ -24,7 +25,7 @@ public:
     void mouseDown (const juce::MouseEvent&) override;   // anywhere in the window
     int getControlParameterIndex (juce::Component&) override;
 
-    void showAdv (bool shouldShowAdv);
+    void showView (View);
     void showBrowser (bool shouldShow, bool saving = false);   // the presets, in place of MAIN's controls
     void showAbout (bool shouldShow);   // the version panel
     void useUpdates (UpdateCheck&);     // tells of new versions, there and beside the name. In a host, the processor's
@@ -37,9 +38,9 @@ public:
     void showModulation();   // moves the marks of the controls that an LFO moves
     // A ring answers to the mouse only on the ring. Its name counts here too.
     static const juce::Component* controlAt (const juce::Component& under, juce::Point<int>);
-    void showHintOf (const juce::Component*);   // what a control in ADV does, or nothing
+    void showHintOf (const juce::Component*);   // what a control in ADV or FX does, or nothing
     LfoLinks& lfoLinks() { return links; }
-    void showSound (float seconds);   // moves the pictures in ADV
+    void showSound (float seconds);   // moves the pictures in ADV and FX
 
 private:
     struct HoverListener final : juce::MouseListener
@@ -83,6 +84,8 @@ private:
     PresetLibrary library;
     PresetBrowser browser;
     AdvView adv;
+    FxView fx;
+    SideLevels levels;
     AboutPanel about;
     UpdateCheck* updates = nullptr;
     bool hasLooked = false;   // for a new version
@@ -94,7 +97,8 @@ private:
     HoverListener hover { *this };
     juce::String carryHint, hoverHint, menuHint;
     juce::ParameterAttachment sync;
-    ViewFade fade;
+    View view = View::main;
+    ViewSwitch fade;
     ViewFade browserFade;   // from the controls of MAIN to the presets
     ViewFade aboutFade;
     visual::Stage stage;

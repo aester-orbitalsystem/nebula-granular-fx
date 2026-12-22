@@ -27,6 +27,8 @@ inline juce::String asPan (float v)
     return side == 0 ? juce::String ("C") : (side < 0 ? "L " : "R ") + juce::String (std::abs (side));
 }
 inline juce::String asCutoff (float hz) { return hz <= StereoField::lowestHz ? juce::String ("OFF") : juce::String (juce::roundToInt (hz)) + " Hz"; }
+inline juce::String asFrequency (float hz) { return hz < 999.5f ? juce::String (juce::roundToInt (hz)) + " Hz" : juce::String (hz / 1000.0f, 1) + " kHz"; }
+inline juce::String asDepth (float semitones) { return juce::String (semitones, 1) + " st"; }
 inline juce::String inDecibels (float db)
 {
     return db <= -60.0f ? juce::String::fromUTF8 ("-\xe2\x88\x9e dB") : (db >= 0.05f ? "+" : "") + juce::String (db, 1) + " dB";

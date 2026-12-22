@@ -38,6 +38,7 @@ struct Typefaces
 juce::Font textFont (float size, float letterSpacing = 0.0f);
 juce::Font mediumFont (float size, float letterSpacing = 0.0f);
 juce::Font titleFont (float size);
+inline juce::Font panelTitleFont() { return mediumFont (16.0f, 0.16f); }
 
 // Draws one line. CSS adds letter spacing after the last letter too, so centred text corrects for it.
 void drawText (juce::Graphics&, const juce::String&, const juce::Font&, juce::Colour, juce::Rectangle<float>,

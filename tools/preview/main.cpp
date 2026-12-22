@@ -70,7 +70,7 @@ int main (int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::puts ("nebula-preview sound.wav [seconds] [adv|presets|save] [silent] [reopen=seconds] [software] [parameter=value ...]\n"
+        std::puts ("nebula-preview sound.wav [seconds] [adv|fx|presets|save] [silent] [reopen=seconds] [software] [parameter=value ...]\n"
                    "presets and save open the list of presets and the form that saves one.\n"
                    "silent never starts the sound, as in a host that waits. reopen makes the window's content again after that time.\n"
                    "software draws the controls without Direct2D, which Wine needs.\n"
@@ -86,12 +86,15 @@ int main (int argc, char** argv)
         return 1;
     }
     int seconds = 0, reopen = 0;
-    bool silent = false, adv = false, software = false, presets = false, saving = false;
+    auto view = nebula::ui::View::main;
+    bool silent = false, software = false, presets = false, saving = false;
     for (int i = 2; i < argc; ++i)
     {
         const auto argument = juce::String::fromUTF8 (argv[i]);
         if (argument == "adv")
-            adv = true;
+            view = nebula::ui::View::adv;
+        else if (argument == "fx")
+            view = nebula::ui::View::fx;
         else if (argument == "presets")
             presets = true;
         else if (argument == "save")
@@ -121,7 +124,7 @@ int main (int argc, char** argv)
     }
     Preview window (processor);
     auto& editor = *dynamic_cast<nebula::ui::NebulaEditor*> (window.getContentComponent());
-    editor.showAdv (adv);
+    editor.showView (view);
     if (presets)
         editor.showBrowser (true, saving);
     if (auto* peer = window.getPeer(); software && peer != nullptr)

@@ -150,7 +150,7 @@ TEST_CASE ("ADV reaches every LFO setting, and every parameter has a control")
 {
     Window w;
     CHECK_FALSE (w.control ("lfo1Depth").isShowing());
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     CHECK_FALSE (w.control ("size").getParentComponent()->isVisible());
     CHECK (w.control ("lfo1Depth").getParentComponent()->getParentComponent()->isVisible());
     Window::drag (w.control ("lfo2Depth"), { 70, 50 }, { 0, 300 });
@@ -372,7 +372,7 @@ TEST_CASE ("closing the window during a drag ends the gesture")
 TEST_CASE ("a menu in ADV chooses what FREEZE does")
 {
     Window w;
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     CHECK (w.control ("freezeMode").getParentComponent() == w.control ("roam").getParentComponent());
     CHECK (w.shown (nebula::id::freezeMode) == "Hold");
     auto& p = w.processor.parameter (nebula::id::freezeMode);
@@ -383,8 +383,8 @@ TEST_CASE ("a menu in ADV chooses what FREEZE does")
 TEST_CASE ("every choice fits in its box")
 {
     Window w;
-    w.editor->showAdv (true);
-    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape" })
+    w.editor->showView (View::adv);
+    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape", "siftSize" })
     {
         auto& box = dynamic_cast<nebula::ui::ChoiceBox&> (w.control (id));
         for (const auto& name : w.processor.parameter ({ id, 1 }).getAllValueStrings())
@@ -395,7 +395,7 @@ TEST_CASE ("every choice fits in its box")
 TEST_CASE ("ADV sets when FREEZE starts and how much it repeats")
 {
     Window w;
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     CHECK (w.shown (nebula::id::freezeStart) == "Free");
     CHECK (w.shown (nebula::id::freezeLength) == "1 BAR");
     // A held moment has no length.
@@ -451,7 +451,7 @@ TEST_CASE ("ADV shows the grains while there is sound, and is still in silence")
 {
     Window w;
     w.processor.prepareToPlay (48000, 480);
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     set (w, nebula::id::jitter, "50");
     const auto picture = [&] { return w.editor->createComponentSnapshot (w.editor->getLocalBounds()); };
     const auto panel = [&] (const char* id) { return w.editor->getLocalArea (w.control (id).getParentComponent(), w.control (id).getParentComponent()->getLocalBounds()); };
@@ -478,11 +478,11 @@ TEST_CASE ("grains are reported only while ADV is open")
     w.processor.prepareToPlay (48000, 480);
     auto& feed = w.processor.visualFeed();
     CHECK_FALSE (feed.wantsGrains());
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     CHECK (feed.wantsGrains());
-    w.editor->showAdv (false);
+    w.editor->showView (View::main);
     CHECK_FALSE (feed.wantsGrains());
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     w.editor.reset();
     CHECK_FALSE (feed.wantsGrains());
 }
@@ -491,7 +491,7 @@ TEST_CASE ("TEXTURE marks what it adds to SPREAD, JITTER and RANGE")
 {
     Window w;
     w.processor.prepareToPlay (48000, 480);
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     set (w, nebula::id::texture, "0");
     playSound (w, 0.1, 0.1f);
     for (const char* id : { "spread", "jitter", "range" })
@@ -555,7 +555,7 @@ TEST_CASE ("an LFO is dragged from its tab onto the controls that it moves")
 {
     using nebula::ModTarget;
     Window w;
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     choose (w, "Orbit");
     auto& spread = w.control ("spread");
     carry (w, "LFO 2", spread, ringOf (spread));
@@ -585,7 +585,7 @@ TEST_CASE ("an LFO is dragged from its tab onto the controls that it moves")
 TEST_CASE ("while an LFO is carried, the controls that it cannot move fade")
 {
     Window w;
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     auto& spread = w.control ("spread");
     carry (w, "LFO 1", spread, ringOf (spread), false);
     CHECK (spread.getAlpha() == 1.0f);
@@ -603,7 +603,7 @@ TEST_CASE ("the dot sets how far an LFO moves a control, from -100 to 100 %, and
 {
     using nebula::ModTarget;
     Window w;
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     auto& jitter = w.value ("jitter");
     const auto amount = [&] { return w.processor.lfoAmounts().get (0, ModTarget::jitter); };
     w.processor.setLfoAmount (0, ModTarget::jitter, 0.3f);
@@ -636,7 +636,7 @@ TEST_CASE ("the end of an arc follows the mouse")
 {
     using nebula::ModTarget;
     Window w;
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     set (w, nebula::id::spread, "50");
     auto& spread = w.value ("spread");
     w.processor.setLfoAmount (0, ModTarget::spread, 0.2f);
@@ -668,11 +668,11 @@ TEST_CASE ("on MAIN, assigned controls show their dots, and MIX has them beside 
     CHECK (*w.processor.lfoAmounts().get (1, ModTarget::mix) == doctest::Approx (0.5).epsilon (0.01));
     CHECK (mix.proportion() == doctest::Approx (0.5));
     // Dropped there from ADV, in the view that the carried LFO opened.
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     auto& size = w.control ("size");
     auto& tab = w.control ("LFO 1");
     carry (w, "LFO 1", w.control ("spread"), ringOf (w.control ("spread")), false);
-    w.editor->showAdv (false);
+    w.editor->showView (View::main);
     const auto place = tab.getLocalPoint (&size, juce::Point<float> { 70.0f, 58.0f });
     tab.mouseDrag (Window::mouse (tab, place));
     tab.mouseUp (Window::mouse (tab, place));
@@ -683,7 +683,7 @@ TEST_CASE ("TARGETS lists what an LFO moves, sets how far and removes")
 {
     using nebula::ModTarget;
     Window w;
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     for (const auto t : { ModTarget::size, ModTarget::orbitRate, ModTarget::pan, ModTarget::linger, ModTarget::range, ModTarget::monoLow, ModTarget::returns })
         w.processor.setLfoAmount (0, t, 0.3f);
     w.editor->showModulation();
@@ -765,7 +765,7 @@ TEST_CASE ("both views lie on the nebula, which keeps its place")
     CHECK (clicked ("mix"));
     CHECK_FALSE (clicked ("shape"));
 
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     CHECK (nebula.getBounds() == place);
     CHECK (clicked ("shape"));
     CHECK_FALSE (clicked ("mix"));
@@ -774,36 +774,216 @@ TEST_CASE ("both views lie on the nebula, which keeps its place")
     CHECK (nebula.getBottom() == w.editor->getHeight());
     CHECK (clicked ("shape"));
     w.editor->setWindowPercent (100);
-    w.editor->showAdv (false);
+    w.editor->showView (View::main);
     CHECK (nebula.getBounds() == place);
     CHECK (clicked ("mix"));
 }
 
 TEST_CASE ("one view goes out before the other appears, and asking for the open view does nothing")
 {
-    ViewFade fade;
-    fade.go (true);
+    ViewSwitch fade;
+    fade.go (View::adv);
     bool bothOut = false;
     for (float last = 1.0f; fade.isMoving();)
     {
         fade.advance (1.0f / 60.0f);
-        CHECK (fade.main() * fade.adv() == 0.0f);
-        CHECK (fade.main() <= last);
-        last = fade.main();
-        bothOut = bothOut || fade.main() + fade.adv() < 0.05f;
+        CHECK (fade.of (View::main) * fade.of (View::adv) == 0.0f);
+        CHECK (fade.of (View::main) <= last);
+        CHECK (fade.besideMain() == fade.of (View::adv));
+        last = fade.of (View::main);
+        bothOut = bothOut || last + fade.of (View::adv) < 0.05f;
     }
     CHECK (bothOut);
-    CHECK (fade.adv() == 1.0f);
-    fade.go (true);
+    CHECK (fade.of (View::adv) == 1.0f);
+    fade.go (View::adv);
     CHECK_FALSE (fade.isMoving());
-    CHECK (fade.adv() == 1.0f);
+    CHECK (fade.of (View::adv) == 1.0f);
+
+    // IN and OUT stay between ADV and FX.
+    fade.go (View::fx);
+    while (fade.isMoving())
+    {
+        fade.advance (1.0f / 60.0f);
+        CHECK (fade.of (View::adv) * fade.of (View::fx) == 0.0f);
+        CHECK (fade.besideMain() == 1.0f);
+    }
+    CHECK (fade.of (View::fx) == 1.0f);
 
     // Turning back halfway starts from there.
-    fade.go (false);
+    fade.go (View::main);
     fade.advance (0.06f);
-    const float now = fade.adv();
-    fade.go (true);
-    CHECK (fade.adv() == now);
+    const float now = fade.of (View::fx);
+    CHECK (now < 1.0f);
+    fade.go (View::fx);
+    CHECK (fade.of (View::fx) == now);
+}
+
+TEST_CASE ("in FX each effect has a switch, is off at first, and its knobs work either way")
+{
+    Window w;
+    w.editor->showView (View::fx);
+    for (const auto& [on, knob] : { std::pair { "siftOn", "siftTilt" }, std::pair { "smearOn", "smearAmount" }, std::pair { "combOn", "combFreq" }, std::pair { "sinkOn", "sinkCycle" } })
+    {
+        auto& button = dynamic_cast<juce::Button&> (w.control (on));
+        const auto& p = w.processor.parameter ({ on, 1 });
+        CHECK (p.getValue() == 0.0f);
+        CHECK (w.control (knob).getAlpha() < 0.5f);
+        CHECK (button.getHelpText().startsWith ("Off. "));
+        const float before = w.value (knob).proportion();
+        Window::drag (w.control (knob), { 40, 40 }, { 0, -200 });
+        CHECK (w.value (knob).proportion() > before);
+        button.setToggleState (true, juce::sendNotificationSync);
+        CHECK (p.getValue() == 1.0f);
+        CHECK (w.control (knob).getAlpha() == 1.0f);
+        CHECK_FALSE (button.getHelpText().startsWith ("Off. "));
+    }
+    CHECK (w.processor.settings().sift.on);
+    CHECK (w.processor.settings().sink.on);
+}
+
+TEST_CASE ("in SYNC the lengths in FX are notes, and CYCLE is always in bars")
+{
+    Window w;
+    w.editor->showView (View::fx);
+    CHECK (w.value ("sinkCycle").text() == "8 BARS");
+    CHECK (w.value ("combFreq").text() == "87 Hz");
+    CHECK (w.value ("sinkDepth").text() == "3.0 st");
+    w.processor.parameter (nebula::id::sync).setValueNotifyingHost (1.0f);
+    CHECK (w.value ("sinkCycle").text() == "8 BARS");
+    CHECK (w.value ("combFreq").text() == "87 Hz");
+    CHECK (w.value ("combRing").text() == "1/2");
+    CHECK (w.value ("smearLength").text() == "1/2");
+    CHECK (w.value ("sinkTail").text() == "4 BARS");
+    const auto now = w.processor.settings();
+    CHECK (now.sink.cycle.bars == 8.0);
+    CHECK (now.sink.tailNote.bars == 4.0);
+    CHECK (now.sift.size == 1024);
+}
+
+TEST_CASE ("a click on an LFO opens its settings in FX, and another click closes them")
+{
+    Window w;
+    w.editor->showView (View::fx);
+    auto& fx = dynamic_cast<FxView&> (*w.control ("combFreq").getParentComponent()->getParentComponent());
+    auto& modulation = fx.lfos();
+    const auto press = [&] (const char* tab) 
+    {
+        auto& button = dynamic_cast<juce::Button&> (*Window::find (fx, tab));
+        if (button.getToggleState())
+            button.onClick();
+        else
+            button.setToggleState (true, juce::sendNotificationSync);
+    };
+    CHECK_FALSE (modulation.isVisible());
+    CHECK (Window::find (fx, "LFO 1")->isVisible());
+    press ("LFO 1");
+    CHECK (modulation.isVisible());
+    CHECK (Window::find (modulation, "lfo1Rate")->isVisible());
+    press ("LFO 2");
+    CHECK (modulation.isVisible());
+    CHECK (Window::find (modulation, "lfo2Rate")->isVisible());
+    CHECK (w.control ("lfo2Rate").isVisible());   // in ADV too
+    press ("LFO 2");
+    CHECK_FALSE (modulation.isVisible());
+    // TARGETS takes the place of the curve only.
+    press ("LFO 2");
+    dynamic_cast<juce::Button&> (*Window::find (modulation, "lfo2Target")).onClick();
+    CHECK (Window::find (modulation, "targets")->isVisible());
+    CHECK (Window::find (modulation, "lfo2Rate")->isVisible());
+    dynamic_cast<juce::Button&> (*Window::find (modulation, "lfo2Target")).onClick();
+    CHECK_FALSE (Window::find (modulation, "targets")->isVisible());
+}
+
+TEST_CASE ("LFOs move the knobs of the effects, which say when their effect is off")
+{
+    using nebula::ModTarget;
+    Window w;
+    w.editor->showView (View::fx);
+    auto& fx = *w.control ("combFreq").getParentComponent()->getParentComponent();
+    auto& tab = *Window::find (fx, "LFO 1");
+    const auto drop = [&] (const char* id)
+    {
+        auto& knob = w.control (id);
+        const auto end = tab.getLocalPoint (&knob, juce::Point { 0.5f * static_cast<float> (knob.getWidth()), 46.0f });
+        tab.mouseDown (Window::mouse (tab, { 40, 17 }));
+        tab.mouseDrag (Window::mouse (tab, { 60, 17 }));
+        tab.mouseDrag (Window::mouse (tab, end));
+        CHECK (knob.getAlpha() == doctest::Approx (juce::String (id) == "sinkCycle" ? 0.28f : 1.0f).epsilon (0.01));   // so that all can be aimed at
+        tab.mouseUp (Window::mouse (tab, end));
+    };
+    drop ("siftAmount");
+    CHECK (w.processor.lfoAmounts().get (0, ModTarget::siftAmount) == 0.3f);
+    CHECK (w.editor->lfoLinks().note() == "LFO 1 will move AMOUNT once SIFT is on");
+    CHECK_FALSE (w.editor->lfoLinks().isAwake (ModTarget::siftAmount));
+    dynamic_cast<juce::Button&> (w.control ("combOn")).setToggleState (true, juce::sendNotificationSync);
+    w.editor->showModulation();
+    drop ("combFreq");
+    CHECK (w.editor->lfoLinks().note().startsWith ("LFO 1 moves COMB FREQ. "));
+    CHECK (w.editor->lfoLinks().isAwake (ModTarget::combFreq));
+    drop ("sinkCycle");
+    CHECK (w.processor.lfoAmounts().count (0) == 2);
+}
+
+TEST_CASE ("the levels stay in ADV and FX, and FX has a dot in the other views while an effect is on")
+{
+    Window w;
+    w.editor->setWindowPercent (100);
+    auto& levels = *w.control ("inLevel").getParentComponent();
+    CHECK_FALSE (levels.isVisible());
+    for (const auto view : { View::adv, View::fx })
+    {
+        w.editor->showView (view);
+        CHECK (levels.isVisible());
+        CHECK (w.control ("shape").getParentComponent()->getParentComponent()->isVisible() == (view == View::adv));
+        CHECK (w.control ("combFreq").getParentComponent()->getParentComponent()->isVisible() == (view == View::fx));
+    }
+    const auto dot = [&]
+    {
+        w.editor->showModulation();
+        auto& button = w.control ("fx");
+        const auto image = button.createComponentSnapshot (button.getLocalBounds());
+        return image.getPixelAt (image.getWidth() / 2 + 19, image.getHeight() / 2 - 8).getAlpha() > 100;
+    };
+    w.editor->showView (View::main);
+    CHECK_FALSE (dot());
+    w.processor.parameter (nebula::id::combOn).setValueNotifyingHost (1.0f);
+    CHECK (dot());
+    w.editor->showView (View::fx);
+    CHECK_FALSE (dot());
+}
+
+TEST_CASE ("the threads of SPECTRAL shine with the sound, and are grey while SIFT and SMEAR are off")
+{
+    const juce::Rectangle<float> area { 14.0f, 14.0f, 430.0f, 128.0f };
+    struct Seen { float light, colour; };
+    const auto look = [&] (float level, bool inColour)
+    {
+        Filaments filaments;
+        auto levels = nebula::fx::noBands;
+        levels[22] = level;
+        for (int i = 0; i < 60; ++i)
+            filaments.advance (levels, 0.033f);
+        juce::Image image (juce::Image::ARGB, 458, 156, true, juce::SoftwareImageType());
+        juce::Graphics g (image);
+        filaments.draw (g, area, inColour);
+        // Halfway, where the sound of the first 2 seconds has arrived.
+        Seen most {};
+        for (int y = 0; y < image.getHeight(); ++y)
+        {
+            const auto pixel = image.getPixelAt (180, y);
+            const float light = pixel.getFloatAlpha() * pixel.getBrightness();
+            if (light > most.light)
+                most = { light, pixel.getSaturation() };
+            CHECK (image.getPixelAt (456, y).getAlpha() < 20);   // it goes out before the edge
+        }
+        return most;
+    };
+    CHECK (look (-20.0f, true).light > 0.9f);
+    CHECK (look (-20.0f, true).light > 1.5f * look (-50.0f, true).light);
+    CHECK (look (-100.0f, true).light < 0.4f);
+    CHECK (look (-100.0f, true).light > 0.05f);
+    CHECK (look (-40.0f, true).colour > 0.3f);
+    CHECK (look (-40.0f, false).colour < 0.25f);
 }
 
 // The nebula fades into the window's background, so both must have exactly the same colour.
@@ -842,7 +1022,7 @@ TEST_CASE ("the logo opens the version panel, in both views")
 
     for (const bool isAdv : { false, true })
     {
-        w.editor->showAdv (isAdv);
+        w.editor->showView (isAdv ? View::adv : View::main);
         // A click beside the panel closes it, and moves nothing.
         for (const auto place : { juce::Point { 236, 484 }, juce::Point { 1192, 38 }, juce::Point { 1040, 640 } })
         {
@@ -1044,7 +1224,7 @@ TEST_CASE ("the views draw")
     save ("main");
     w.processor.parameter (nebula::id::lfo (1, "Target")).setValueNotifyingHost (0.4f);
     w.processor.parameter (nebula::id::lfo (2, "Shape")).setValueNotifyingHost (0.5f);
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     save ("adv");
     set (w, nebula::id::spread, "30");
     set (w, nebula::id::jitter, "30");
@@ -1067,7 +1247,12 @@ TEST_CASE ("the views draw")
     w.processor.parameter (nebula::id::orbitPlay).setValueNotifyingHost (1.0f);
     w.editor->setWindowPercent (75);
     save ("adv-75");
-    w.editor->showAdv (false);
+    w.editor->showView (View::fx);
+    w.processor.parameter (nebula::id::siftOn).setValueNotifyingHost (1.0f);
+    w.processor.parameter (nebula::id::combOn).setValueNotifyingHost (1.0f);
+    playSound (w, 3.0, 0.3f);
+    save ("fx-75");
+    w.editor->showView (View::main);
     save ("main-75");
     w.processor.parameter (nebula::id::sync).setValueNotifyingHost (0.0f);
     for (const auto& [id, place] : { std::pair { &nebula::id::size, 0.02f }, std::pair { &nebula::id::density, 0.45f }, std::pair { &nebula::id::texture, 1.0f }, std::pair { &nebula::id::mix, 0.12f } })
@@ -1077,7 +1262,7 @@ TEST_CASE ("the views draw")
     w.processor.setPlayConfigDetails (2, 2, 44100, 512);
     dynamic_cast<juce::Button&> (w.control ("about nebula")).onClick();
     save ("about");
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     dynamic_cast<AboutPanel&> (w.control ("about")).copy = [] (const juce::String&) {};
     dynamic_cast<juce::Button&> (w.control ("copy these details")).onClick();
     save ("about-adv");
@@ -1086,7 +1271,7 @@ TEST_CASE ("the views draw")
 TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
 {
     Window w;
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     auto& header = dynamic_cast<Header&> (*w.control ("sync").getParentComponent());
     auto& adv = *w.control ("shape").getParentComponent()->getParentComponent();
     const auto fits = [&] (const juce::String& hint) {
@@ -1110,7 +1295,13 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
         }
     };
     check (adv);
-    CHECK (count == 55);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 12 for the LFOs and their list, 3 for SPATIAL, IN and OUT
+    CHECK (count == 53);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 13 for the LFOs and their list, 3 for SPATIAL
+    count = 0;
+    check (*w.control ("combFreq").getParentComponent()->getParentComponent());
+    CHECK (count == 28);   // 15 for the effects, 13 for the LFOs
+    count = 0;
+    check (*w.control ("inLevel").getParentComponent());
+    CHECK (count == 2);
 
     // The longest names in what the LFOs say.
     auto& links = w.editor->lfoLinks();
@@ -1123,7 +1314,7 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
             CHECK_MESSAGE (fits (links.note()), links.note().toStdString());
         }
         for (const char* gesture : { "Drag up or down", "Pull the arc", "Drag sideways" })
-            CHECK (fits (LfoLinks::hintFor (link, gesture)));
+            CHECK_MESSAGE (fits (LfoLinks::hintFor (link, gesture)), LfoLinks::hintFor (link, gesture).toStdString());
     }
     w.editor->showModulation();
     CHECK_MESSAGE (fits (w.control ("lfo2Target").getHelpText()), w.control ("lfo2Target").getHelpText().toStdString());
@@ -1140,7 +1331,7 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
     w.editor->showHintOf (nullptr);
     CHECK (header.shownHint().isEmpty());
 
-    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape", "lfo2Shape" })
+    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape", "lfo2Shape", "siftSize" })
     {
         juce::StringArray seen;
         const auto names = w.processor.parameter ({ id, 1 }).getAllValueStrings();
@@ -1165,7 +1356,7 @@ TEST_CASE ("in MAIN, a long hint takes the place of the presets, and they come b
     header.showHint ({});
     CHECK (header.preset.isVisible());
     CHECK (header.next.isVisible());
-    w.editor->showAdv (true);
+    w.editor->showView (View::adv);
     header.showHint ({});
     CHECK_FALSE (header.preset.isVisible());
 }

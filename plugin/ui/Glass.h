@@ -5,20 +5,21 @@
 namespace nebula::ui
 {
 
-// Puts the finished picture of the nebula on the screen. In MAIN it is copied as it is. In ADV it stays where
-// it is, a little darker, and what lies under a panel is seen through frosted glass. It knows nothing about how the nebula is drawn. Use it on the OpenGL thread only.
+// Puts the finished picture of the nebula on the screen. It stays where it is, and what lies under a
+// panel is seen through frosted glass. In ADV the rest is a little darker. It knows nothing about how the nebula is drawn. Use it on the OpenGL thread only.
 class Glass
 {
 public:
-    static constexpr int mostPanels = 8;
+    static constexpr int mostPanels = 12;
 
     struct Layout
     {
         juce::Rectangle<float> strip;                         // the nebula's place
         std::array<juce::Rectangle<float>, mostPanels> panels {};
+        std::array<float, mostPanels> shown {};               // how much of each panel, from 0 to 1
         int numPanels = 0;
         float corner = 0.0f;
-        float open = 0.0f;                                    // 0 = MAIN, 1 = ADV
+        float dark = 0.0f;                                    // around the panels, 1 = as in ADV
         juce::Rectangle<float> cover;                         // a panel that opens over MAIN, where nothing else darkens
         float coverOpen = 0.0f;
     };

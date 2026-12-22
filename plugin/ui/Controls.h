@@ -120,10 +120,12 @@ class NavButton final : public PushButton
 public:
     using PushButton::PushButton;
     int bestWidth() const;
+    void setMark (bool);   // a dot beside the name: something in that view is on
     void setHeld (float amount, juce::Colour);   // how long an LFO has been held over it, from 0 to 1 when it opens
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
 private:
+    bool marked = false;
     float held = 0.0f;
     juce::Colour heldColour;
 };
@@ -223,6 +225,18 @@ class ToggleBox final : public PushButton
 public:
     ToggleBox (const juce::String& name, juce::RangedAudioParameter&);
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+};
+
+// Turns an effect on and off. The whole line of its name can be clicked.
+class EffectSwitch final : public PushButton
+{
+public:
+    EffectSwitch (const juce::String& name, juce::RangedAudioParameter&, bool isTitle);   // of its panel, or smaller
+    void buttonStateChanged() override;
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    const bool title;
 };
 
 class SettingsButton final : public PushButton

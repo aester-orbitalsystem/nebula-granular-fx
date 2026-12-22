@@ -7,7 +7,7 @@ namespace nebula::ui
 
 namespace
 {
-struct Name { const char *control, *algorithm; };
+struct Name { const char *control, *owner; };
 
 // In the order of ModTarget.
 constexpr std::array<Name, numModTargets> targetNames { {
@@ -16,13 +16,16 @@ constexpr std::array<Name, numModTargets> targetNames { {
     { "DIFFUSE", "HALO" }, { "TINT", "HALO" }, { "FLOW", "TIDE" }, { "SWELL", "TIDE" }, { "WAVES", "TIDE" }, { "EXPOSE", "AFTERIMAGE" },
     { "BLUR", "AFTERIMAGE" }, { "SPREAD", "" }, { "JITTER", "" }, { "RANGE", "" }, { "ROAM", "" }, { "WIDTH", "" }, { "PAN", "" },
     { "RATE", "DRIFT" }, { "RATE", "ORBIT" }, { "RATE", "TIDE" }, { "RATE", "AFTERIMAGE" }, { "BLOOM", "HALO" }, { "LINGER", "AFTERIMAGE" },
-    { "RETURN", "" }, { "MONO LOW", "" } } };
+    { "RETURN", "" }, { "MONO LOW", "" },
+    { "AMOUNT", "SIFT" }, { "TILT", "SIFT" }, { "AMOUNT", "SMEAR" }, { "LENGTH", "SMEAR" }, { "FREQ", "COMB" }, { "RING", "COMB" }, { "AMOUNT", "COMB" }, { "DEPTH", "SINK" }, { "TAIL", "SINK" } } };
 
 juce::String called (int lfo) { return "LFO " + juce::String (lfo + 1); }
 }
 
 juce::String targetName (ModTarget t) { return targetNames[static_cast<std::size_t> (t)].control; }
-juce::String targetAlgorithm (ModTarget t) { return targetNames[static_cast<std::size_t> (t)].algorithm; }
+juce::String targetOwner (ModTarget t) { return targetNames[static_cast<std::size_t> (t)].owner; }
+bool isOfEffect (ModTarget t) { return t >= ModTarget::siftAmount; }
+juce::String fullTargetName (ModTarget t) { return isOfEffect (t) ? targetOwner (t) + " " + targetName (t) : targetName (t); }
 juce::String shownAmount (float amount) { return inSignedPercent (100.0f * amount); }
 
 void drawDot (juce::Graphics& g, juce::Point<float> centre, int lfo, float radius)
@@ -57,6 +60,10 @@ LfoLinks::LfoLinks (NebulaProcessor& p, MenuLook& look) : menuLook (look), proce
 void LfoLinks::refresh()
 {
     amounts = processor.lfoAmounts();
+    awake = { processor.parameter (id::algorithm).getCurrentValueAsText().toUpperCase() };
+    for (const auto& effect : { id::siftOn, id::smearOn, id::combOn, id::sinkOn })
+        if (const auto& p = processor.parameter (effect); p.getValue() > 0.5f)
+            awake.add (p.getName (32).toUpperCase());
     for (int lfo = 0; lfo < numLfos; ++lfo)
     {
         const auto& p = processor.parameter (id::lfo (lfo + 1, "Depth"));
@@ -90,14 +97,16 @@ void LfoLinks::finish() { processor.lfoAmountsChanged(); }
 
 void LfoLinks::drop (Link l)
 {
-    const auto name = targetName (l.target);
+    const auto name = fullTargetName (l.target);
     if (amount (l).has_value())
-        say (called (l.lfo) + " already moves " + name + ". Drag its dot up or down to set how far");
+        say (called (l.lfo) + " already moves " + name + ". Drag its dot to set how far");
     else
     {
         set (l, link::firstAmount);
         finish();
-        say (called (l.lfo) + " moves " + name + ". Drag its dot up or down to set how far", 4.0f);
+        const auto owner = targetOwner (l.target);
+        say (isOfEffect (l.target) && ! awake.contains (owner) ? called (l.lfo) + " will move " + targetName (l.target) + " once " + owner + " is on"
+                                                              : called (l.lfo) + " moves " + name + ". Drag its dot to set how far", 4.0f);
         last = l;
         lastUntil = now() + 6.0;
     }
@@ -111,7 +120,7 @@ void LfoLinks::remove (Link l)
     processor.setLfoAmount (l.lfo, l.target, {});
     refresh();
     finish();
-    say (called (l.lfo) + " no longer moves " + targetName (l.target));
+    say (called (l.lfo) + " no longer moves " + fullTargetName (l.target));
 }
 
 std::optional<LfoLinks::Link> LfoLinks::dropped() const { return now() < lastUntil && last.has_value() && amount (*last).has_value() ? last : std::nullopt; }
@@ -127,13 +136,13 @@ juce::String LfoLinks::note() const
     if (! carry.has_value())
         return now() < saidUntil ? said : juce::String {};
     if (under != ModTarget::off)
-        return "Release to move " + targetName (under) + " with " + called (carry->lfo);
+        return "Release to move " + fullTargetName (under) + " with " + called (carry->lfo);
     return {};
 }
 
 juce::String LfoLinks::hintFor (Link l, const char* gesture)
 {
-    return juce::String (gesture) + ": how far " + called (l.lfo) + " moves " + targetName (l.target) + ". Double-click removes it";
+    return called (l.lfo) + " on " + fullTargetName (l.target) + ". " + gesture + ", double-click to remove it";
 }
 
 } // namespace nebula::ui

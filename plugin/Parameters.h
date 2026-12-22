@@ -80,6 +80,28 @@ inline const juce::ParameterID freezeMode { "freezeMode", 1 };
 inline const juce::ParameterID freezeStart { "freezeStart", 1 };
 inline const juce::ParameterID freezeLength { "freezeLength", 1 };
 
+inline const juce::ParameterID siftOn { "siftOn", 1 };
+inline const juce::ParameterID siftAmount { "siftAmount", 1 };
+inline const juce::ParameterID siftTilt { "siftTilt", 1 };
+inline const juce::ParameterID siftSize { "siftSize", 1 };
+
+inline const juce::ParameterID smearOn { "smearOn", 1 };
+inline const juce::ParameterID smearAmount { "smearAmount", 1 };
+inline const juce::ParameterID smearLength { "smearLength", 1 };
+inline const juce::ParameterID smearLengthNote { "smearLengthNote", 1 };
+
+inline const juce::ParameterID combOn { "combOn", 1 };
+inline const juce::ParameterID combFreq { "combFreq", 1 };
+inline const juce::ParameterID combRing { "combRing", 1 };
+inline const juce::ParameterID combRingNote { "combRingNote", 1 };
+inline const juce::ParameterID combAmount { "combAmount", 1 };
+
+inline const juce::ParameterID sinkOn { "sinkOn", 1 };
+inline const juce::ParameterID sinkCycle { "sinkCycle", 1 };
+inline const juce::ParameterID sinkDepth { "sinkDepth", 1 };
+inline const juce::ParameterID sinkTail { "sinkTail", 1 };
+inline const juce::ParameterID sinkTailNote { "sinkTailNote", 1 };
+
 // lfo is 1 or 2. For example, lfo (2, "Depth") is "lfo2Depth".
 inline juce::ParameterID lfo (int number, const char* setting) { return { "lfo" + juce::String (number) + setting, 1 }; }
 }
@@ -181,6 +203,24 @@ private:
     const std::atomic<float>& afterLinger;
     const std::atomic<float>& afterLingerNote;
     const std::atomic<float>& afterBlur;
+    const std::atomic<float>& siftOn;
+    const std::atomic<float>& siftAmount;
+    const std::atomic<float>& siftTilt;
+    const std::atomic<float>& siftSize;
+    const std::atomic<float>& smearOn;
+    const std::atomic<float>& smearAmount;
+    const std::atomic<float>& smearLength;
+    const std::atomic<float>& smearLengthNote;
+    const std::atomic<float>& combOn;
+    const std::atomic<float>& combFreq;
+    const std::atomic<float>& combRing;
+    const std::atomic<float>& combRingNote;
+    const std::atomic<float>& combAmount;
+    const std::atomic<float>& sinkOn;
+    const std::atomic<float>& sinkCycle;
+    const std::atomic<float>& sinkDepth;
+    const std::atomic<float>& sinkTail;
+    const std::atomic<float>& sinkTailNote;
     std::array<LfoReader, 2> lfos;
 };
 

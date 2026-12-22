@@ -130,12 +130,20 @@ void ValueControl::showLinks()
     }
     else if (links->hovered >= 0 && ! isLfoSetting)
         now.visible = target != ModTarget::off && now.amounts[static_cast<std::size_t> (links->hovered)].has_value() ? 1.0f : link::faded;
+    now.isAsleep = asleep && ! links->carry.has_value();
     now.inUse = lfoInUse().value_or (-1);
     if (now == look && bounce() <= 0.0f)
         return;
     look = now;
-    setAlpha (look.visible);
+    setAlpha (look.visible * (look.isAsleep ? link::asleep : 1.0f));
     repaint();
+}
+
+void ValueControl::setAsleep (bool isAsleep)
+{
+    asleep = isAsleep;
+    if (links != nullptr)
+        showLinks();
 }
 
 int ValueControl::numLinks() const

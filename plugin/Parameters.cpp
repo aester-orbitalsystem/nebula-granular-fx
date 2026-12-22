@@ -92,6 +92,10 @@ NoteLength noteAt (float index, int from = 0)
 constexpr std::array<NoteDivision, 6> freezeStarts { { { "Free", {} }, { "1/16", { 0.25 } }, { "1/8", { 0.5 } }, { "1/4", { 1.0 } }, { "1/2", { 2.0 } }, { "1 BAR", { 0.0, 1.0 } } } };
 constexpr std::array<NoteDivision, 5> freezeLengths { { { "1/4", { 1.0 } }, { "1/2", { 2.0 } }, { "1 BAR", { 0.0, 1.0 } }, { "2 BARS", { 0.0, 2.0 } }, { "4 BARS", { 0.0, 4.0 } } } };
 
+// CYCLE of SINK, which always follows the song.
+constexpr std::array<NoteDivision, 6> sinkCycles { { { "1 BAR", { 0.0, 1.0 } }, { "2 BARS", { 0.0, 2.0 } }, { "4 BARS", { 0.0, 4.0 } }, { "8 BARS", { 0.0, 8.0 } },
+                                                     { "16 BARS", { 0.0, 16.0 } }, { "32 BARS", { 0.0, 32.0 } } } };
+
 template <std::size_t size>
 std::unique_ptr<juce::AudioParameterChoice> choice (const juce::ParameterID& parameter, const juce::String& name,
                                                     const std::array<NoteDivision, size>& options, const juce::String& initial)
@@ -108,7 +112,7 @@ NoteLength chosen (const std::array<NoteDivision, size>& options, float index)
     return options[static_cast<std::size_t> (juce::jlimit (0, static_cast<int> (size) - 1, juce::roundToInt (index)))].length;
 }
 
-// LINGER goes one step further than the note divisions, from 1/4 to 8 BARS.
+// LINGER, and TAIL of SINK, go one step further than the note divisions, from 1/4 to 8 BARS.
 std::unique_ptr<juce::AudioParameterChoice> lingerNotes (const juce::ParameterID& parameter, const juce::String& name, const juce::String& initial)
 {
     juce::StringArray names;
@@ -147,6 +151,7 @@ namespace
 const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap", "Glow", "Diffuse", "Tint", "Flow", "Swell", "Waves", "Expose", "Blur", "Spread", "Jitter", "Range", "Roam", "Width", "Pan" };
 const juce::StringArray algorithmNames { "Off", "Drift", "Orbit", "Halo", "Tide", "Afterimage" };   // in the order of Algorithm
 const juce::StringArray resonanceNames { "1:1:1", "1:2:4", "2:3:4" };   // in the order of Resonance
+const juce::StringArray siftSizes { "512", "1024", "2048", "4096" };   // each twice the one before
 const juce::StringArray shapeNames { "Sine", "Triangle", "Ramp up", "Ramp down", "Square" };
 
 void addLfo (juce::AudioProcessorValueTreeState::ParameterLayout& layout, int index)
@@ -235,6 +240,25 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     };
     addLfo (layout, 1);
     addLfo (layout, 2);
+    // Everything newer goes to the end, because some hosts know a parameter by its number.
+    layout.add (std::make_unique<SwitchParameter> (id::siftOn, "Sift"),
+                number (id::siftAmount, "Sift Amount", { 0.0f, 100.0f, 0.1f }, 72.0f, "%"),
+                number (id::siftTilt, "Sift Tilt", { -100.0f, 100.0f, 0.1f }, 30.0f, "%"),
+                std::make_unique<juce::AudioParameterChoice> (id::siftSize, "Sift FFT", siftSizes, 1),
+                std::make_unique<SwitchParameter> (id::smearOn, "Smear"),
+                number (id::smearAmount, "Smear Amount", { 0.0f, 100.0f, 0.1f }, 55.0f, "%"),
+                number (id::smearLength, "Smear Length", range (100.0f, 4000.0f, 900.0f, 0.1f), 900.0f, "ms"),
+                notes (id::smearLengthNote, "Smear Length (Sync)", "1/2"),
+                std::make_unique<SwitchParameter> (id::combOn, "Comb"),
+                number (id::combFreq, "Comb Freq", range (20.0f, 2000.0f, 200.0f, 0.01f), 87.0f, "Hz", 1),
+                number (id::combRing, "Comb Ring", range (20.0f, 8000.0f, 900.0f, 0.1f), 900.0f, "ms"),
+                notes (id::combRingNote, "Comb Ring (Sync)", "1/2"),
+                number (id::combAmount, "Comb Amount", { 0.0f, 100.0f, 0.1f }, 60.0f, "%"),
+                std::make_unique<SwitchParameter> (id::sinkOn, "Sink"),
+                choice (id::sinkCycle, "Sink Cycle", sinkCycles, "8 BARS"),
+                number (id::sinkDepth, "Sink Depth", { 0.0f, 12.0f, 0.01f }, 3.0f, "st", 1),
+                number (id::sinkTail, "Sink Tail", range (200.0f, 20000.0f, 4000.0f, 1.0f), 13000.0f, "ms"),
+                lingerNotes (id::sinkTailNote, "Sink Tail (Sync)", "4 BARS"));
     return layout;
 }
 
@@ -250,6 +274,17 @@ float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool s
     const auto scale = [] (float amount) { return std::max (0.0f, 1.0f + amount); };
     const auto length = [&] (float octaves, int from) {
         return synced ? placeOfNote (quarters (from) * std::exp2 (std::round (octaves)), from) : place (value * std::exp2 (octaves));
+    };
+    // LINGER and TAIL have a longer note than the others.
+    const auto longLength = [&] (float octaves)
+    {
+        if (! synced)
+            return length (octaves, 0);
+        const double moved = lingerAt (value).inQuarters (4.0) * std::exp2 (std::round (octaves));
+        const auto last = static_cast<float> (noteDivisions.size()) - quarterNote - 1.0f;
+        const double longest = noteDivisions.back().length.inQuarters (4.0);
+        const float index = moved > longest ? last + static_cast<float> (std::log2 (moved / longest)) : indexOfNote (moved, quarterNote);
+        return juce::jlimit (0.0f, 1.0f, index / p.getNormalisableRange().end);
     };
     const auto rate = [&] (float octaves, int from) {   // the note is one turn, so a faster rate is a shorter note
         return synced ? length (-octaves, from) : place (value * std::exp2 (octaves));
@@ -289,18 +324,17 @@ float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool s
         case ModTarget::imageRate: return rate (m.imageRate, eighthNote);
         case ModTarget::bloom:     return length (m.bloom, eighthNote);
         case ModTarget::returns:   return length (m.returns, 0);
-        case ModTarget::linger:
-        {
-            if (! synced)
-                return place (value * std::exp2 (m.linger));
-            // LINGER has a longer note than the others.
-            const double moved = lingerAt (value).inQuarters (4.0) * std::exp2 (std::round (m.linger));
-            const auto last = static_cast<float> (noteDivisions.size()) - quarterNote - 1.0f;
-            const double longest = noteDivisions.back().length.inQuarters (4.0);
-            const float index = moved > longest ? last + static_cast<float> (std::log2 (moved / longest)) : indexOfNote (moved, quarterNote);
-            return juce::jlimit (0.0f, 1.0f, index / p.getNormalisableRange().end);
-        }
+        case ModTarget::linger:    return longLength (m.linger);
         case ModTarget::monoLow:  return place (std::max (value, StereoField::lowestHz) * std::exp2 (m.monoLow));
+        case ModTarget::siftAmount:  return place (value + 100.0f * m.siftAmount);
+        case ModTarget::siftTilt:    return place (value + 100.0f * m.siftTilt);
+        case ModTarget::smearAmount: return place (value + 100.0f * m.smearAmount);
+        case ModTarget::smearLength: return length (m.smearLength, 0);
+        case ModTarget::combFreq:    return place (value * std::exp2 (m.combFreq));
+        case ModTarget::combRing:    return length (m.combRing, 0);
+        case ModTarget::combAmount:  return place (value + 100.0f * m.combAmount);
+        case ModTarget::sinkDepth:   return place (value + m.sinkDepth);
+        case ModTarget::sinkTail:    return longLength (m.sinkTail);
         case ModTarget::off:      break;
     }
     return p.getValue();
@@ -405,6 +439,24 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state, con
       afterLinger (*state.getRawParameterValue (id::afterLinger.getParamID())),
       afterLingerNote (*state.getRawParameterValue (id::afterLingerNote.getParamID())),
       afterBlur (*state.getRawParameterValue (id::afterBlur.getParamID())),
+      siftOn (*state.getRawParameterValue (id::siftOn.getParamID())),
+      siftAmount (*state.getRawParameterValue (id::siftAmount.getParamID())),
+      siftTilt (*state.getRawParameterValue (id::siftTilt.getParamID())),
+      siftSize (*state.getRawParameterValue (id::siftSize.getParamID())),
+      smearOn (*state.getRawParameterValue (id::smearOn.getParamID())),
+      smearAmount (*state.getRawParameterValue (id::smearAmount.getParamID())),
+      smearLength (*state.getRawParameterValue (id::smearLength.getParamID())),
+      smearLengthNote (*state.getRawParameterValue (id::smearLengthNote.getParamID())),
+      combOn (*state.getRawParameterValue (id::combOn.getParamID())),
+      combFreq (*state.getRawParameterValue (id::combFreq.getParamID())),
+      combRing (*state.getRawParameterValue (id::combRing.getParamID())),
+      combRingNote (*state.getRawParameterValue (id::combRingNote.getParamID())),
+      combAmount (*state.getRawParameterValue (id::combAmount.getParamID())),
+      sinkOn (*state.getRawParameterValue (id::sinkOn.getParamID())),
+      sinkCycle (*state.getRawParameterValue (id::sinkCycle.getParamID())),
+      sinkDepth (*state.getRawParameterValue (id::sinkDepth.getParamID())),
+      sinkTail (*state.getRawParameterValue (id::sinkTail.getParamID())),
+      sinkTailNote (*state.getRawParameterValue (id::sinkTailNote.getParamID())),
       lfos { LfoReader { state, amounts, 1 }, LfoReader { state, amounts, 2 } }
 {
 }
@@ -472,7 +524,25 @@ EngineParams ParameterReader::read() const
              .inGain = gainOf (inLevel),
              .outGain = gainOf (outLevel),
              .freezeStart = chosen (freezeStarts, freezeStart),
-             .freezeLength = chosen (freezeLengths, freezeLength) };
+             .freezeLength = chosen (freezeLengths, freezeLength),
+             .sift = { .on = siftOn > 0.5f,
+                       .amount = siftAmount / 100.0f,
+                       .tilt = siftTilt / 100.0f,
+                       .size = 512 << juce::jlimit (0, siftSizes.size() - 1, juce::roundToInt (siftSize.load())) },
+             .smear = { .on = smearOn > 0.5f,
+                        .amount = smearAmount / 100.0f,
+                        .lengthMs = smearLength,
+                        .lengthNote = noteAt (smearLengthNote) },
+             .comb = { .on = combOn > 0.5f,
+                       .hz = combFreq,
+                       .ringMs = combRing,
+                       .ringNote = noteAt (combRingNote),
+                       .amount = combAmount / 100.0f },
+             .sink = { .on = sinkOn > 0.5f,
+                       .cycle = chosen (sinkCycles, sinkCycle),
+                       .semitones = sinkDepth,
+                       .tailMs = sinkTail,
+                       .tailNote = lingerAt (sinkTailNote) } };
 }
 
 } // namespace nebula

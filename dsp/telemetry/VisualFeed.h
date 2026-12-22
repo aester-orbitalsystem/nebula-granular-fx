@@ -3,6 +3,7 @@
 #include "../algorithms/Afterimage.h"
 #include "../algorithms/Drift.h"
 #include "../algorithms/Orbit.h"
+#include "../fx/FxParams.h"
 #include "../modulation/Lfo.h"
 
 #include <algorithm>
@@ -107,6 +108,8 @@ public:
     static constexpr int numPeaks = 4 * peaksPerSecond;
     using Peaks = std::array<float, numPeaks>;
 
+    VisualFeed() { setFx ({}); }
+
     // Reading side. One thread at a time.
     void open()
     {
@@ -174,6 +177,17 @@ public:
         return std::bit_cast<AlgorithmNow> (values);
     }
 
+    // The same for the FX tab. It is only kept up to date while that is open.
+    void openFx() { fxIsOpen.store (true, std::memory_order_release); }
+    void closeFx() { fxIsOpen.store (false, std::memory_order_release); }
+    FxNow fx() const
+    {
+        std::array<float, numFxValues> values;
+        for (std::size_t i = 0; i < values.size(); ++i)
+            values[i] = fxValues[i].load (relaxed);
+        return std::bit_cast<FxNow> (values);
+    }
+
     // Where ORBIT's satellites are now.
     orbit::Places satellites() const
     {
@@ -197,6 +211,13 @@ public:
         const auto values = std::bit_cast<std::array<float, numAlgorithmValues>> (now);
         for (std::size_t i = 0; i < values.size(); ++i)
             algorithmValues[i].store (values[i], relaxed);
+    }
+    bool wantsFx() const { return fxIsOpen.load (std::memory_order_acquire); }
+    void setFx (const FxNow& now)
+    {
+        const auto values = std::bit_cast<std::array<float, numFxValues>> (now);
+        for (std::size_t i = 0; i < values.size(); ++i)
+            fxValues[i].store (values[i], relaxed);
     }
     void setImages (const afterimage::Pictures& shown)
     {
@@ -260,11 +281,12 @@ public:
 private:
     static constexpr std::size_t numShifts = sizeof (Modulation) / sizeof (float);
     static constexpr std::size_t numAlgorithmValues = sizeof (AlgorithmNow) / sizeof (float);
+    static constexpr std::size_t numFxValues = sizeof (FxNow) / sizeof (float);
     static constexpr auto relaxed = std::memory_order_relaxed;
 
     SpscQueue<float, audioCapacity> audio;
     SpscQueue<GrainEvent, grainCapacity> grains, plainGrains;
-    std::atomic<bool> isOpen { false }, grainsAreOpen { false };
+    std::atomic<bool> isOpen { false }, grainsAreOpen { false }, fxIsOpen { false };
     std::atomic<float> zoneStart { 0.0f }, zoneLength { 0.0f }, quarter { 0.5f }, shownMs { 0.0f }, shownOverlap { 0.0f }, wetLevel { 0.0f };
     std::atomic<unsigned> processed { 0 }, peaksAdded { 0 };
     std::array<std::atomic<float>, 512> peaks {};   // more than are shown, so writing never reaches the oldest one shown
@@ -274,6 +296,7 @@ private:
     std::atomic<bool> freeze { false };
     std::array<std::atomic<float>, numShifts> shifts {};
     std::array<std::atomic<float>, numAlgorithmValues> algorithmValues {};
+    std::array<std::atomic<float>, numFxValues> fxValues {};
     std::array<std::atomic<float>, orbit::numSatellites> pans {}, distances {};
     std::array<std::array<std::atomic<float>, 3>, afterimage::mostImages> pictures {};
 };

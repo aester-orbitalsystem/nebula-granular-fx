@@ -50,9 +50,9 @@ In the window, dragging up or down turns a ring, 600 design pixels for its whole
 
 When the plugin's window first opens, a light draws the logo's orbit and the nebula unrolls behind it. This happens once each time the plugin is loaded: `NebulaProcessor::nebulaOpening` remembers it, because hosts make the window again at any time. A window that opens later shows the nebula at once, in the same form. Without sound the nebula stays, calmer, at 40 % of its presence. `nebula-preview` shows both with `silent` and `reopen=11`.
 
-In ADV, the header says in one line what the control under the mouse does, or the item under it in a menu. The lines are in `plugin/ui/Hints.cpp`. A new parameter or menu choice needs one, and a test checks that each is there and fits.
+In ADV and FX, the header says in one line what the control under the mouse does, or the item under it in a menu. The lines are in `plugin/ui/Hints.cpp`. A new parameter or menu choice needs one, and a test checks that each is there and fits.
 
-In ADV the same nebula goes on behind the panels. `plugin/ui/Glass` takes its finished picture, leaves it where it is, and blurs and limits it where a panel lies, so text keeps a contrast of at least 4.5 to 1. It does not depend on how the nebula is drawn. The controls of both views are children of `NebulaView`, and JUCE paints them over the picture. `plugin/ui/ViewFade` times the change from one view to the other.
+In ADV and FX the same nebula goes on behind the panels. `plugin/ui/Glass` takes its finished picture, leaves it where it is, and blurs and limits it where a panel lies, so text keeps a contrast of at least 4.5 to 1. It does not depend on how the nebula is drawn. The controls of every view are children of `NebulaView`, and JUCE paints them over the picture. `plugin/ui/ViewFade` times the change from one view to another.
 
 The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed.h`: the finished sound, every grain that starts, and the current values after modulation. It never waits, and while the nebula is hidden it sends only the values, so that they are right when it opens.
 
@@ -66,7 +66,7 @@ The name in the header opens the presets, in place of MAIN's controls. FACTORY i
 
 - SAVE asks for a name and an artist, and writes `Documents/ORBITAL SYSTEM/Nebula/Presets/Artist/<artist>/<name>.nebula`. When that preset exists, the button reads REPLACE.
 - SHOW IN FOLDER shows the current preset's file, or the presets folder. To share a preset, send its file. A file received can go anywhere in the presets folder; the list is read again each time it opens.
-- A preset holds every setting of MAIN and ADV except whether FREEZE is pressed. The window's size and the nebula's quality are not part of it.
+- A preset holds every setting of MAIN, ADV and FX except whether FREEZE is pressed. The window's size and the nebula's quality are not part of it.
 - The file is JSON: numbers as the plugin shows them, choices by name. A setting that it does not name takes its default value, so older presets keep their sound when Nebula gains settings. A choice's name in the plugin must therefore never change.
 - The project stores the current preset too. A dot beside the name means that a setting has moved since.
 
@@ -211,13 +211,28 @@ Choose AFTERIMAGE in ADV. At a steady pace the engine takes an image of the soun
 
 A new algorithm changes what `GrainEngine::nextShift()` returns when a grain starts. `OrbitMixer`, `HaloMixer`, `TideMixer` and `AfterimageMixer` are examples that also change the sound afterwards.
 
+### FX
+
+The FX tab holds effects that the processed sound goes through after the grains, the algorithms and PITCH, in this order. The dry signal does not go through them. Each has a switch, and all are off in a new project and in older projects and presets. An effect that is off does not change a single sample. A violet dot beside FX shows in the other views that one is on.
+
+| Effect | What it does | Settings |
+| --- | --- | --- |
+| SIFT | Cuts every frequency below a threshold, and leaves the others untouched | AMOUNT raises the threshold. TILT lets the lows or the highs through first. FFT, from 512 to 4096, goes from quick and blurred to clear and slow |
+| SMEAR | Melts the attacks, so that the notes flow into a pad | AMOUNT, and LENGTH from 0.1 to 4 s, or a note length in SYNC |
+| COMB | Rings like a tuned string | FREQ from 20 Hz to 2 kHz, RING from 20 ms to 8 s, or a note length in SYNC, and AMOUNT |
+| SINK | The pitch sinks slowly, then climbs back, always in time with the song | CYCLE from 1 to 32 BARS, DEPTH up to 12 semitones, and TAIL from 0.2 to 20 s, or 1/4 to 8 BARS in SYNC |
+
+The threads of light in SPECTRAL are the last 3.5 seconds of 30 bands of frequencies, lows at the bottom, measured after SIFT and SMEAR (`dsp/fx/BandMeter`, `plugin/ui/Filaments`). They are grey while both are off.
+
+A new effect needs its settings in `dsp/fx/FxParams.h`, its place in `dsp/fx/FxChain` and its panel in `plugin/ui/FxView`.
+
 ### Modulation
 
-Two LFOs each move as many controls as you like. In ADV, drag LFO 1 or LFO 2 from its tab onto a control. Hold it over MAIN to reach MIX and the controls of that view. PITCH, IN, OUT, the menus and the settings of the LFOs cannot be moved.
+Two LFOs each move as many controls as you like. In ADV, drag LFO 1 or LFO 2 from its tab onto a control. Hold it over MAIN, ADV or FX to reach the controls of that view. In FX, a click on the tab opens and closes the LFO's settings. PITCH, IN, OUT, CYCLE, the menus and the settings of the LFOs cannot be moved.
 
 - A numbered dot appears on the control. Drag it up or down to set how far the LFO moves it, from -100 to 100 %. With Shift it is finer. The end of the coloured arc can be pulled too. A double-click removes the link.
 - The arc shows how far the control goes: LFO 1 in pink outside the ring, LFO 2 in blue inside it. The small light dot shows where it is now. The control keeps showing its own value.
-- TARGETS lists what the LFO moves. Drag a bar sideways to change an amount, or click the cross to remove it. Controls of an algorithm that is not in use are dimmed and kept.
+- TARGETS lists what the LFO moves. Drag a bar sideways to change an amount, or click the cross to remove it. Controls of an algorithm or effect that is not in use are dimmed and kept.
 - A right-click on a control links and unlinks the LFOs, above the menu of the DAW.
 - DEPTH scales everything that the LFO moves, and can be automated. Below zero, it all goes the other way. Two LFOs on one control add up.
 
@@ -225,9 +240,12 @@ Two LFOs each move as many controls as you like. In ADV, drag LFO 1 or LFO 2 fro
 | --- | --- | --- |
 | SIZE, DENSITY, BLOOM, LINGER, RETURN | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25 % nothing moves |
 | RATE of an algorithm | From a quarter of the value to four times it | The same. The rate changes where a cycle of the old and of the new length begin together, so it stays in time with the song |
+| LENGTH, RING, TAIL in FX | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25 % nothing moves |
+| FREQ in FX | From a quarter of the value to four times it | The same |
+| DEPTH in FX | Up to 12 semitones up and down, between 0 and 12 | The same |
 | MONO LOW | From a quarter of the value to four times it, up to 500 Hz. Off counts as 20 Hz | The same |
 | POSITION, RANGE, REACH, GAP, FLOW, WAVES | From 0 to twice the value, within the control's range | The same. POSITION, RANGE, GAP and FLOW move in steps of a quarter of their value |
-| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL, EXPOSE, BLUR, SPREAD, JITTER, ROAM, WIDTH, PAN | Up to 100 points up and down | The same |
+| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL, EXPOSE, BLUR, SPREAD, JITTER, ROAM, WIDTH, PAN, and AMOUNT and TILT in FX | Up to 100 points up and down | The same |
 
 RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation.
 
@@ -241,11 +259,12 @@ Grain settings are fixed when a grain starts. The output is identical at every h
 
 - `dsp/core` recording buffer, FREEZE, grains, window
 - `dsp/algorithms` the ORBITAL algorithms
+- `dsp/fx` the effects of the FX tab
 - `dsp/spectrum` Fourier transform and work splitting for HALO and TIDE
 - `dsp/scheduler` grain timing, the song grid and seeded random values
 - `dsp/modulation` LFOs
 - `dsp/output` global transpose, stereo image, level ramps and safety limiter
-- `dsp/telemetry` what the engine reports to the nebula and to ADV
+- `dsp/telemetry` what the engine reports to the nebula, to ADV and to FX
 - `plugin` VST3 plugin, built with JUCE. `plugin/ui` holds the views and controls, with every colour and font in `Theme`
 - `visual` the nebula, in C++ and OpenGL without JUCE. See its own README
 - `assets/presets` the presets built into the plugin

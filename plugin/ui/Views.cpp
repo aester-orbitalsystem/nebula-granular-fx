@@ -7,7 +7,7 @@ namespace nebula::ui
 
 Header::Header (NebulaProcessor& p) : sync ("SYNC", &p.parameter (id::sync)), processor (p)
 {
-    for (auto* button : std::initializer_list<PushButton*> { &about, &previous, &preset, &next, &save, &sync, &main, &adv, &settings })
+    for (auto* button : std::initializer_list<PushButton*> { &about, &previous, &preset, &next, &save, &sync, &main, &adv, &fx, &settings })
         addAndMakeVisible (button);
     sync.onHover = [this] (bool over)
     {
@@ -20,6 +20,7 @@ Header::Header (NebulaProcessor& p) : sync ("SYNC", &p.parameter (id::sync)), pr
     about.onHover = [this] (bool over) { showHint (over ? about.hasNews() ? "A new version is available" : "Version, feedback and licences" : ""); };
     main.onHover = [this] (bool over) { showHint (over ? "Essential controls" : ""); };
     adv.onHover = [this] (bool over) { showHint (over ? "Every setting of the grains, the algorithm and the output" : ""); };
+    fx.onHover = [this] (bool over) { showHint (over ? "Effects that the sound goes through after the grains" : ""); };
 }
 
 void Header::showHint (const juce::String& text)
@@ -46,7 +47,7 @@ void Header::layOutPresets()
 
 juce::Rectangle<float> Header::hintArea() const
 {
-    return getLocalBounds().toFloat().withRight (static_cast<float> (sync.getX()) - 16.0f).withLeft (440.0f);
+    return getLocalBounds().toFloat().withRight (static_cast<float> (sync.getX()) - 8.0f).withLeft (424.0f);
 }
 
 void Header::showPresets (bool shouldShow)
@@ -77,35 +78,43 @@ void Header::setOpacity (float controls, float logo)
 
 void Header::resized()
 {
-    auto area = getLocalBounds().withTrimmedLeft (44).withTrimmedRight (38);
-    const auto place = [&] (juce::Component& c, int width, int gap)
-    {
-        c.setBounds (area.removeFromRight (width).withSizeKeepingCentre (width, 44));
-        area.removeFromRight (gap);
-    };
-    place (settings, 44, 37);
-    place (adv, adv.bestWidth(), 8);
-    place (main, main.bestWidth(), 37);
-    place (sync, sync.bestWidth(), 0);
-    about.setBounds (AboutButton::area);
     const int middle = getHeight() / 2;
-    previous.setBounds (juce::Rectangle<int> { 44, 44 }.withCentre ({ 520, middle }));
-    next.setBounds (juce::Rectangle<int> { 44, 44 }.withCentre ({ 880, middle }));
-    preset.setBounds (535, 0, 330, getHeight());
-    save.setBounds (juce::Rectangle<int> { 72, 44 }.withCentre ({ 944, middle }));
+    const auto place = [&] (juce::Component& c, int width, int centre) { c.setBounds (juce::Rectangle<int> { width, 44 }.withCentre ({ centre, middle })); };
+    place (settings, 44, 1380);
+    place (fx, fx.bestWidth(), 1289);
+    place (adv, adv.bestWidth(), 1205);
+    place (main, main.bestWidth(), 1112);
+    place (sync, sync.bestWidth(), 988);
+    place (save, 72, 893);
+    place (previous, 44, 479);
+    place (next, 44, 831);
+    preset.setBounds (490, 0, 330, getHeight());
+    about.setBounds (AboutButton::area);
 }
 
 void Header::paint (juce::Graphics& g)
 {
     const float middle = 0.5f * static_cast<float> (getHeight());
     g.setColour (colour::strongLine.withMultipliedAlpha (opacity));
-    for (const int x : { settings.getX() - 19, main.getX() - 19 })
-        g.fillRect (static_cast<float> (x), middle - 16.0f, 1.0f, 32.0f);
+    for (const float x : { 1050.0f, 1339.0f })
+        g.fillRect (x, middle - 16.0f, 1.0f, 32.0f);
 
     if (! presetsShown)
         drawText (g, hint, hintFont(), colour::muted.withMultipliedAlpha (opacity), hintArea(), juce::Justification::centredRight);
     else if (isHintLong())
         drawText (g, hint, hintFont(), colour::muted.withMultipliedAlpha (opacity), hintArea().withSizeKeepingCentre (560.0f, 40.0f).withCentre (preset.getBounds().toFloat().getCentre()));
+}
+
+SideLevels::SideLevels (NebulaProcessor& p) : in ("IN", p.parameter (id::inLevel)), out ("OUT", p.parameter (id::outLevel))
+{
+    addAndMakeVisible (in);
+    addAndMakeVisible (out);
+}
+
+void SideLevels::resized()
+{
+    in.setBounds (56 - LevelBar::width / 2, 88, LevelBar::width, LevelBar::height);
+    out.setBounds (1384 - LevelBar::width / 2, 88, LevelBar::width, LevelBar::height);
 }
 
 MainView::MainView (NebulaProcessor& p) : freeze (p.parameter (id::freeze)), mix (p.parameter (id::mix))

@@ -2,10 +2,6 @@
 
 **A free, open-source granular effect plugin (VST®3) for Windows, by ORBITAL SYSTEM.** Nebula takes the live sound of a track, breaks it into grains and rebuilds it as clouds, echoes, tides and halos. It is an effect: it does not play notes or samples of its own.
 
-[![Nebula in motion: the nebula grows from the sound, then the ADV view](docs/images/preview.webp)](../../releases)
-
-*A silent excerpt. The [release page](../../releases) has the full video, with sound.*
-
 > **Alpha.** Nebula works, but its sound and settings can still change between versions. Keep a copy of the projects that matter to you, and render the tracks you want to keep as they are.
 
 ## What it does

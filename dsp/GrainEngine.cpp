@@ -975,7 +975,7 @@ void GrainEngine::reportValues()
         return;
     if (feed->wantsData())
         feed->setValues ({ config.sampleRate, effectiveSizeMs(), static_cast<float> (overlap), texture, wetAmount,
-                           params.pitchSemitones, holds() });
+                           params.pitchSemitones, holds(), stretch });
     const double start = std::min (grainDelay() + stretchDelay() + roamDelay(), longestDelay()) + (holds() ? 0.0 : wetDelay());
     const double fromTexture = params.sync ? std::floor (textureSteps * static_cast<double> (texture)) * grainInterval : textureSpread (texture) * config.sampleRate;
     feed->setZone ({ static_cast<float> (start / config.sampleRate), static_cast<float> ((fromTexture + range) / config.sampleRate),

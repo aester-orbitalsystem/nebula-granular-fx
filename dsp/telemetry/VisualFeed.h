@@ -69,6 +69,7 @@ struct VisualValues
     float mix = 0.0f;
     float pitchSemitones = 0.0f;
     bool freeze = false;
+    float stretch = 0.0f;   // from 0 to 0.9
 };
 
 // Where grains read now, with everything that moves it, in seconds before the present.
@@ -129,7 +130,7 @@ public:
     VisualValues values() const
     {
         return { sampleRate.load (relaxed), sizeMs.load (relaxed), overlap.load (relaxed), texture.load (relaxed),
-                 mix.load (relaxed), pitchSemitones.load (relaxed), freeze.load (relaxed) };
+                 mix.load (relaxed), pitchSemitones.load (relaxed), freeze.load (relaxed), stretch.load (relaxed) };
     }
 
     // What the LFOs add now, for the controls. Always up to date, even while the picture is closed.
@@ -224,6 +225,7 @@ public:
         mix.store (v.mix, relaxed);
         pitchSemitones.store (v.pitchSemitones, relaxed);
         freeze.store (v.freeze, relaxed);
+        stretch.store (v.stretch, relaxed);
     }
 
 private:
@@ -237,7 +239,7 @@ private:
     std::atomic<unsigned> processed { 0 }, peaksAdded { 0 };
     std::array<std::atomic<float>, 512> peaks {};   // more than are shown, so writing never reaches the oldest one shown
     std::atomic<double> sampleRate { 48000.0 };
-    std::atomic<float> sizeMs { 0.0f }, overlap { 0.0f }, texture { 0.0f }, mix { 0.0f }, pitchSemitones { 0.0f };
+    std::atomic<float> sizeMs { 0.0f }, overlap { 0.0f }, texture { 0.0f }, mix { 0.0f }, pitchSemitones { 0.0f }, stretch { 0.0f };
     std::atomic<bool> freeze { false };
     std::array<std::atomic<float>, numShifts> shifts {};
     std::array<std::atomic<float>, orbit::numSatellites> pans {}, distances {};

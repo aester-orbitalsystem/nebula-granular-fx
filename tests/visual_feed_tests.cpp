@@ -94,6 +94,13 @@ TEST_CASE ("the picture receives values after modulation, in ms and overlap even
     CHECK (values.mix == doctest::Approx (0.75f));
     CHECK (values.pitchSemitones == 3.0f);
     CHECK_FALSE (values.freeze);
+    CHECK (values.stretch == 0.0f);
+
+    params.stretch = 0.4f;
+    params.lfos[0].target = ModTarget::stretch;
+    engine.setParams (params);
+    run (engine, 512);
+    CHECK (feed.values().stretch == doctest::Approx (0.65f));
 }
 
 TEST_CASE ("a transposed grain reports the whole delay, and a frozen one counts from the freeze point")

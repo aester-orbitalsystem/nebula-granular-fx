@@ -114,6 +114,10 @@ public:
     void process (const float* const* input, int numInputs,
                   float* const* output, int numOutputs, int numSamples);
 
+    // Everything leaves this many samples late, the dry sound too, so the limiters can see peaks coming. Report
+    // it to the host.
+    int latency() const { return limiter.latency() + outLimiter.latency(); }
+
     int activeGrains() const;
     std::uint64_t grainsStarted() const { return started; }
 
@@ -272,7 +276,10 @@ private:
     FreePhase roamPhase;
     StereoField field;
     LinearRamp inGain, outGain;
-    Limiter outLimiter;             // works only while IN or OUT boost
+    Limiter outLimiter;             // lowers the level only while IN or OUT boost
+    struct Waiting { float left = 0.0f, right = 0.0f, wet = 0.0f, gain = 1.0f; };
+    std::vector<Waiting> waiting;   // the dry sound on its way, with MIX and OUT of its moment
+    std::size_t nextWaiting = 0;
     float peak = 0.0f, wetPeak = 0.0f, peakDecay = 0.0f;   // for the picture
     int untilPeak = 0;
     double stretchTime = 0.0;       // samples since the reading point last returned, in FREE

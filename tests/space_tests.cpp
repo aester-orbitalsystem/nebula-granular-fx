@@ -301,7 +301,7 @@ TEST_CASE ("ADV receives the waveform, the level and the zone, and FREEZE stops 
     e.prepare ({ .sampleRate = 48000.0 });
     Mono in (96000);
     std::fill (in.begin() + 48000, in.begin() + 72000, 0.5f);   // from 1.0 to 0.5 seconds ago
-    render (e, in, in, 512);
+    test::renderLate (e, in, in, 512);
     nebula::VisualFeed::Peaks peaks;
     CHECK (feed.readPeaks (peaks) == 200);
     CHECK (peaks[20] == 0.0f);
@@ -314,20 +314,20 @@ TEST_CASE ("ADV receives the waveform, the level and the zone, and FREEZE stops 
 
     p.freeze = true;
     e.setParams (p);
-    render (e, in, in, 512);
+    test::renderLate (e, in, in, 512);
     const auto held = feed.readPeaks (peaks);
-    render (e, in, in, 512);
+    test::renderLate (e, in, in, 512);
     CHECK (feed.readPeaks (peaks) == held);
     CHECK (held < 210);
 
     p.freezeLoops = true;   // the bar plays on, so the picture moves again
     e.setParams (p);
-    render (e, in, in, 512);
+    test::renderLate (e, in, in, 512);
     CHECK (feed.readPeaks (peaks) > held + 100);
 
     p.freeze = false;
     e.setParams (p);
     const Mono silence (4 * 96000);
-    render (e, silence, silence, 512);
+    test::renderLate (e, silence, silence, 512);
     CHECK (feed.level() < 0.001f);
 }

@@ -39,7 +39,8 @@ inline Mono tone (double hz, double seconds, double sampleRate = 48000.0)
 
 using BlockHook = std::function<void (nebula::GrainEngine&, std::size_t startSample)>;
 
-inline Stereo render (nebula::GrainEngine& engine, const Mono& l, const Mono& r, int blockSize, const BlockHook& hook = {})
+// The engine alone, with its latency.
+inline Stereo renderLate (nebula::GrainEngine& engine, const Mono& l, const Mono& r, int blockSize, const BlockHook& hook = {})
 {
     Stereo out { Mono (l.size()), Mono (l.size()) };
     for (std::size_t pos = 0; pos < l.size();)
@@ -51,6 +52,17 @@ inline Stereo render (nebula::GrainEngine& engine, const Mono& l, const Mono& r,
         engine.process (in, 2, dst, 2, static_cast<int> (n));
         pos += n;
     }
+    return out;
+}
+
+// Takes the latency away, like a host does.
+inline Stereo render (nebula::GrainEngine& engine, const Mono& l, const Mono& r, int blockSize, const BlockHook& hook = {})
+{
+    const auto late = static_cast<std::size_t> (engine.latency());
+    const auto longer = [late] (Mono x) { x.resize (x.size() + late, 0.0f); return x; };
+    auto out = renderLate (engine, longer (l), longer (r), blockSize, hook);
+    for (auto* channel : { &out.left, &out.right })
+        channel->erase (channel->begin(), channel->begin() + static_cast<std::ptrdiff_t> (late));
     return out;
 }
 

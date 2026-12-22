@@ -329,7 +329,7 @@ TEST_CASE ("mono input, mono output and in-place processing")
     const EngineParams p { .texture = 1 };
     const auto in = tone (110, 1);
     auto a = makeEngine (p);
-    const auto stereo = render (a, in, in, 512);
+    const auto stereo = test::renderLate (a, in, in, 512);
 
     auto b = makeEngine (p);
     Mono l (in.size()), r (in.size());

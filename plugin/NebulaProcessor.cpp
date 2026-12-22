@@ -56,6 +56,7 @@ void NebulaProcessor::prepareToPlay (double sampleRate, int)
 {
     engine.setParams (parameters.read());
     engine.prepare ({ .sampleRate = sampleRate });
+    setLatencySamples (engine.latency());
     updateTail();
 }
 

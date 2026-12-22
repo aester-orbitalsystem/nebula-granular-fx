@@ -29,7 +29,7 @@ void set (NebulaProcessor& p, const juce::String& id, const juce::String& text)
     FAIL ("no parameter called " << id.toStdString());
 }
 
-// Where each grain starts, with a constant input and grains that do not overlap.
+// Where each grain starts for the host, which makes up for the latency, with a constant input and grains that do not overlap.
 juce::String starts (NebulaProcessor& p, Host& host, double bpm, double from)
 {
     constexpr int block = 512;
@@ -57,7 +57,7 @@ juce::String starts (NebulaProcessor& p, Host& host, double bpm, double from)
         for (int i = 0; i < block; ++i)
         {
             const float v = audio.getSample (0, i);
-            if (v != 0.0f && last == 0.0f) found.add (juce::String (pos + i - 1));
+            if (v != 0.0f && last == 0.0f) found.add (juce::String (pos + i - 1 - p.getLatencySamples()));
             last = v;
         }
     }
@@ -232,4 +232,11 @@ TEST_CASE ("the opening belongs to one loading of the plugin, not to its windows
 
     second.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
     CHECK_FALSE (second.nebulaOpening.seen);
+}
+
+TEST_CASE ("the plugin tells the host how late it is")
+{
+    NebulaProcessor plugin;
+    plugin.prepareToPlay (48000.0, 512);
+    CHECK (plugin.getLatencySamples() == 144);   // 3 ms, for the limiters
 }

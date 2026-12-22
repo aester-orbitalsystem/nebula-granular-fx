@@ -141,8 +141,12 @@ int main (int argc, char** argv)
     if (interleaved == nullptr)
         return fail (std::string ("Could not read ") + argv[1]);
 
+    nebula::GrainEngine engine;
+    engine.prepare ({ .sampleRate = static_cast<double> (sampleRate) });
+    // The file starts where the input does, without the latency of the engine.
+    const auto late = static_cast<std::size_t> (engine.latency());
     const auto total = static_cast<std::size_t> (frames) + static_cast<std::size_t> (options["--tail"] * sampleRate);
-    std::vector<float> left (total), right (total);
+    std::vector<float> left (total + late), right (total + late);
     for (std::size_t i = 0; i < frames; ++i)
     {
         left[i] = interleaved[i * channels];
@@ -205,14 +209,13 @@ int main (int argc, char** argv)
     params.lfos[0].shape = static_cast<nebula::LfoShape> (std::clamp (static_cast<int> (options["--lfo-shape"]), 0, 4));
     params.lfos[0].rateHz = static_cast<float> (options["--lfo-rate"]);
     params.lfos[0].depth = static_cast<float> (options["--lfo-depth"]);
-    nebula::GrainEngine engine;
     engine.setParams (params);
     engine.prepare ({ .sampleRate = static_cast<double> (sampleRate),
                       .seed = static_cast<std::uint64_t> (options["--seed"]) });
 
     const auto begin = std::chrono::steady_clock::now();
     const auto block = static_cast<std::size_t> (options["--block"]);
-    for (std::size_t pos = 0; pos < total; pos += block)
+    for (std::size_t pos = 0; pos < total + late; pos += block)
     {
         const double time = static_cast<double> (pos) / sampleRate;
         params.freezeLoops = options["--freeze-loops"] > 0.5;
@@ -222,7 +225,7 @@ int main (int argc, char** argv)
         engine.setParams (params);
         engine.setTransport ({ .bpm = options["--bpm"], .playing = params.sync, .position = time * options["--bpm"] / 60.0 });
         float* io[] { left.data() + pos, right.data() + pos };
-        engine.process (io, 2, io, 2, static_cast<int> (std::min (block, total - pos)));
+        engine.process (io, 2, io, 2, static_cast<int> (std::min (block, total + late - pos)));
     }
     const double seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - begin).count();
 
@@ -230,9 +233,9 @@ int main (int argc, char** argv)
     float peak = 0.0f;
     for (std::size_t i = 0; i < total; ++i)
     {
-        out[2 * i] = left[i];
-        out[2 * i + 1] = right[i];
-        peak = std::max ({ peak, std::abs (left[i]), std::abs (right[i]) });
+        out[2 * i] = left[i + late];
+        out[2 * i + 1] = right[i + late];
+        peak = std::max ({ peak, std::abs (out[2 * i]), std::abs (out[2 * i + 1]) });
     }
 
     drwav_data_format format {};

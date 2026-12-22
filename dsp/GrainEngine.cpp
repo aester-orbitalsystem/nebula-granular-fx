@@ -110,6 +110,7 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     transpose.prepare (config.sampleRate, maxSegment);
     limiter.prepare (config.sampleRate);
     outLimiter.prepare (config.sampleRate);
+    waiting.assign (static_cast<std::size_t> (limiter.latency()), {});
     field.prepare (config.sampleRate);
     roamPhase.setCyclesPerSample (roamHz / config.sampleRate);
     peakDecay = static_cast<float> (std::exp (-1.0 / (peakFallSeconds * config.sampleRate)));
@@ -152,6 +153,8 @@ void GrainEngine::reset()
     transpose.reset();
     limiter.reset();
     outLimiter.reset();
+    std::fill (waiting.begin(), waiting.end(), Waiting { 0.0f, 0.0f, wetAmount, params.outGain });
+    nextWaiting = 0;
     field.reset();
     roamPhase.reset();
     peak = wetPeak = 0.0f;
@@ -1203,18 +1206,19 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
     transpose.process (wetLeft, wetRight, numSamples);
     field.process (wetLeft, wetRight, numSamples);
 
-    const bool boosts = params.inGain > 1.0f || params.outGain > 1.0f || ! outLimiter.isAtRest();
+    const bool boosts = params.inGain > 1.0f || params.outGain > 1.0f;
     for (int i = 0; i < numSamples; ++i)
     {
         limiter.process (wetLeft[i], wetRight[i]);
-        const float wet = mix.next();
-        const float dry = 1.0f - wet;
         wetPeak = std::max ({ wetPeak * peakDecay, std::abs (wetLeft[i]), std::abs (wetRight[i]) });
-        const float gain = outGain.next();
-        float left = gain * (dry * inLeft[i] + wet * wetLeft[i]);
-        float right = gain * (dry * inRight[i] + wet * wetRight[i]);
-        if (boosts)
-            outLimiter.process (left, right);
+        // The dry sound waits for the limiter of the processed one, and MIX and OUT wait with it, so they stay in
+        // time with the song.
+        const auto now = std::exchange (waiting[nextWaiting], { inLeft[i], inRight[i], mix.next(), outGain.next() });
+        nextWaiting = nextWaiting + 1 == waiting.size() ? 0 : nextWaiting + 1;
+        const float dry = 1.0f - now.wet;
+        float left = now.gain * (dry * now.left + now.wet * wetLeft[i]);
+        float right = now.gain * (dry * now.right + now.wet * wetRight[i]);
+        outLimiter.process (left, right, boosts);
         mono[i] = 0.5f * (left + right);
         if (numOutputs > 1)
         {

@@ -168,7 +168,7 @@ TEST_CASE ("the picture is told where the satellites are")
     auto feed = std::make_unique<VisualFeed>();
     e.setVisualFeed (feed.get());
     const Mono in (24000);   // a quarter turn of the outer satellite
-    render (e, in, in, 512);
+    test::renderLate (e, in, in, 512);
     const auto places = feed->satellites();
     for (int i = 0; i < orbit::numSatellites; ++i)
     {

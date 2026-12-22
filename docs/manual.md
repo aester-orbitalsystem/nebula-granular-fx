@@ -87,7 +87,7 @@ It prints how much louder each preset is than the dry sound. The Factory presets
 | SPREAD, JITTER, RANGE | Parts of TEXTURE on their own: stereo place; uneven lengths, levels and starts; and how much further back than POSITION grains read. TEXTURE adds to all three |
 | ROAM | The place where grains read moves slowly by itself, by up to 2 s in FREE and 1 bar in SYNC. It is not random. FREEZE on HOLD stops it |
 | WIDTH, PAN, MONO LOW | The stereo image of the processed sound. PAN folds one side into the other, so nothing is lost. MONO LOW centres everything below it |
-| IN, OUT | Level before the recording and the dry signal, and after MIX. The lowest place is silence. While either is above 0 dB, a limiter keeps the output below full scale |
+| IN, OUT | Level before the recording and the dry signal, and after MIX. The lowest place is silence. While either is above 0 dB, a limiter keeps the output below full scale. It sees peaks 1.5 ms ahead, as does the one on the processed sound. The plugin reports the 3 ms this takes to the host, which makes up for them |
 | SHAPE | The window of each grain, from a swell (-100 %) through even (0) to a sharp attack (100 %) |
 | REVERSE | Share of the grains that read their excerpt from its end to its start |
 | MEMORY | How much of the grains is recorded again. Each pass is softer, darker and more diffuse. The return pauses while frozen |

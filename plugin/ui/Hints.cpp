@@ -58,7 +58,7 @@ const std::map<juce::String, const char*> controls
     { "siftOn", "Cuts every frequency that is too quiet. The rest is untouched" },
     { "siftAmount", "How loud a frequency must be to get through, from all to only a few" },
     { "siftTilt", "What gets through first: the lows on the left, the highs on the right" },
-    { "siftSize", "A small FFT is quick and blurred, a large one is clear and slower to react" },
+    { "siftSize", "A small FFT is quick and blurred, a large one clear and slow" },
     { "smearOn", "Melts the attacks, so that the notes flow into a pad" },
     { "smearAmount", "How far the attacks melt away" },
     { "smearLength", "How long each note is spread out" },

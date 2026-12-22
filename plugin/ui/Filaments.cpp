@@ -15,7 +15,7 @@ float eased (float x)
 std::array<float, 3> colourOf (float height, float brightness, bool inColour)
 {
     if (! inColour)
-        return { 150.0f + 75.0f * brightness, 146.0f + 75.0f * brightness, 190.0f + 55.0f * brightness };
+        return { 150.0f + 40.0f * brightness, 146.0f + 39.0f * brightness, 190.0f + 30.0f * brightness };
     constexpr std::array<std::array<float, 3>, 3> steps { { { 96.0f, 98.0f, 255.0f }, { 176.0f, 104.0f, 255.0f }, { 255.0f, 132.0f, 222.0f } } };
     const auto below = height < 0.5f ? 0u : 1u;
     std::array<float, 3> mixed;
@@ -76,7 +76,7 @@ void Filaments::drawThreads (float scale, bool inColour, float width, float heig
         {
             const float e = static_cast<float> (i) / numStops;
             const float v = levelAt (thread, std::max (0.0f, e * numShown - sinceNewest)), square = v * v;
-            const float ends = (0.25f + 0.75f * eased (e / 0.4f)) * std::min (1.0f, 10.0f * e) * std::min (1.0f, 3.2f * (1.0f - e)) * (inColour ? 1.0f : 0.62f);
+            const float ends = (0.25f + 0.75f * eased (e / 0.4f)) * std::min (1.0f, 10.0f * e) * std::min (1.0f, 3.2f * (1.0f - e)) * (inColour ? 1.0f : 0.35f);
             stops[static_cast<std::size_t> (i)] = { colourOf (up, v, inColour), { ends * (0.15f + 0.85f * v), ends * std::min (1.0f, 1.15f * square), ends * 0.3f * square } };
         }
         const auto heightAt = [&] (float e)

@@ -60,6 +60,9 @@ TEST_CASE ("no memory allocation while processing")
         p.smear.on = i % 4 == 1;
         p.comb.on = i % 5 > 1;
         p.sink.on = i % 2 == 0;
+        p.aurora.on = i % 7 > 2;
+        p.spiral.on = i % 3 > 0;
+        p.recast.on = i % 6 > 1;
         e.setParams (p);
         e.setTransport ({ .bpm = 100.0 + i, .playing = i % 5 != 0, .position = i * 0.7 });
         e.process (io, 2, io, 2, 4800);

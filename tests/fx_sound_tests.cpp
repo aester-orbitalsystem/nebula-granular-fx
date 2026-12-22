@@ -54,11 +54,15 @@ FxValues sinking (float semitones, double cycleSeconds, double tail = 13.0, doub
     v.sink = { true, place, 1.0 / (cycleSeconds * rate), semitones, tail };
     return v;
 }
+FxValues spread (float width, float speed) { FxValues v; v.aurora = { true, width, speed }; return v; }
+FxValues turning (double octavesPerSecond, float amount) { FxValues v; v.spiral = { true, 0.0, octavesPerSecond / rate, amount }; return v; }
 FxValues everything()
 {
     auto v = sifted (0.8f);
     v.smear = { true, 0.7f, 1.5 };
+    v.aurora = { true, 0.8f, 0.5f };
     v.comb = { true, 98.0, 1.5, 0.6f };
+    v.spiral = { true, 0.0, 0.32 / rate, 0.65f };
     v.sink = { true, 0.0, 1.0 / (4.0 * rate), 5.0f, 6.0 };
     return v;
 }
@@ -73,7 +77,21 @@ Change song (double cycleSeconds, double jumpAt = 1.0e9, double jumpBy = 0.0, do
     };
 }
 
+// SPIRAL's place in the same way.
+Change turns (double octavesPerSecond, double jumpAt = 1.0e9, double jumpBy = 0.0, double from = 0.0)
+{
+    return [=] (FxValues& v, std::size_t at)
+    {
+        const double seconds = static_cast<double> (at) / rate, octaves = seconds * octavesPerSecond + (seconds >= jumpAt ? jumpBy : 0.0) + from;
+        v.spiral.place = octaves - std::floor (octaves);
+    };
+}
+
 Stereo both (const Mono& x) { return { x, x }; }
+// levelAt leaves out the first second, so it stands before the part.
+Mono part (const Mono&, double from, double seconds);
+double levelFrom (const Mono& x, double from, double seconds, double hz) { return levelAt (part (x, from - 1.0, seconds + 1.0), hz); }
+
 Mono part (const Mono& x, double from, double seconds)
 {
     const auto start = x.begin() + static_cast<std::ptrdiff_t> (from * rate);
@@ -120,7 +138,7 @@ TEST_CASE ("FX: with every effect off, not one sample changes")
 {
     const Stereo in { tone (110, 1), noise (1) };
     FxValues off = everything();
-    off.sift.on = off.smear.on = off.comb.on = off.sink.on = false;
+    off.sift.on = off.smear.on = off.aurora.on = off.comb.on = off.spiral.on = off.sink.on = false;
     FxChain chain;
     chain.prepare (rate, 64);
     const auto out = play (chain, off, in);
@@ -135,7 +153,7 @@ TEST_CASE ("FX: once every effect has been switched off again, the sound is unto
     const Stereo in { tone (110, 3), noise (3) };
     FxChain chain;
     chain.prepare (rate, 64);
-    const auto out = play (chain, everything(), in, 64, [] (FxValues& v, std::size_t at) { v.sift.on = v.smear.on = v.comb.on = v.sink.on = at < 48000; });
+    const auto out = play (chain, everything(), in, 64, [] (FxValues& v, std::size_t at) { v.sift.on = v.smear.on = v.aurora.on = v.comb.on = v.spiral.on = v.sink.on = at < 48000; });
     CHECK (part (out.left, 2, 1) == part (in.left, 2, 1));
     CHECK (part (out.right, 2, 1) == part (in.right, 2, 1));
     CHECK (chain.latency() == 0);
@@ -150,6 +168,9 @@ TEST_CASE ("FX: the output is the same in every block size, also while effects a
         v.sift.on = step % 5 != 3;
         v.sift.size = 512 << (step % 4);
         v.smear.on = step % 3 != 1;
+        v.aurora.on = step % 7 != 5;
+        v.spiral.on = step % 5 != 1;
+        v.spiral.place = static_cast<double> ((at + (step > 9 ? 40000 : 0)) % 150000) / 150000.0;
         v.comb.on = step % 4 != 2;
         v.comb.hz = 60.0 + static_cast<double> (at % 48000) / 100.0;
         v.sink.on = step % 6 != 4;
@@ -258,6 +279,110 @@ TEST_CASE ("SMEAR: LENGTH says how long a note goes on, and attacks melt")
         CHECK (fall == doctest::Approx (24.0).epsilon (0.1));
         CHECK (rms (part (out, 1.1, 0.02)) < 0.5 * rms (note));   // the sound itself would be there at once, 96 ms late
     }
+}
+
+TEST_CASE ("AURORA: with WIDTH at 0 the sound only comes later")
+{
+    const Stereo in { tone (110, 3), tone (165, 3) };
+    const auto out = play (spread (0, 1), in);
+    float most = 0.0f;
+    for (std::size_t i = 20000; i < out.left.size(); ++i)
+        most = std::max ({ most, std::abs (out.left[i] - in.left[i - 2304]), std::abs (out.right[i] - in.right[i - 2304]) });
+    CHECK (most < 1.0e-5f);
+}
+
+TEST_CASE ("AURORA: every frequency has its own place, the lows stay in the middle, and mono keeps everything")
+{
+    const std::vector<double> notes { 80, 500, 700, 1000, 1400, 2000, 2800, 4000 };
+    Mono x (8 * 48000);
+    for (const double hz : notes)
+    {
+        const auto note = sine (hz, 8, rate, 0.08f);
+        for (std::size_t i = 0; i < x.size(); ++i) x[i] += note[i];
+    }
+    const auto sideOf = [] (const Stereo& s, double hz, double from) { return decibels (levelFrom (s.left, from, 0.5, hz) / levelFrom (s.right, from, 0.5, hz)); };
+    const auto out = play (spread (1, 1), both (x)), still = play (spread (1, 0), both (x));
+    CHECK (std::abs (sideOf (out, 80, 3)) < 0.1);
+    double toLeft = 0, toRight = 0, moved = 0;
+    for (const double hz : notes)
+    {
+        CAPTURE (hz);
+        toLeft = std::max (toLeft, sideOf (out, hz, 3));
+        toRight = std::min (toRight, sideOf (out, hz, 3));
+        moved = std::max (moved, std::abs (sideOf (out, hz, 6) - sideOf (out, hz, 3)));
+        CHECK (std::abs (sideOf (still, hz, 6) - sideOf (still, hz, 3)) < 3.0);
+    }
+    CHECK (toLeft > 6.0);
+    CHECK (toRight < -6.0);
+    CHECK (moved > 6.0);
+    // In mono all frequencies have kept their balance.
+    Mono mono (out.left.size());
+    for (std::size_t i = 0; i < mono.size(); ++i) mono[i] = 0.5f * (out.left[i] + out.right[i]);
+    const double first = levelFrom (mono, 5, 1, notes.front());
+    CHECK (first > 0.05);
+    for (const double hz : notes)
+        CHECK (std::abs (decibels (levelFrom (mono, 5, 1, hz) / first)) < 0.2);
+    CHECK (std::abs (decibels (std::hypot (rms (part (out.left, 4, 4)), rms (part (out.right, 4, 4))) / std::hypot (rms (x), rms (x)))) < 1.0);
+}
+
+TEST_CASE ("SPIRAL: with AMOUNT at 0 nothing is heard of it")
+{
+    const auto x = tone (110, 2);
+    const auto out = play (turning (0.5, 0), both (x), 64, turns (0.5)).left;
+    float most = 0.0f;
+    for (std::size_t i = 0; i < x.size(); ++i) most = std::max (most, std::abs (out[i] - x[i]));
+    CHECK (most < 1.0e-4f);
+}
+
+TEST_CASE ("SPIRAL: the dips climb or fall for ever, and are back after an octave")
+{
+    // Where the dip between 500 and 1000 Hz is, standing still: from 90 Hz up in octaves.
+    const auto dipAt = [] (double place)
+    {
+        Mono x (3 * 48000);
+        std::vector<double> notes;
+        for (double octave = 0; octave < 1; octave += 0.0625) notes.push_back (540.0 * std::exp2 (octave));
+        for (const double hz : notes)
+        {
+            const auto note = sine (hz, 3, rate, 0.03f);
+            for (std::size_t i = 0; i < x.size(); ++i) x[i] += note[i];
+        }
+        const auto out = play (turning (0, 0.65f), both (x), 64, turns (0, 1.0e9, 0, place)).left;
+        double least = 1.0e9, found = 0.0;
+        for (const double hz : notes)
+            if (const double level = levelFrom (out, 2, 1, hz); level < least) { least = level; found = hz; }
+        CHECK (decibels (least / rms (part (out, 2, 1))) < -20.0);
+        return std::log2 (found / 90.0);
+    };
+    for (const double place : { 0.0, 0.25, 0.5, 0.75 })
+    {
+        CAPTURE (place);
+        const double off = dipAt (place) - place;
+        CHECK (std::abs (off - std::round (off)) < 0.07);
+    }
+    // One lap of seven octaves later, the same dips stand at the same places.
+    const auto x = tone (110, 16);
+    const auto out = play (turning (1, 0.65f), both (x), 64, turns (1)).left;
+    CHECK (rms (part (out, 5, 1)) == doctest::Approx (rms (part (out, 12, 1))).epsilon (0.05));
+    CHECK (peak (out) < 1.5f);
+}
+
+TEST_CASE ("SPIRAL: when the song jumps, the dips glide there without a click")
+{
+    const auto x = sine (440, 6, rate, 0.3f);
+    const auto calm = play (turning (0.32, 0.65f), both (x), 64, turns (0.32)).left;
+    const auto jumps = play (turning (0.32, 0.65f), both (x), 64, turns (0.32, 3.0, 0.45)).left;
+    CHECK (part (calm, 0, 3) == part (jumps, 0, 3));
+    CHECK (part (calm, 3, 1) != part (jumps, 3, 1));
+    CHECK (roughness (part (jumps, 2.9, 1.0)) < 2.0 * roughness (x) * std::max (1.0f, peak (jumps) / 0.3f));
+}
+
+TEST_CASE ("SPIRAL: a loud sound after a soft one does not jump out")
+{
+    auto x = sine (120, 6, rate, 0.1f);
+    const auto high = sine (14000, 3, rate, 0.1f);
+    std::copy (high.begin(), high.end(), x.begin() + 3 * 48000);
+    CHECK (peak (play (turning (0.32, 1), both (x), 64, turns (0.32)).left) < 0.8f);
 }
 
 TEST_CASE ("COMB: the string is in tune, and RING says how long it sounds")
@@ -377,6 +502,8 @@ TEST_CASE ("FX: switching an effect or the size of SIFT makes no click")
     check ("SIFT", sifted (0.7f), [&] (FxValues& v, std::size_t at) { v.sift.on = around (at); });
     check ("FFT", sifted (0.7f), [&] (FxValues& v, std::size_t at) { v.sift.size = around (at) ? 4096 : 512; });
     check ("SMEAR", smeared (0.6f, 1), [&] (FxValues& v, std::size_t at) { v.smear.on = around (at); });
+    check ("AURORA", spread (0.65f, 0.35f), [&] (FxValues& v, std::size_t at) { v.aurora.on = around (at); });
+    check ("SPIRAL", turning (0.32, 0.65f), [&] (FxValues& v, std::size_t at) { v.spiral.on = around (at); turns (0.32) (v, at); });
     check ("COMB", combed (110, 1, 0.6f), [&] (FxValues& v, std::size_t at) { v.comb.on = around (at); });
     check ("SINK", sinking (3, 8, 4), [&] (FxValues& v, std::size_t at) { v.sink.on = around (at); song (8) (v, at); });
 }
@@ -401,7 +528,7 @@ TEST_CASE ("in the engine: the same sound at every buffer size with every effect
     const auto play = [&] (int block, bool sync)
     {
         EngineParams p { .density = 6, .pitchSemitones = 2, .texture = 0.3f, .mix = 0.8f, .sync = sync, .memory = 0.4f };
-        p.sift.on = p.smear.on = p.comb.on = p.sink.on = true;
+        p.sift.on = p.smear.on = p.aurora.on = p.comb.on = p.spiral.on = p.sink.on = true;
         p.sink.cycle = { .bars = 1 };
         p.lfos[0] = { .shape = LfoShape::sine, .rateHz = 3, .rateNote = { .quarters = 1 }, .depth = 1 };
         for (auto t = static_cast<std::size_t> (ModTarget::siftAmount); t < numModTargets; ++t)
@@ -417,6 +544,8 @@ TEST_CASE ("in the engine: the same sound at every buffer size with every effect
             p.sift.size = step % 2 == 0 ? 1024 : 4096;
             p.smear.on = step % 4 != 2;
             p.comb.on = step % 3 != 1;
+            p.aurora.on = step % 4 != 1;
+            p.spiral.on = step % 5 != 2;
             engine.setParams (p);
             engine.setTransport ({ .bpm = 120, .playing = true, .position = static_cast<double> (at) / 24000 + (step >= 4 ? 7.3 : 0.0) });
         });

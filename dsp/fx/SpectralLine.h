@@ -333,10 +333,12 @@ public:
     }
 
     // What rings up faster than the memory can follow is held back at once.
-    float holdBack (double energyAfter)
+    // energyNow is what the untouched sound has at the same time, so its own attacks may pass.
+    float holdBack (double energyAfter, double energyNow = 0.0)
     {
-        if (energyAfter > silence && before > silence)
-            gain = std::min (gain, static_cast<float> (std::sqrt (mostAbove * before / energyAfter)));
+        const double most = std::max (before, energyNow);
+        if (energyAfter > silence && most > silence)
+            gain = std::min (gain, static_cast<float> (std::sqrt (mostAbove * most / energyAfter)));
         return gain;
     }
 

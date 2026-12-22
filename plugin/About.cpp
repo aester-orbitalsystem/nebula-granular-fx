@@ -7,6 +7,16 @@ namespace
 {
 const char* const project = "https://github.com/orbitalsystembyoka/nebula-granular-fx";
 
+// A tab of the feedback site, which needs no account. What follows the # stays in the browser: the site receives it only
+// when the reader sends the form. JUCE escapes all of it once more, and the page expects that.
+juce::URL feedbackPage (const juce::String& tab, std::initializer_list<std::pair<const char*, juce::String>> values)
+{
+    auto anchor = tab;
+    for (const auto& [name, value] : values)
+        anchor << "&" << name << "=" << juce::URL::addEscapeChars (value, true);
+    return juce::URL { "https://orbitalsystembyoka.github.io/nebula-feedback/" }.withAnchor (anchor);
+}
+
 juce::String nameOfHost()
 {
     const juce::PluginHostType host;
@@ -41,15 +51,10 @@ juce::String detailsOf (const Setup& setup, int framesPerSecond)
 
 juce::URL problemForm (const Setup& setup)
 {
-    // The names are those of the fields in .github/ISSUE_TEMPLATE/1-problem.yml.
-    return juce::URL { juce::String { project } + "/issues/new" }
-        .withParameter ("template", "1-problem.yml")
-        .withParameter ("version", pluginVersion())
-        .withParameter ("daw", setup.daw)
-        .withParameter ("computer", setup.system + ", " + setup.graphics);
+    return feedbackPage ("problem", { { "version", pluginVersion() }, { "daw", setup.daw }, { "system", setup.system }, { "graphics", setup.graphics }, { "audio", setup.audio } });
 }
 
-juce::URL ideaForm() { return juce::URL { juce::String { project } + "/issues/new" }.withParameter ("template", "2-feedback.yml"); }
+juce::URL ideaForm() { return feedbackPage ("idea", { { "version", pluginVersion() } }); }
 juce::URL projectPage() { return juce::URL { project }; }
 juce::URL manualPage() { return juce::URL { juce::String { project } + "/blob/main/docs/manual.md" }; }
 juce::URL licencesPage() { return juce::URL { juce::String { project } + "#licence" }; }   // the README's list, with every link

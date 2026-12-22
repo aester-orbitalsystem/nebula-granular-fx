@@ -949,10 +949,10 @@ TEST_CASE ("the version panel copies what it shows, and opens the pages")
     for (const char* id : { "report a problem", "share an idea", "github", "manual", "licences" })
         press (id);
     REQUIRE (opened.size() == 5);
-    CHECK (opened[0].contains ("template=1-problem.yml&version="));
-    CHECK (opened[1].endsWith ("template=2-feedback.yml"));
-    for (const auto& page : opened)
-        CHECK (page.startsWith ("https://github.com/orbitalsystembyoka/nebula-granular-fx"));
+    CHECK (opened[0].contains ("/nebula-feedback/#problem"));
+    CHECK (opened[1].contains ("/nebula-feedback/#idea"));
+    for (int i = 2; i < 5; ++i)
+        CHECK (opened[i].startsWith ("https://github.com/orbitalsystembyoka/nebula-granular-fx"));
     CHECK (panel.isVisible());
 }
 

@@ -261,13 +261,26 @@ TEST_CASE ("the plugin knows its version, and what to put in a report")
     CHECK_FALSE (details.contains (juce::SystemStats::getComputerName()));
 }
 
-TEST_CASE ("the form for a problem opens with the version, the DAW and the computer filled in")
+TEST_CASE ("the two buttons open different pages, with the setup after the # where no web server sees it")
 {
-    const auto address = nebula::problemForm ({ .daw = "FL Studio 25.1 & more", .system = "Windows 11", .graphics = "Card #1", .audio = "48 kHz" }).toString (true);
-    CHECK (address.startsWith ("https://github.com/orbitalsystembyoka/nebula-granular-fx/issues/new?template=1-problem.yml&"));
-    CHECK (address.contains ("version=" + juce::URL::addEscapeChars (nebula::pluginVersion(), true)));
-    CHECK (address.contains ("daw=FL%20Studio%2025.1%20%26%20more"));
-    CHECK (address.contains ("computer=Windows%2011%2C%20Card%20%231"));
+    const juce::String site = "https://orbitalsystembyoka.github.io/nebula-feedback/#";
+    const auto problem = nebula::problemForm ({ .daw = "FL Studio 25.1 & more", .system = "Windows 11", .graphics = "Card #1", .audio = "48 kHz, 480 samples" }).toString (true);
+    REQUIRE (problem.startsWith (site));
+    CHECK (problem.indexOfChar ('#') == problem.lastIndexOfChar ('#'));
+
+    // What the page does: it takes off one layer, cuts at each &, and takes off the other layer.
+    const auto parts = juce::StringArray::fromTokens (juce::URL::removeEscapeChars (problem.substring (site.length())), "&", "");
+    REQUIRE (parts.size() == 6);
+    CHECK (parts[0] == "problem");
+    const auto part = [&] (int i) { return juce::URL::removeEscapeChars (parts[i]); };
+    CHECK (part (1) == "version=" + nebula::pluginVersion());
+    CHECK (part (2) == "daw=FL Studio 25.1 & more");
+    CHECK (part (3) == "system=Windows 11");
+    CHECK (part (4) == "graphics=Card #1");
+    CHECK (part (5) == "audio=48 kHz, 480 samples");
+
+    const auto idea = nebula::ideaForm().toString (true);
+    CHECK (juce::URL::removeEscapeChars (juce::URL::removeEscapeChars (idea)) == site + "idea&version=" + nebula::pluginVersion());
 }
 
 TEST_CASE ("the plugin tells the host how late it is")

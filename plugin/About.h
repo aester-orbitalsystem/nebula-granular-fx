@@ -21,7 +21,7 @@ Setup setupOf (const juce::AudioProcessor&, const juce::String& graphicsCard);
 // One fact on a line, with the version. 0 frames a second leaves them out.
 juce::String detailsOf (const Setup&, int framesPerSecond);
 
-// Pages on GitHub. The form for a problem opens with the setup filled in; nothing is sent before its reader sends it.
+// Pages on the web. The form for a problem opens with the setup filled in; nothing is sent before its reader sends it.
 juce::URL problemForm (const Setup&);
 juce::URL ideaForm();
 juce::URL projectPage();

@@ -51,29 +51,48 @@ std::unique_ptr<juce::AudioParameterFloat> number (const juce::ParameterID& para
 
 namespace
 {
-// The choices are the note divisions, in order. POSITION also has "0" in front.
+// The choices are the note divisions, in order. "from" is the first one, or withZero to put "0" in front.
+constexpr int withZero = -1;
+constexpr int quarterNote = 11;
+
 std::unique_ptr<juce::AudioParameterChoice> notes (const juce::ParameterID& parameter, const juce::String& name,
-                                                   const juce::String& initial, bool withZero = false)
+                                                   const juce::String& initial, int from = 0)
 {
     juce::StringArray names;
-    if (withZero)
+    if (from == withZero)
         names.add ("0");
-    for (const auto& division : noteDivisions)
-        names.add (division.name);
+    for (auto i = static_cast<std::size_t> (std::max (0, from)); i < noteDivisions.size(); ++i)
+        names.add (noteDivisions[i].name);
     return std::make_unique<juce::AudioParameterChoice> (parameter, name, names, names.indexOf (initial));
 }
 
-NoteLength noteAt (float index, bool withZero = false)
+NoteLength noteAt (float index, int from = 0)
 {
-    const int i = juce::roundToInt (index) - (withZero ? 1 : 0);
+    const int i = juce::roundToInt (index) + from;
     return i < 0 ? NoteLength {} : noteDivisions[std::min (static_cast<std::size_t> (i), noteDivisions.size() - 1)].length;
+}
+
+// The opposite of noteAt, for any length. Between two notes it gives a fraction.
+float indexOfNote (double quarters, int from = 0)
+{
+    const auto length = [] (std::size_t i) { return noteDivisions[i].length.inQuarters (4.0); };
+    std::size_t next = 0;
+    while (next < noteDivisions.size() && length (next) < quarters)
+        ++next;
+    const auto offset = static_cast<float> (from);
+    if (next == 0)
+        return from == withZero ? static_cast<float> (quarters / length (0)) : 0.0f;
+    if (next == noteDivisions.size())
+        return static_cast<float> (next - 1) - offset;
+    return static_cast<float> (next) - offset - static_cast<float> (std::log2 (length (next) / quarters) / std::log2 (length (next) / length (next - 1)));
 }
 }
 
 namespace
 {
 // In the order of ModTarget and LfoShape. Add new ones at the end, because projects store the index.
-const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix" };
+const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander" };
+const juce::StringArray algorithmNames { "Off", "Drift" };   // in the order of Algorithm
 const juce::StringArray shapeNames { "Sine", "Triangle", "Ramp up", "Ramp down", "Square" };
 
 void addLfo (juce::AudioProcessorValueTreeState::ParameterLayout& layout, int index)
@@ -104,11 +123,42 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         std::make_unique<SwitchParameter> (id::sync, "Sync"),
         notes (id::sizeNote, "Size (Sync)", "1/8"),
         notes (id::densityNote, "Density (Sync)", "1/8"),
-        notes (id::positionNote, "Position (Sync)", "1/4", true),
+        notes (id::positionNote, "Position (Sync)", "1/4", withZero),
+        std::make_unique<juce::AudioParameterChoice> (id::algorithm, "Algorithm", algorithmNames, 0),
+        number (id::driftReach, "Drift Reach", range (0.0f, 4000.0f, 500.0f, 0.1f), 500.0f, "ms"),
+        notes (id::driftReachNote, "Drift Reach (Sync)", "1/4", withZero),
+        number (id::driftRate, "Drift Rate", range (0.02f, 2.0f, 0.2f, 0.001f), 0.1f, "Hz", 2),
+        notes (id::driftRateNote, "Drift Rate (Sync)", "2 BARS", quarterNote),
+        number (id::driftWander, "Drift Wander", { 0.0f, 100.0f, 0.1f }, 50.0f, "%"),
+        std::make_unique<SwitchParameter> (id::driftReverse, "Drift Reverse"),
     };
     addLfo (layout, 1);
     addLfo (layout, 2);
     return layout;
+}
+
+float movedByLfos (const juce::RangedAudioParameter& p, ModTarget target, bool synced, const Modulation& m)
+{
+    const float value = p.convertFrom0to1 (p.getValue());
+    const auto place = [&] (float moved) { return p.convertTo0to1 (juce::jlimit (p.getNormalisableRange().start, p.getNormalisableRange().end, moved)); };
+    // The index is not rounded, so the mark also moves between notes.
+    const auto placeOfNote = [&] (double quarters, int from) {
+        return juce::jlimit (0.0f, 1.0f, indexOfNote (quarters, from) / p.getNormalisableRange().end);
+    };
+    const auto quarters = [&] (int from = 0) { return noteAt (value, from).inQuarters (4.0); };
+    const auto scale = [] (float amount) { return std::max (0.0f, 1.0f + amount); };
+    switch (target)
+    {
+        case ModTarget::size:     return synced ? placeOfNote (quarters() * std::exp2 (std::round (m.size)), 0) : place (value * std::exp2 (m.size));
+        case ModTarget::density:  return synced ? placeOfNote (quarters() * std::exp2 (-std::round (m.density)), 0) : place (value * std::exp2 (m.density));
+        case ModTarget::position: return synced ? placeOfNote (quarters (withZero) * std::round (4.0f * scale (m.position)) / 4.0, withZero) : place (value * scale (m.position));
+        case ModTarget::reach:    return synced ? placeOfNote (quarters (withZero) * scale (m.reach), withZero) : place (value * scale (m.reach));
+        case ModTarget::texture:  return place (value + 100.0f * m.texture);
+        case ModTarget::mix:      return place (value + 100.0f * m.mix);
+        case ModTarget::wander:   return place (value + 100.0f * m.wander);
+        case ModTarget::off:      break;
+    }
+    return p.getValue();
 }
 
 ParameterReader::LfoReader::LfoReader (juce::AudioProcessorValueTreeState& state, int number)
@@ -143,6 +193,13 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
       sizeNote (*state.getRawParameterValue (id::sizeNote.getParamID())),
       densityNote (*state.getRawParameterValue (id::densityNote.getParamID())),
       positionNote (*state.getRawParameterValue (id::positionNote.getParamID())),
+      algorithm (*state.getRawParameterValue (id::algorithm.getParamID())),
+      driftReach (*state.getRawParameterValue (id::driftReach.getParamID())),
+      driftReachNote (*state.getRawParameterValue (id::driftReachNote.getParamID())),
+      driftRate (*state.getRawParameterValue (id::driftRate.getParamID())),
+      driftRateNote (*state.getRawParameterValue (id::driftRateNote.getParamID())),
+      driftWander (*state.getRawParameterValue (id::driftWander.getParamID())),
+      driftReverse (*state.getRawParameterValue (id::driftReverse.getParamID())),
       lfos { LfoReader { state, 1 }, LfoReader { state, 2 } }
 {
 }
@@ -159,7 +216,14 @@ EngineParams ParameterReader::read() const
              .sync = sync > 0.5f,
              .sizeNote = noteAt (sizeNote),
              .densityNote = noteAt (densityNote),
-             .positionNote = noteAt (positionNote, true),
+             .positionNote = noteAt (positionNote, withZero),
+             .algorithm = static_cast<Algorithm> (juce::jlimit (0, algorithmNames.size() - 1, juce::roundToInt (algorithm.load()))),
+             .drift = { .reachMs = driftReach,
+                        .rateHz = driftRate,
+                        .wander = driftWander / 100.0f,
+                        .reachNote = noteAt (driftReachNote, withZero),
+                        .rateNote = noteAt (driftRateNote, quarterNote),
+                        .reverse = driftReverse > 0.5f },
              .lfos = { lfos[0].read(), lfos[1].read() } };
 }
 

@@ -8,7 +8,7 @@ namespace nebula::ui
 {
 
 // The plugin's window. Everything inside is laid out at 1440 x 720 and scaled to the window.
-class NebulaEditor final : public juce::AudioProcessorEditor
+class NebulaEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit NebulaEditor (NebulaProcessor&);
@@ -20,9 +20,11 @@ public:
     void showAdv (bool shouldShowAdv);
     void setWindowPercent (int percent);
     void setNebulaMode (NebulaMode);
+    void showModulation();   // moves the marks of the controls that an LFO moves
 
 private:
     void showSettings();
+    void timerCallback() override { showModulation(); }
 
     NebulaProcessor& processor;
     juce::SharedResourcePointer<Typefaces> typefaces;

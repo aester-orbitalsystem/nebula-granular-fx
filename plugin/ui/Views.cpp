@@ -20,12 +20,47 @@ juce::String inSignedPercent (float v) { return signedValue (v) + " %"; }
 juce::String inHz (float v) { return juce::String (v, v < 9.995f ? 2 : 1) + " Hz"; }
 juce::String inDegrees (float v) { return juce::String (juce::roundToInt (v)) + juce::String::fromUTF8 ("\xc2\xb0"); }
 
-constexpr Knob::Style lfoKnob { .diameter = 104.0f, .stroke = 3.6f, .valueSize = 17.0f, .gap = 14.0f, .nameSize = 15.0f, .valueAlwaysVisible = true };
+constexpr Knob::Style panelKnob { .diameter = 104.0f, .stroke = 3.6f, .valueSize = 17.0f, .gap = 14.0f, .nameSize = 15.0f, .valueAlwaysVisible = true };
 
 Knob::Style centred (Knob::Style s)
 {
     s.fromCentre = true;
     return s;
+}
+
+// The panels in ADV share one layout: a title, a picture, a row of boxes and a row of knobs.
+void layOutPanel (juce::Rectangle<int> panel, juce::Component& leftBox, juce::Component& rightBox, std::initializer_list<Knob*> knobs)
+{
+    auto area = panel.reduced (28, 24);
+    auto row = area.removeFromBottom ((*knobs.begin())->height());
+    const int width = row.getWidth() / static_cast<int> (knobs.size());
+    for (auto* knob : knobs)
+        knob->setBounds (row.removeFromLeft (width));
+    area.removeFromBottom (34);
+    auto boxes = area.removeFromBottom (36);
+    leftBox.setBounds (boxes.removeFromLeft ((boxes.getWidth() - 20) / 2));
+    rightBox.setBounds (boxes.withTrimmedLeft (20));
+}
+
+void drawPanel (juce::Graphics& g, const juce::Component& panel)
+{
+    const auto area = panel.getLocalBounds().toFloat();
+    g.setColour (colour::panel);
+    g.fillRoundedRectangle (area, 10.0f);
+    g.setColour (colour::line);
+    g.drawRoundedRectangle (area.reduced (0.5f), 10.0f, 1.0f);
+    drawText (g, panel.getTitle(), mediumFont (16.0f, 0.16f), colour::ink, { 28.0f, 22.0f, 200.0f, 22.0f }, juce::Justification::centredLeft);
+}
+
+void drawBoxName (juce::Graphics& g, const juce::Component& box)
+{
+    drawText (g, box.getTitle(), textFont (15.0f, 0.1f), colour::muted, box.getBounds().toFloat().translated (0.0f, -26.0f).withHeight (20.0f),
+              juce::Justification::centredLeft);
+}
+
+juce::Rectangle<float> pictureArea (const juce::Component& panel, const juce::Component& box)
+{
+    return panel.getLocalBounds().toFloat().reduced (28.0f, 0.0f).withTop (64.0f).withBottom (static_cast<float> (box.getY()) - 48.0f);
 }
 }
 
@@ -42,7 +77,7 @@ Header::Header (NebulaProcessor& p) : sync ("SYNC", &p.parameter (id::sync)), pr
         showHint (sync.getToggleState() ? "Following the host at " + bpm + " BPM" : juce::String { "Lock SIZE, DENSITY and POSITION to the tempo" });
     };
     main.onHover = [this] (bool over) { showHint (over ? "Essential controls" : ""); };
-    adv.onHover = [this] (bool over) { showHint (over ? "Modulation" : ""); };
+    adv.onHover = [this] (bool over) { showHint (over ? "Algorithm and modulation" : ""); };
 }
 
 void Header::showHint (const juce::String& text)
@@ -91,17 +126,19 @@ void Header::paint (juce::Graphics& g)
 
 MainView::MainView (NebulaProcessor& p) : freeze (p.parameter (id::freeze)), mix (p.parameter (id::mix))
 {
-    const auto add = [&] (const char* name, const juce::ParameterID& parameter, ValueControl::Format format)
+    const auto add = [&] (const char* name, const juce::ParameterID& parameter, ValueControl::Format format, ModTarget target = ModTarget::off)
     {
         auto* knob = knobs.add (new Knob (name, p.parameter (parameter), std::move (format), {}));
+        knob->setModTarget (target);
         addAndMakeVisible (knob);
         return knob;
     };
-    add ("SIZE", id::size, inMs)->setSyncedParameter (p.parameter (id::sizeNote));
-    add ("DENSITY", id::density, asOverlap)->setSyncedParameter (p.parameter (id::densityNote));
-    add ("POSITION", id::position, inMs)->setSyncedParameter (p.parameter (id::positionNote));
+    add ("SIZE", id::size, inMs, ModTarget::size)->setSyncedParameter (p.parameter (id::sizeNote));
+    add ("DENSITY", id::density, asOverlap, ModTarget::density)->setSyncedParameter (p.parameter (id::densityNote));
+    add ("POSITION", id::position, inMs, ModTarget::position)->setSyncedParameter (p.parameter (id::positionNote));
     add ("PITCH", id::pitch, inSemitones);
-    add ("TEXTURE", id::texture, inPercent);
+    add ("TEXTURE", id::texture, inPercent, ModTarget::texture);
+    mix.setModTarget (ModTarget::mix);
     addAndMakeVisible (freeze);
     addAndMakeVisible (mix);
     mix.onChange = [this] { repaint (1198, 600, 110, 84); };
@@ -111,6 +148,13 @@ void MainView::setSynced (bool synced)
 {
     for (auto* knob : knobs)
         knob->setSynced (synced);
+}
+
+void MainView::showModulation (const Modulation& modulation, const MovedTargets& moved)
+{
+    for (auto* knob : knobs)
+        knob->showModulation (modulation, moved);
+    mix.showModulation (modulation, moved);
 }
 
 void MainView::resized()
@@ -132,9 +176,9 @@ void MainView::paint (juce::Graphics& g)
 LfoPanel::LfoPanel (NebulaProcessor& p, int number, juce::LookAndFeel& menuLook)
     : target ("TARGET", p.parameter (id::lfo (number, "Target")), menuLook),
       shape ("SHAPE", p.parameter (id::lfo (number, "Shape")), menuLook),
-      rate ("RATE", p.parameter (id::lfo (number, "Rate")), inHz, lfoKnob),
-      depth ("DEPTH", p.parameter (id::lfo (number, "Depth")), inSignedPercent, centred (lfoKnob)),
-      phase ("PHASE", p.parameter (id::lfo (number, "Phase")), inDegrees, lfoKnob)
+      rate ("RATE", p.parameter (id::lfo (number, "Rate")), inHz, panelKnob),
+      depth ("DEPTH", p.parameter (id::lfo (number, "Depth")), inSignedPercent, centred (panelKnob)),
+      phase ("PHASE", p.parameter (id::lfo (number, "Phase")), inDegrees, panelKnob)
 {
     setTitle ("LFO " + juce::String (number));
     rate.setSyncedParameter (p.parameter (id::lfo (number, "RateNote")));
@@ -145,32 +189,14 @@ LfoPanel::LfoPanel (NebulaProcessor& p, int number, juce::LookAndFeel& menuLook)
 
 void LfoPanel::setSynced (bool synced) { rate.setSynced (synced); }
 
-void LfoPanel::resized()
-{
-    auto area = getLocalBounds().reduced (28, 24);
-    auto knobs = area.removeFromBottom (rate.height());
-    const int third = knobs.getWidth() / 3;
-    for (auto* knob : { &rate, &depth, &phase })
-        knob->setBounds (knobs.removeFromLeft (third));
-    area.removeFromBottom (34);
-    auto boxes = area.removeFromBottom (36);
-    target.setBounds (boxes.removeFromLeft ((boxes.getWidth() - 20) / 2));
-    shape.setBounds (boxes.withTrimmedLeft (20));
-}
+void LfoPanel::resized() { layOutPanel (getLocalBounds(), target, shape, { &rate, &depth, &phase }); }
 
 void LfoPanel::paint (juce::Graphics& g)
 {
-    const auto area = getLocalBounds().toFloat();
-    g.setColour (colour::panel);
-    g.fillRoundedRectangle (area, 10.0f);
-    g.setColour (colour::line);
-    g.drawRoundedRectangle (area.reduced (0.5f), 10.0f, 1.0f);
-    drawText (g, getTitle(), mediumFont (16.0f, 0.16f), colour::ink, { 28.0f, 22.0f, 200.0f, 22.0f }, juce::Justification::centredLeft);
-
-    for (const auto* box : { &target, &shape })
-        drawText (g, box->getTitle(), textFont (15.0f, 0.1f), colour::muted, box->getBounds().toFloat().translated (0.0f, -26.0f).withHeight (20.0f),
-                  juce::Justification::centredLeft);
-    drawCurve (g, area.reduced (28.0f, 0.0f).withTop (64.0f).withBottom (static_cast<float> (target.getY()) - 48.0f));
+    drawPanel (g, *this);
+    drawBoxName (g, target);
+    drawBoxName (g, shape);
+    drawCurve (g, pictureArea (*this, target));
 }
 
 // Two cycles, as the engine computes them. Off is dimmed, because nothing moves.
@@ -196,23 +222,104 @@ void LfoPanel::drawCurve (juce::Graphics& g, juce::Rectangle<float> area) const
     g.strokePath (curve, juce::PathStrokeType { 2.0f, juce::PathStrokeType::curved });
 }
 
-AdvView::AdvView (NebulaProcessor& p, juce::LookAndFeel& menuLook) : first (p, 1, menuLook), second (p, 2, menuLook)
+AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, juce::LookAndFeel& menuLook)
+    : type ("TYPE", p.parameter (id::algorithm), menuLook),
+      reverse ("REVERSE", p.parameter (id::driftReverse)),
+      reach ("REACH", p.parameter (id::driftReach), inMs, panelKnob),
+      rate ("RATE", p.parameter (id::driftRate), inHz, panelKnob),
+      wander ("WANDER", p.parameter (id::driftWander), inPercent, panelKnob)
 {
+    setTitle ("ALGORITHM");
+    reach.setSyncedParameter (p.parameter (id::driftReachNote));
+    rate.setSyncedParameter (p.parameter (id::driftRateNote));
+    reach.setModTarget (ModTarget::reach);
+    wander.setModTarget (ModTarget::wander);
+    addAndMakeVisible (type);
+    for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander })
+        addChildComponent (c);
+    wander.onChange = reach.onChange = [this] { repaint(); };
+    type.onChange = [this]
+    {
+        const bool on = juce::roundToInt (type.value()) == static_cast<int> (Algorithm::drift);
+        for (auto* c : std::initializer_list<juce::Component*> { &reverse, &reach, &rate, &wander })
+            c->setVisible (on);
+        repaint();
+    };
+    type.onChange();
+}
+
+void AlgorithmPanel::setSynced (bool shouldBeSynced)
+{
+    synced = shouldBeSynced;
+    reach.setSynced (synced);
+    rate.setSynced (synced);
+    repaint();
+}
+
+void AlgorithmPanel::showModulation (const Modulation& modulation, const MovedTargets& moved)
+{
+    reach.showModulation (modulation, moved);
+    wander.showModulation (modulation, moved);
+}
+
+void AlgorithmPanel::resized() { layOutPanel (getLocalBounds(), type, reverse, { &reach, &rate, &wander }); }
+
+void AlgorithmPanel::paint (juce::Graphics& g)
+{
+    drawPanel (g, *this);
+    drawBoxName (g, type);
+    if (reach.isVisible())
+        drawCurrents (g, pictureArea (*this, type));
+    else
+        drawText (g, "The granulator plays alone", textFont (15.0f), colour::muted, pictureArea (*this, type));
+}
+
+// Where the four currents read, over two cycles. The line at the top is POSITION, and lower is further back.
+void AlgorithmPanel::drawCurrents (juce::Graphics& g, juce::Rectangle<float> area) const
+{
+    g.setColour (colour::line);
+    g.fillRect (area.withHeight (1.0f));
+
+    const float height = reach.proportion() * area.getHeight();
+    const float spread = wander.proportion();
+    const int points = juce::roundToInt (area.getWidth());
+    for (int current = 0; current < drift::numCurrents; ++current)
+    {
+        juce::Path path;
+        for (int i = 0; i <= points; ++i)
+        {
+            const float x = static_cast<float> (i) / static_cast<float> (points);
+            const juce::Point at { area.getX() + x * area.getWidth(),
+                                   area.getY() + height * static_cast<float> (drift::currentAt (current, 2.0 * x, spread, synced).place) };
+            i == 0 ? path.startNewSubPath (at) : path.lineTo (at);
+        }
+        g.setColour (colour::accent.withAlpha (1.0f - 0.2f * static_cast<float> (current)));
+        g.strokePath (path, juce::PathStrokeType { 2.0f, juce::PathStrokeType::curved });
+    }
+}
+
+AdvView::AdvView (NebulaProcessor& p, juce::LookAndFeel& menuLook) : algorithm (p, menuLook), first (p, 1, menuLook), second (p, 2, menuLook)
+{
+    addAndMakeVisible (algorithm);
     addAndMakeVisible (first);
     addAndMakeVisible (second);
 }
 
 void AdvView::setSynced (bool synced)
 {
+    algorithm.setSynced (synced);
     first.setSynced (synced);
     second.setSynced (synced);
 }
 
 void AdvView::resized()
 {
+    constexpr int gap = 14;
     auto area = getLocalBounds().withTrimmedLeft (36).withTrimmedRight (36).withTrimmedTop (92).withTrimmedBottom (30);
-    first.setBounds (area.removeFromLeft ((area.getWidth() - 14) / 2));
-    second.setBounds (area.withTrimmedLeft (14));
+    const int width = (area.getWidth() - 2 * gap) / 3;
+    algorithm.setBounds (area.removeFromLeft (width));
+    second.setBounds (area.removeFromRight (width));
+    first.setBounds (area.reduced (gap, 0));
 }
 
 } // namespace nebula::ui

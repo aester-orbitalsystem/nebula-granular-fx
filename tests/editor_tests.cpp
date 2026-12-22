@@ -154,6 +154,64 @@ TEST_CASE ("ADV reaches every LFO setting, and every parameter has a control")
     }
 }
 
+TEST_CASE ("a control that an LFO moves shows where it is now, and keeps its own value")
+{
+    Window w;
+    const auto process = [&] (int blocks) {
+        juce::AudioBuffer<float> audio (2, 480);
+        juce::MidiBuffer midi;
+        for (int i = 0; i < blocks; ++i)
+        {
+            audio.clear();
+            w.processor.processBlock (audio, midi);
+        }
+        w.editor->showModulation();
+    };
+    const auto set = [&] (const juce::ParameterID& id, const char* text) {
+        auto& p = w.processor.parameter (id);
+        p.setValueNotifyingHost (p.getValueForText (text));
+    };
+    w.processor.prepareToPlay (48000, 480);
+    process (10);
+    CHECK (w.value ("size").live() < 0.0f);
+
+    set (nebula::id::lfo (1, "Target"), "Size");
+    set (nebula::id::lfo (1, "Shape"), "Square");
+    set (nebula::id::lfo (1, "Depth"), "50");
+    set (nebula::id::lfo (2, "Target"), "Mix");
+    set (nebula::id::lfo (2, "Shape"), "Square");
+    set (nebula::id::lfo (2, "Depth"), "-20");
+    process (10);
+    const auto& size = w.processor.parameter (nebula::id::size);
+    CHECK (w.actual (nebula::id::size) == doctest::Approx (120));
+    CHECK (size.convertFrom0to1 (w.value ("size").live()) == doctest::Approx (240).epsilon (0.01));
+    CHECK (w.value ("mix").live() == doctest::Approx (0.3));
+    CHECK (w.value ("texture").live() < 0.0f);
+    process (110);   // the second half of the cycle, at 0.5 Hz
+    CHECK (size.convertFrom0to1 (w.value ("size").live()) == doctest::Approx (60).epsilon (0.01));
+
+    // In SYNC the mark is on the note in use: 1/8 doubled is 1/4.
+    set (nebula::id::sync, "On");
+    set (nebula::id::lfo (1, "RateNote"), "4 BARS");
+    process (2);
+    const auto& note = w.processor.parameter (nebula::id::sizeNote);
+    const float moved = w.value ("size").live();
+    CHECK ((moved == doctest::Approx (note.getValueForText ("1/4")) || moved == doctest::Approx (note.getValueForText ("1/16"))));
+}
+
+TEST_CASE ("no algorithm is active at first, and choosing DRIFT shows its settings")
+{
+    Window w;
+    CHECK (w.shown (nebula::id::algorithm) == "Off");
+    CHECK_FALSE (w.control ("driftReach").isVisible());
+    w.processor.parameter (nebula::id::algorithm).setValueNotifyingHost (1.0f);
+    CHECK (w.control ("driftReach").isVisible());
+    CHECK (w.value ("driftReach").text() == "500 ms");
+    dynamic_cast<juce::Button&> (w.control ("sync")).setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.value ("driftReach").text() == "1/4");
+    CHECK (w.value ("driftRate").text() == "2 BARS");
+}
+
 TEST_CASE ("a new window opens at 100 %, which is 1080 x 540")
 {
     Window w;
@@ -216,6 +274,8 @@ TEST_CASE ("the views draw")
     w.processor.parameter (nebula::id::lfo (2, "Shape")).setValueNotifyingHost (0.5f);
     w.editor->showAdv (true);
     save ("adv");
+    w.processor.parameter (nebula::id::algorithm).setValueNotifyingHost (1.0f);
+    save ("adv-drift");
     w.editor->setWindowPercent (75);
     save ("adv-75");
     w.editor->showAdv (false);

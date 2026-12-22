@@ -22,11 +22,23 @@ inline const juce::ParameterID sizeNote { "sizeNote", 1 };
 inline const juce::ParameterID densityNote { "densityNote", 1 };
 inline const juce::ParameterID positionNote { "positionNote", 1 };
 
+inline const juce::ParameterID algorithm { "algorithm", 1 };
+inline const juce::ParameterID driftReach { "driftReach", 1 };
+inline const juce::ParameterID driftReachNote { "driftReachNote", 1 };
+inline const juce::ParameterID driftRate { "driftRate", 1 };
+inline const juce::ParameterID driftRateNote { "driftRateNote", 1 };
+inline const juce::ParameterID driftWander { "driftWander", 1 };
+inline const juce::ParameterID driftReverse { "driftReverse", 1 };
+
 // lfo is 1 or 2. For example, lfo (2, "Depth") is "lfo2Depth".
 inline juce::ParameterID lfo (int number, const char* setting) { return { "lfo" + juce::String (number) + setting, 1 }; }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
+// Where the LFOs move a control to now, from 0 to 1 on its own scale. The parameter is the one the control
+// shows: in SYNC, the one in notes.
+float movedByLfos (const juce::RangedAudioParameter&, ModTarget, bool synced, const Modulation&);
 
 // Reads the current values without locking, for the audio thread.
 class ParameterReader
@@ -60,6 +72,13 @@ private:
     const std::atomic<float>& sizeNote;
     const std::atomic<float>& densityNote;
     const std::atomic<float>& positionNote;
+    const std::atomic<float>& algorithm;
+    const std::atomic<float>& driftReach;
+    const std::atomic<float>& driftReachNote;
+    const std::atomic<float>& driftRate;
+    const std::atomic<float>& driftRateNote;
+    const std::atomic<float>& driftWander;
+    const std::atomic<float>& driftReverse;
     std::array<LfoReader, 2> lfos;
 };
 

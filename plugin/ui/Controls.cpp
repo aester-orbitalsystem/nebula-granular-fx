@@ -56,6 +56,13 @@ void Knob::paint (juce::Graphics& g)
     const float tip = juce::jlimit (0.0f, 0.982f, value < origin || value == 0.0f ? value : value - 0.018f);
     arc (tip, tip + 0.018f, colour::accentTip, style.stroke + 0.6f);
 
+    if (live() >= 0.0f)
+    {
+        const auto mark = centre.getPointOnCircumference (37.0f * unit, startAngle + sweep * live());
+        g.setColour (colour::focus);
+        g.fillEllipse (juce::Rectangle<float> { 8.0f, 8.0f }.withCentre (mark));
+    }
+
     if (style.valueAlwaysVisible || isInUse())
         drawText (g, text(), textFont (style.valueSize), colour::ink, area);
     const auto name = getLocalBounds().toFloat().withTrimmedTop (style.diameter + style.gap);
@@ -100,6 +107,11 @@ void MixSlider::paint (juce::Graphics& g)
     g.fillRoundedRectangle (0.0f, y - 2.0f, x, 4.0f, 2.0f);
     g.setColour (colour::thumb);
     g.fillEllipse (juce::Rectangle<float> { thumbSize, thumbSize }.withCentre ({ x, y }));
+    if (live() >= 0.0f)
+    {
+        g.setColour (colour::focus);
+        g.fillEllipse (juce::Rectangle<float> { 8.0f, 8.0f }.withCentre ({ 0.5f * thumbSize + live() * (area.getWidth() - thumbSize), area.getBottom() - 4.0f }));
+    }
     drawFocus (g, *this, area, 4.0f);
 }
 
@@ -222,6 +234,20 @@ void FreezeButton::paintButton (juce::Graphics& g, bool highlighted, bool)
                 box.withSizeKeepingCentre (27.0f, 27.0f), 1.5f, juce::PathStrokeType::rounded);
     drawText (g, getName(), textFont (16.0f, 0.09f), colour::ink, area.withTrimmedLeft (box.getWidth() + 14.0f), juce::Justification::centredLeft);
     drawFocus (g, *this, box, 9.0f);
+}
+
+ToggleBox::ToggleBox (const juce::String& name, juce::RangedAudioParameter& p) : PushButton (name, &p) {}
+
+void ToggleBox::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    const bool on = getToggleState();
+    g.setColour (on ? colour::accentFill : colour::field);
+    g.fillRoundedRectangle (area, 6.0f);
+    g.setColour (on ? colour::accent : highlighted ? colour::muted : colour::line);
+    g.drawRoundedRectangle (area.reduced (0.5f), 6.0f, 1.0f);
+    drawText (g, getName(), textFont (16.0f, 0.05f), on ? colour::ink : brighterWhen (highlighted, colour::muted), area);
+    drawFocus (g, *this, area, 6.0f);
 }
 
 SettingsButton::SettingsButton() : PushButton ("Settings") {}

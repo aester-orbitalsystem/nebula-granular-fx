@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Parameters.h"
 #include "Theme.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -23,6 +24,11 @@ public:
     juce::RangedAudioParameter& parameter() const { return active().parameter; }
     float proportion() const { return parameter().getValue(); }
     juce::String text() const;
+
+    // Which LFO target this control is. While an LFO moves it, live() is where to, and otherwise it is negative.
+    void setModTarget (ModTarget t) { target = t; }
+    void showModulation (const Modulation&, const std::array<bool, numModTargets>& moved);
+    float live() const { return liveValue; }
 
     // Hovered, focused or being dragged.
     bool isInUse() const;
@@ -70,6 +76,8 @@ private:
     float exact = 0.0f;                // the value before it snaps to a step
     juce::Point<float> last;
     juce::uint32 lastWheel = 0;
+    ModTarget target = ModTarget::off;
+    float liveValue = -1.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ValueControl)
 };

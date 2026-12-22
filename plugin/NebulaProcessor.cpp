@@ -61,7 +61,7 @@ void NebulaProcessor::prepareToPlay (double sampleRate, int)
 void NebulaProcessor::updateTail()
 {
     // The extra half second covers texture spread and the transposer.
-    tailSeconds = (engine.effectivePositionMs() + engine.effectiveSizeMs()) / 1000.0f + 0.5f;
+    tailSeconds = (engine.effectivePositionMs() + engine.effectiveReachMs() + engine.effectiveSizeMs()) / 1000.0f + 0.5f;
 }
 
 bool NebulaProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const

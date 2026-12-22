@@ -55,6 +55,21 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p)
     setResizeLimits (smallestWidth, smallestWidth / 2, largestWidth, largestWidth / 2);
     getConstrainer()->setFixedAspectRatio (static_cast<double> (designWidth) / designHeight);
     setSize (width, width * designHeight / designWidth);
+    startTimerHz (60);
+}
+
+void NebulaEditor::showModulation()
+{
+    MovedTargets moved {};
+    for (int i = 1; i <= 2; ++i)
+        if (processor.parameter (id::lfo (i, "Depth")).getValue() != 0.5f)
+        {
+            const auto& target = processor.parameter (id::lfo (i, "Target"));
+            moved[static_cast<std::size_t> (juce::roundToInt (target.convertFrom0to1 (target.getValue())))] = true;
+        }
+    const auto modulation = processor.visualFeed().modulation();
+    main.showModulation (modulation, moved);
+    adv.showModulation (modulation, moved);
 }
 
 void NebulaEditor::resized()

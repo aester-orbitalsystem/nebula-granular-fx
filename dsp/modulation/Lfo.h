@@ -3,6 +3,7 @@
 #include "../scheduler/NoteDivision.h"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <numbers>
 
@@ -11,6 +12,7 @@ namespace nebula
 
 enum class LfoShape { sine, triangle, rampUp, rampDown, square };
 enum class ModTarget { off, size, density, position, texture, mix, reach, wander };
+inline constexpr std::size_t numModTargets = 8;
 
 struct LfoParams
 {

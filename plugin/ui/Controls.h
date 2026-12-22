@@ -91,6 +91,14 @@ public:
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 };
 
+// An on/off parameter as a box, to stand beside a ChoiceBox.
+class ToggleBox final : public PushButton
+{
+public:
+    ToggleBox (const juce::String& name, juce::RangedAudioParameter&);
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+};
+
 class SettingsButton final : public PushButton
 {
 public:

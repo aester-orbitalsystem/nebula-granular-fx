@@ -24,11 +24,14 @@ private:
     juce::String hint;
 };
 
+using MovedTargets = std::array<bool, numModTargets>;
+
 class MainView final : public juce::Component
 {
 public:
     explicit MainView (NebulaProcessor&);
     void setSynced (bool);
+    void showModulation (const Modulation&, const MovedTargets&);
     void resized() override;
     void paint (juce::Graphics&) override;
 
@@ -54,15 +57,36 @@ private:
     Knob rate, depth, phase;
 };
 
-// For now ADV holds only what exists in the engine: the two LFOs.
+// The ORBITAL algorithm in use and its settings. DRIFT is the only one so far.
+class AlgorithmPanel final : public juce::Component
+{
+public:
+    AlgorithmPanel (NebulaProcessor&, juce::LookAndFeel& menuLook);
+    void setSynced (bool);
+    void showModulation (const Modulation&, const MovedTargets&);
+    void resized() override;
+    void paint (juce::Graphics&) override;
+
+private:
+    void drawCurrents (juce::Graphics&, juce::Rectangle<float>) const;
+
+    ChoiceBox type;
+    ToggleBox reverse;
+    Knob reach, rate, wander;
+    bool synced = false;
+};
+
+// For now ADV holds only what exists in the engine: the algorithm and the two LFOs.
 class AdvView final : public juce::Component
 {
 public:
     AdvView (NebulaProcessor&, juce::LookAndFeel& menuLook);
     void setSynced (bool);
+    void showModulation (const Modulation& m, const MovedTargets& moved) { algorithm.showModulation (m, moved); }
     void resized() override;
 
 private:
+    AlgorithmPanel algorithm;
     LfoPanel first, second;
 };
 

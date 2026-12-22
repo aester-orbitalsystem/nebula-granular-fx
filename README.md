@@ -2,7 +2,7 @@
 
 Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
 
-This is stage 5: the grain engine, SYNC, two LFOs, and a VST3 plugin with the MAIN view, the live nebula, and an ADV view that holds the LFOs. The ORBITAL algorithms come later.
+This is stage 6: the grain engine, SYNC, two LFOs, DRIFT, the first of nine ORBITAL algorithms, and a VST3 plugin with the MAIN view, the live nebula, and an ADV view.
 
 ## Build and test
 
@@ -82,15 +82,32 @@ SIZE, DENSITY and POSITION each have a second value in notes, from 1/64 to 4 BAR
 - With FREEZE, grains 60 ms or more apart repeat the same frozen moment exactly.
 - A SIZE or POSITION too long for the buffer is halved until it fits. If more than 64 grains would overlap, grains start on every second line, or every fourth, and so on.
 
+### DRIFT
+
+No algorithm is active in a new project. Choose DRIFT in ADV. Grains then take turns on four "currents". Each current is a delay that glides between POSITION and POSITION + REACH, so the past is stretched when a current moves away and tightened when it returns. Every grain still plays at normal speed, so the pitch does not move. The paths are sums of three slow waves with nothing random.
+
+| Control | FREE | SYNC |
+| --- | --- | --- |
+| REACH, how far past POSITION the currents go | 0 to 4 s | 0, then 1/64 to 4 BARS |
+| RATE, the speed of one cycle | 0.02 to 2 Hz | 1/4 to 4 BARS |
+| WANDER, how far the currents move apart | 0 to 100 % | The same |
+
+- At REACH 0 the sound is exactly the engine's own.
+- A current moves into the past at up to 90 % of real time. Above that, the engine shortens REACH, and the control still shows the value asked for.
+- In SYNC the delays move by steps of DENSITY and depend only on the place in the song. If REACH is shorter than DENSITY, the step is halved until it fits.
+- REVERSE is an experiment. Grains of a current that is moving into the past read backwards, and the limit rises to twice real time. A grain reads backwards only if its delay is at least its own length.
+
+A new algorithm changes what `GrainEngine::nextShift()` returns when a grain starts.
+
 ### Modulation
 
-Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE or MIX. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
+Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH or WANDER. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
 
 | Target | At 100% depth, in FREE | In SYNC |
 | --- | --- | --- |
 | SIZE, DENSITY | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25% depth nothing moves |
-| POSITION | From 0 to twice the value | The same, in steps of a quarter of the value |
-| TEXTURE, MIX | Up to 100 points up and down | The same |
+| POSITION, REACH | From 0 to twice the value | The same. POSITION moves in steps of a quarter of its value |
+| TEXTURE, MIX, WANDER | Up to 100 points up and down | The same |
 
 RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation. PITCH is not a target yet.
 
@@ -101,6 +118,7 @@ Grain settings are fixed when a grain starts. The output is identical at every h
 ## Layout
 
 - `dsp/core` recording buffer, FREEZE, grains, window
+- `dsp/algorithms` the ORBITAL algorithms
 - `dsp/scheduler` grain timing, the song grid and seeded random values
 - `dsp/modulation` LFOs
 - `dsp/output` global transpose, mix ramp and safety limiter

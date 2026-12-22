@@ -364,7 +364,7 @@ void main()
 }
 )glsl";
 
-// Tone mapping onto the interface background, #100C1A.
+// Tone mapping onto the interface background, #0B0812. It must be the window's own colour, or the edges show.
 inline constexpr const char* show = R"glsl(
 uniform sampler2D F;
 uniform float gain,soft;
@@ -385,7 +385,7 @@ void main()
     float l=max(c.r,max(c.g,c.b));
     float k=(1.-exp(-l*1.05))/max(l,1e-4);
     c=mix(c*k,1.-exp(-c*1.05),.45);
-    vec3 bg=vec3(16.,12.,26.)/255.;
+    vec3 bg=vec3(11.,8.,18.)/255.;
     c=bg+c*(1.-bg);
     o=vec4(c+(h(gl_FragCoord.xy)-.5)/255.,1);
 }

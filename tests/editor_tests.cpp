@@ -1,4 +1,5 @@
 #include "NebulaEditor.h"
+#include "NebulaShaders.h"
 
 #include <doctest.h>
 
@@ -583,6 +584,14 @@ TEST_CASE ("one view goes out before the other appears, and asking for the open 
     const float now = fade.adv();
     fade.go (true);
     CHECK (fade.adv() == now);
+}
+
+// The nebula fades into the window's background, so both must have exactly the same colour.
+TEST_CASE ("the nebula is drawn on the window's background")
+{
+    const auto c = colour::background;
+    const auto wanted = juce::String ("vec3 bg=vec3(") + juce::String (c.getRed()) + ".," + juce::String (c.getGreen()) + ".," + juce::String (c.getBlue()) + ".)/255.;";
+    CHECK (juce::String (nebula::visual::shaders::show).contains (wanted));
 }
 
 // The glass lets no colour of the nebula pass .34, and the panel's own tint goes over it.

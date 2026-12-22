@@ -12,7 +12,7 @@ inline constexpr int designHeight = 720;
 
 namespace colour
 {
-inline const juce::Colour background { 0xff100c1a };
+inline const juce::Colour background { 0xff0b0812 };
 inline const juce::Colour panel { 0xff130e1e };
 inline const juce::Colour glass { panel.withAlpha (0.45f) };   // over the blurred nebula
 inline const juce::Colour field { 0xff140f20 };

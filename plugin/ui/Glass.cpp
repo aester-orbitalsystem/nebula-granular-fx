@@ -18,6 +18,7 @@ const char* const blurShader = R"(#version 150
 uniform sampler2D source;
 uniform vec2 size, direction;
 out vec4 colour;
+float noise (vec2 p) { return fract (sin (dot (p, vec2 (12.9898, 78.233))) * 43758.5453) * .98 - .49; }
 void main()
 {
     vec2 at = gl_FragCoord.xy / size;
@@ -29,7 +30,8 @@ void main()
         sum += weight * texture (source, at + float (i) * direction).rgb;
         total += weight;
     }
-    colour = vec4 (sum / total, 1.);
+    // Eight bits are too few for dark gradients. Without the noise they would show as bands.
+    colour = vec4 (sum / total + noise (gl_FragCoord.xy) / 255., 1.);
 }
 )";
 
@@ -42,6 +44,7 @@ uniform int count;
 uniform float corner, open;
 uniform vec3 background;
 out vec4 colour;
+float noise (vec2 p) { return fract (sin (dot (p, vec2 (12.9898, 78.233))) * 43758.5453) * .98 - .49; }
 void main()
 {
     vec2 p = gl_FragCoord.xy, at = (p - place.xy) / place.zw;
@@ -64,8 +67,8 @@ void main()
     // Faint places are lifted a little, and no colour ever passes .34, so text stays readable whatever the nebula shows.
     float brightest = max (frosted.r, max (frosted.g, frosted.b));
     frosted *= .34 * (1. - exp (-4.6 * brightest)) / max (brightest, .001);
-    vec3 seen = mix (sharp * .62 + background * .3, frosted, glass);
-    colour = vec4 (mix (sharp, seen, open), 1.);
+    vec3 seen = mix (sharp * .62 + background * .38, frosted, glass);
+    colour = vec4 (mix (sharp, seen, open) + noise (p) / 255., 1.);
 }
 )";
 }

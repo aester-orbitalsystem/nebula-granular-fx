@@ -1,14 +1,49 @@
 # Nebula
 
-Granular audio FX by ORBITAL SYSTEM. It transforms the live input of a DAW track. It is not a synthesizer or a sample player.
+**Granular audio effect by ORBITAL SYSTEM.** Nebula takes the live sound of a track, breaks it into grains and rebuilds it as clouds, echoes, tides and halos. It is an effect: it does not play notes or samples of its own.
 
-This is stage 18: the grain engine with its GRAIN ENGINE, POSITION and SPATIAL panels, IN and OUT levels, SYNC, two LFOs, five ORBITAL algorithms (DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE), and a VST3 plugin with the MAIN view, the live nebula, an ADV view on frosted glass over that same nebula, and presets.
+![Nebula's MAIN view](docs/images/main.png)
 
-## Build and test
+> **Alpha.** Nebula works, but its sound and settings can still change between versions. Keep a copy of the projects that matter to you, and render the tracks you want to keep as they are.
 
-Needs CMake 3.22 and a C++20 compiler. CMake downloads JUCE 9.0.7 for the plugin. Add `-DNEBULA_BUILD_PLUGIN=OFF` to build only the engine and its tests, which do not use JUCE.
+## What it does
 
-On Linux, JUCE also needs these packages: `libasound2-dev libegl-dev libfreetype-dev libfontconfig1-dev libgl-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev`.
+- **MAIN**: SIZE, DENSITY, POSITION, TEXTURE, PITCH, FREEZE and MIX.
+- **ADV**: grain shape, reversed grains, memory, stretch, stereo image, levels and two LFOs.
+- **Five ORBITAL algorithms**: DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE.
+- **SYNC**: grains, movements and LFOs lock to the tempo and the bar.
+- **FREEZE**: holds an instant, or loops the last bar.
+- **A nebula drawn live** from the sound and the grains themselves.
+- **30 presets**, and a folder for your own.
+
+![Nebula's ADV view](docs/images/adv.png)
+
+The [manual](docs/manual.md) explains every control.
+
+## Install on Windows
+
+You need 64-bit Windows 10 or later, a graphics card with OpenGL 3.2 for the nebula, and a DAW that loads 64-bit VST®3 plugins. Nebula has been tested in FL Studio only, so reports from other DAWs are welcome.
+
+1. Download `Nebula-…-Windows-Setup.exe` from the [releases](../../releases).
+2. Close your DAW and run it.
+3. Windows shows **"Windows protected your PC"**, because the installer is not signed yet. Check that the file comes from this page, then choose **More info**, then **Run anyway**.
+4. Open your DAW and rescan your plugins.
+
+On some Windows 11 computers, Smart App Control blocks unsigned software with no way to continue. Nebula cannot be installed there until it is signed. Please don't turn off Windows' protection just for this.
+
+**Without the installer:** download the `.zip` and copy the `Nebula.vst3` folder into `C:\Program Files\Common Files\VST3`.
+
+**To remove it:** Windows Settings, Apps, Nebula. Your presets stay in `Documents\ORBITAL SYSTEM\Nebula\Presets`.
+
+`SHA256SUMS.txt` in each release lets you check a download: `Get-FileHash <file>` in PowerShell must print the same value.
+
+## Report a problem
+
+Open an [issue](../../issues) with your DAW and its version, your Windows version, what you did and what happened. A preset file that shows the problem helps a lot.
+
+## Build
+
+CMake 3.22 or later and a C++20 compiler. CMake downloads JUCE.
 
 ```
 cmake -B build
@@ -16,236 +51,14 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The plugin is written to `build/Nebula_artefacts/Release/VST3/Nebula.vst3`.
+The Windows releases are built on Linux with clang. The [manual](docs/manual.md#build-and-test) has the details.
 
-### Windows
+## Licence
 
-With Visual Studio installed, the commands above should work on Windows. This has not been tried yet.
+Nebula is free software under the [GNU Affero General Public License v3](LICENSE). Copyright © 2026 ORBITAL SYSTEM.
 
-The Windows plugin is currently built on Linux with clang. JUCE does not support MinGW, so this uses Microsoft's own libraries, which [xwin](https://github.com/Jake-Shadle/xwin) downloads once you accept Microsoft's licence terms. `cmake/windows-from-linux.cmake` explains the setup.
+It uses [JUCE](https://github.com/juce-framework/JUCE) (AGPLv3), [Signalsmith Stretch and Linear](https://github.com/Signalsmith-Audio/signalsmith-stretch) (MIT), and the fonts [Inter](https://github.com/rsms/inter) and [Gilda Display](https://github.com/etunni/gilda-display) (SIL Open Font License 1.1). The tests use [doctest](https://github.com/doctest/doctest) and [dr_wav](https://github.com/mackron/dr_libs), and a [trumpet recording](tests/audio/CREDITS.md) under CC BY 4.0. Each release includes every licence in `THIRD-PARTY-NOTICES.txt`.
 
-```
-cmake -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/windows-from-linux.cmake -DNEBULA_WINSDK=/path/to/winsdk
-cmake --build build-win
-```
+<img src="docs/images/vst-compatible.png" alt="VST compatible" width="110">
 
-The tests and `nebula-render` run under Wine. The plugin's window hangs under Wine 9, because JUCE waits for `IDXGIOutput::WaitForVBlank`, which Wine does not implement. Use `pluginval --skip-gui-tests` there. Set `LANG=C.UTF-8`, or Wine cannot create file names with accents and a preset test fails. To see the window in Wine, build against a copy of JUCE where `juce_VBlank_windows.cpp` sleeps for 16 ms instead of that call, and run `nebula-preview sound.wav software`.
-
-## Listen to it
-
-`nebula-render` processes a WAV file the way a DAW would. Run it without arguments to list the options.
-
-```
-build/nebula-render guitar.wav out.wav --size 180 --density 10 --position 150 --texture 0.7 --mix 0.8
-```
-
-## Look at it
-
-`nebula-preview` opens the plugin's window and plays a WAV file through it silently, in real time. It takes parameter values too.
-
-```
-build/nebula-preview guitar.wav size=500 freeze=On
-```
-
-In the window, dragging up or down turns a ring, 600 design pixels for its whole range, Shift makes it 4.5 times finer, a notch of the wheel moves it by 1.5 % or by one note, and double-click resets. Right-click opens the host's own menu for that parameter, if it has one. The gear sets the window size and the nebula's quality, both saved with the project, and its menu shows how many pictures a second the nebula draws. The nebula draws in its own OpenGL 3.2 area. If the computer cannot offer that, the area stays plain and everything else works.
-
-When the plugin's window first opens, a light draws the logo's orbit and the nebula unrolls behind it. This happens once each time the plugin is loaded: `NebulaProcessor::nebulaOpening` remembers it, because hosts make the window again at any time. A window that opens later shows the nebula at once, in the same form. Without sound the nebula stays, calmer, at 40 % of its presence. `nebula-preview` shows both with `silent` and `reopen=11`.
-
-In ADV, the header says in one line what the control under the mouse does, or the item under it in a menu. The lines are in `plugin/ui/Hints.cpp`. A new parameter or menu choice needs one, and a test checks that each is there and fits.
-
-In ADV the same nebula goes on behind the panels. `plugin/ui/Glass` takes its finished picture, leaves it where it is, and blurs and limits it where a panel lies, so text keeps a contrast of at least 4.5 to 1. It does not depend on how the nebula is drawn. The controls of both views are children of `NebulaView`, and JUCE paints them over the picture. `plugin/ui/ViewFade` times the change from one view to the other.
-
-The audio thread sends the nebula three things through `dsp/telemetry/VisualFeed.h`: the finished sound, every grain that starts, and the current values after modulation. It never waits, and while the nebula is hidden it sends only the values, so that they are right when it opens.
-
-## Presets
-
-The name in the header opens the presets, in place of MAIN's controls. FACTORY is built into the plugin. ARTIST lists everyone's own presets, by artist.
-
-- SAVE asks for a name and an artist, and writes `Documents/ORBITAL SYSTEM/Nebula/Presets/Artist/<artist>/<name>.nebula`. When that preset exists, the button reads REPLACE.
-- SHOW IN FOLDER shows the current preset's file, or the presets folder. To share a preset, send its file. A file received can go anywhere in the presets folder; the list is read again each time it opens.
-- A preset holds every setting of MAIN and ADV except whether FREEZE is pressed. The window's size and the nebula's quality are not part of it.
-- The file is JSON: numbers as the plugin shows them, choices by name. A setting that it does not name takes its default value, so older presets keep their sound when Nebula gains settings. A choice's name in the plugin must therefore never change.
-- The project stores the current preset too. A dot beside the name means that a setting has moved since.
-
-To build presets into the plugin, put their files in `assets/presets/Factory/<group>/` or `assets/presets/Artist/<artist>/` and build again. A person's own file replaces a built-in preset of the same artist and name. Then check them:
-
-```
-build/nebula-presets all guitar.wav ambient.wav
-```
-
-It prints how much louder each preset is than the dry sound. The Factory presets are set to about -2.5 dB with their own OUT level. MIX is at 100 % in all but Thin Air, Echo of a Bar and Yesterday, which need the dry sound.
-
-## Controls
-
-| Control | What it does now |
-| --- | --- |
-| SIZE | Grain length, 5 to 4000 ms |
-| DENSITY | Average number of overlapping grains, 0.1 to 256, with at most 128 sounding |
-| POSITION | How far back in time grains start |
-| PITCH | Transposes the whole processed sound. Grains have no pitch of their own, and the dry signal is never transposed |
-| FREEZE | Holds the moment heard when it is pressed, or repeats the last bar. A menu in ADV chooses. Recording continues, so release returns to the live input |
-| TEXTURE | Irregular timing, up to 1.5 s of extra delay, varied grain lengths and levels, and stereo spread |
-| SPREAD, JITTER, RANGE | Parts of TEXTURE on their own: stereo place; uneven lengths, levels and starts; and how much further back than POSITION grains read. TEXTURE adds to all three |
-| ROAM | The place where grains read moves slowly by itself, by up to 2 s in FREE and 1 bar in SYNC. It is not random. FREEZE on HOLD stops it |
-| WIDTH, PAN, MONO LOW | The stereo image of the processed sound. PAN folds one side into the other, so nothing is lost. MONO LOW centres everything below it |
-| IN, OUT | Level before the recording and the dry signal, and after MIX. The lowest place is silence. While either is above 0 dB, a limiter keeps the output below full scale |
-| SHAPE | The window of each grain, from a swell (-100 %) through even (0) to a sharp attack (100 %) |
-| REVERSE | Share of the grains that read their excerpt from its end to its start |
-| MEMORY | How much of the grains is recorded again. Each pass is softer, darker and more diffuse. The return pauses while frozen |
-| STRETCH | How much slower the reading point moves than the input. RETURN sets when it comes back to the present: a time, or a note length in SYNC. FREEZE holds the moment it had reached |
-| MIX | Dry to wet |
-| SYNC | Starts grains on the song's grid. See below |
-
-Two controls set a minimum delay, and `effectivePositionMs()` reports the value in use:
-
-- PITCH needs about 150 ms, unless it is at 0. The transposer switches off two seconds after returning to 0.
-- FREEZE needs one grain length, because a frozen grain must end before the freeze point.
-
-Frozen grains all read the same short moment. Each one is moved by up to 20 ms so that it continues the wave of the one before it. Otherwise they cancel each other, and a held chord turns rough. With SYNC, grains 60 ms or more apart move only where they would clearly cancel, so their rhythm stays exact.
-
-With LOOP BAR, FREEZE repeats the last bar before the press, with a 20 ms crossfade. A second recording writes that bar again and again, and grains read it as they read the live input. So the sound is the same as if the bar were played again, with every setting and algorithm. The length comes from the song's tempo and time signature when FREEZE is pressed, or 120 BPM in 4/4 without a host tempo. MEMORY's return pauses. The menu can change while frozen: from HOLD it repeats the bar before the held moment, and from LOOP BAR it holds the moment reached.
-
-### SYNC
-
-SIZE, DENSITY, POSITION and RANGE each have a second value in notes, from 1/64 to 4 BARS, with dotted (D) and triplet (T) notes from 1/32 to 1/2. SYNC chooses which set is in use, so switching it never loses a setting. PITCH, TEXTURE and MIX stay continuous.
-
-- DENSITY becomes the time from one grain to the next. When SIZE is shorter than DENSITY, there is silence between grains and a clear rhythm.
-- Grains follow the song position, so they stay on the grid through loops, jumps and tempo changes. Bars follow the time signature.
-- When the song is stopped, the grid continues at the last tempo. Without a tempo from the host, it uses 120 BPM in 4/4.
-- TEXTURE goes back by up to four whole steps of DENSITY and changes level and stereo place, but not when grains start or how long they are.
-- RANGE goes back by whole steps too. JITTER itself makes lengths uneven, but not starts.
-- ROAM moves by whole steps and repeats every 8 bars.
-- With PITCH in use, grains start early to make up for the transposer's delay. The first grain after pressing play can be late by up to 150 ms.
-- With FREEZE on HOLD, grains 60 ms or more apart repeat the same frozen moment.
-- A SIZE or POSITION too long for the buffer is halved until it fits. If more than 64 grains would overlap, grains start on every second line, or every fourth, and so on.
-
-### DRIFT
-
-No algorithm is active in a new project. Choose DRIFT in ADV. Grains then take turns on four "currents". Each current is a delay that glides between POSITION and POSITION + REACH, so the past is stretched when a current moves away and tightened when it returns. Every grain still plays at normal speed, so the pitch does not move. The paths are sums of three slow waves with nothing random.
-
-| Control | FREE | SYNC |
-| --- | --- | --- |
-| REACH, how far past POSITION the currents go | 0 to 4 s | 0, then 1/64 to 4 BARS |
-| RATE, the speed of one cycle | 0.02 to 2 Hz | 1/4 to 4 BARS |
-| WANDER, how far the currents move apart | 0 to 100 % | The same |
-
-- At REACH 0 the sound is exactly the engine's own.
-- A current moves into the past at up to 90 % of real time. Above that, the engine shortens REACH, and the control still shows the value asked for.
-- In SYNC the delays move by steps of DENSITY and depend only on the place in the song. If REACH is shorter than DENSITY, the step is halved until it fits.
-- REVERSE is an experiment. Grains of a current that is moving into the past read backwards, and the limit rises to twice real time. A grain reads backwards only if its delay is at least its own length.
-
-### ORBIT
-
-Choose ORBIT in ADV. Grains are shared between three satellites that circle in front of the listener, from left to right and from close to far. A far satellite is up to 9 dB quieter, and darker. Each reads its own moment: the inner one at POSITION, the middle one GAP further back, the outer one two GAPs back. A grain moves with its satellite while it plays.
-
-| Control | FREE | SYNC |
-| --- | --- | --- |
-| RADIUS, the size of the orbits | 0 to 100 % | The same |
-| RATE, one turn of the outer satellite | 0.02 to 2 Hz | 1/4 to 4 BARS |
-| GAP, the time between two satellites | 0 to 2 s | 0, then 1/64 to 4 BARS |
-| RESONANCE, how fast they turn for each other | 1:1:1, 1:2:4 or 2:3:4 | The same |
-| PLAY, which satellites get a grain | Always in turn | In turn from the start of each bar (3-3-2 for eighth notes in 4/4), or all three on every line |
-
-- At RADIUS 0 and GAP 0 the sound is exactly the engine's own.
-- Two satellites playing the same held note could cancel each other. Where the sound repeats clearly, the engine moves what a satellite reads by up to 12 ms to bring them into phase, and lowers their level as for one sound.
-- MEMORY records the grains before they are placed, so what returns does not lean to one side.
-- In mono the turning from left to right is lost, and close and far remain.
-
-### HALO
-
-Choose HALO in ADV. The engine measures the spectrum of the summed grains and plays it again as long grains without an attack. The notes keep their pitch, and nothing is added above or below them.
-
-| Control | FREE | SYNC |
-| --- | --- | --- |
-| GLOW, from the grains alone to the halo alone | 0 to 100 % | The same |
-| DIFFUSE, how far each note spreads | 0 to 100 %, about two semitones to each side | The same |
-| BLOOM, how long the halo takes to die away | 0.2 to 20 s | 1/8 to 4 BARS |
-| TINT, a darker or brighter halo | -100 to +100 % | The same |
-
-- At GLOW 0 the sound is exactly the engine's own.
-- The halo opens about a third of a second after a grain. It adds no latency for the host.
-- MEMORY records the grains before the halo, so the halo is never fed back.
-- One spectrum takes a few buffers to compute. `HaloMixer` spreads that work evenly, so no buffer has to carry it all.
-
-### TIDE
-
-Choose TIDE in ADV. The engine keeps up to eight seconds of the spectrum of the summed grains, and each region of the spectrum reads its own moment of it. A wave travels from the lows to the highs and moves those moments.
-
-| Control | FREE | SYNC |
-| --- | --- | --- |
-| FLOW, how far back the crest of the wave reads | 0 to 2000 ms | 0, or a note length |
-| RATE, the speed of the wave | 0.02 to 2 Hz | One cycle, in notes |
-| SWELL, how much the crest rises and the trough falls | 0 to 100 %, up to 9 dB each way | The same |
-| WAVES, how many waves fit between the lows and the highs | 0.5 to 4 | The same |
-
-- With FLOW and SWELL both at 0, the sound is exactly the engine's own.
-- The spectrum takes 96 ms at 48 kHz. Grains start that much earlier to make up for it, so TIDE adds no latency for the host. When POSITION is below 96 ms the sound comes late by the difference. FREEZE and the change of algorithm are heard about 0.1 s later.
-- SWELL moves energy between regions and keeps the total.
-- The bins of one partial move together, and an attack keeps its own phases.
-- MEMORY records the grains before the wave, so the wave is never fed back.
-- `dsp/spectrum` holds the Fourier transform and the work splitting that HALO and TIDE share.
-
-### AFTERIMAGE
-
-Choose AFTERIMAGE in ADV. At a steady pace the engine takes an image of the sound: the loudest 200 ms since the last one, which small grains then keep playing. Up to eight images pile up, each at its own place in the stereo field and fading at its own pace. They step back while there is playing and come forward in the gaps.
-
-| Control | FREE | SYNC |
-| --- | --- | --- |
-| EXPOSE, the strength of the images | 0 to 100 % | The same |
-| RATE, how often an image is taken | 0.1 to 4 Hz | A note length, from 1/8 |
-| LINGER, how long an image is clearly heard | 0.5 to 30 s | 1/4 to 8 BARS |
-| BLUR, how much an image darkens and dissolves with age | 0 to 100 % | The same |
-
-- With EXPOSE at 0, the sound is exactly the engine's own.
-- After LINGER an image is 30 dB down, times a pace between half and double. When a ninth image comes, the faintest one leaves.
-- An image is a copy, so it outlives the recording. Near silence leaves no image.
-- Its grains last as long as SIZE, between 100 and 250 ms. Each is moved by up to 20 ms to continue the wave of the last one, until the image is half dissolved.
-- The place and the pace come from the image's number. In SYNC that number follows the song, so a loop in the DAW repeats them.
-- FREEZE on HOLD takes no image and lets none fade. On LOOP BAR they go on.
-- MEMORY does not record the images.
-
-A new algorithm changes what `GrainEngine::nextShift()` returns when a grain starts. `OrbitMixer`, `HaloMixer`, `TideMixer` and `AfterimageMixer` are examples that also change the sound afterwards.
-
-### Modulation
-
-Two LFOs each move one target: SIZE, DENSITY, POSITION, TEXTURE, MIX, REACH, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GAP, GLOW, DIFFUSE, TINT, FLOW, SWELL, WAVES, EXPOSE, BLUR, SPREAD, JITTER, RANGE, ROAM, WIDTH or PAN. A control that an LFO moves keeps showing its own value, and a small dot shows where it is now. Both can move the same one, and then they add up. A negative DEPTH turns the movement upside down.
-
-| Target | At 100% depth, in FREE | In SYNC |
-| --- | --- | --- |
-| SIZE, DENSITY | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25% depth nothing moves |
-| POSITION, RANGE, REACH, GAP, FLOW, WAVES | From 0 to twice the value, within the control's range | The same. POSITION, RANGE, GAP and FLOW move in steps of a quarter of their value |
-| TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL, EXPOSE, BLUR, SPREAD, JITTER, ROAM, WIDTH, PAN | Up to 100 points up and down | The same |
-
-RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation. PITCH is not a target yet.
-
-## Timing
-
-Grain settings are fixed when a grain starts. The output is identical at every host buffer size. With PITCH in use, the transposer's rounding depends on the buffer size. On some sounds this later turns the phase of some partials, with levels within 1 dB in the tests.
-
-## Layout
-
-- `dsp/core` recording buffer, FREEZE, grains, window
-- `dsp/algorithms` the ORBITAL algorithms
-- `dsp/spectrum` Fourier transform and work splitting for HALO and TIDE
-- `dsp/scheduler` grain timing, the song grid and seeded random values
-- `dsp/modulation` LFOs
-- `dsp/output` global transpose, stereo image, level ramps and safety limiter
-- `dsp/telemetry` what the engine reports to the nebula and to ADV
-- `plugin` VST3 plugin, built with JUCE. `plugin/ui` holds the views and controls, with every colour and font in `Theme`
-- `visual` the nebula, in C++ and OpenGL without JUCE. See its own README
-- `assets/presets` the presets built into the plugin
-- `assets/fonts` Inter and Gilda Display, built into the plugin
-- `tools/render` command-line renderer
-- `tools/presets` measures how loud each preset is
-- `tools/preview` the plugin's window without a DAW
-- `tests` engine and plugin tests, plus a renderer test on a real recording
-
-## Third-party code
-
-- [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) and Linear (MIT) do the transposing. Their licences are in `third_party/licenses`.
-- [JUCE](https://github.com/juce-framework/JUCE) (AGPLv3 or commercial) is used by the plugin.
-- [Inter](https://github.com/rsms/inter) and Gilda Display (SIL Open Font License 1.1). Their licences are in `assets/fonts`.
-- `doctest` (MIT) is used by the tests and `dr_wav` (public domain or MIT-0) by the renderer.
-
-The licence for Nebula's own code has not been chosen yet.
+VST is a registered trademark of Steinberg Media Technologies GmbH.

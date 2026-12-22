@@ -38,6 +38,9 @@ public:
 protected:
     float dragged (juce::Point<float> distance) const override;
     float clicked (juce::Point<float>) const override;
+
+private:
+    float travel() const;
 };
 
 // Shows the current choice of a parameter and opens a menu of the others.

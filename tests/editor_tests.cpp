@@ -118,14 +118,14 @@ TEST_CASE ("in SYNC the rings move the notes and keep the free values")
     CHECK (w.value ("lfo2Rate").text() == "0.50 Hz");
 }
 
-TEST_CASE ("MIX jumps to a click and follows the drag, but grabbing its thumb does not move it")
+TEST_CASE ("MIX jumps to a click and follows the drag, but grabbing its end does not move it")
 {
     Window w;
     auto& mix = w.control ("mix");
     const auto width = static_cast<float> (mix.getWidth());
     Window::drag (mix, { width / 2 + 5, 12 }, { 0, 0 });
     CHECK (w.actual (nebula::id::mix) == doctest::Approx (50));
-    Window::drag (mix, { 9 + (width - 18) * 0.25f, 12 }, { (width - 18) * 0.5f, 0 });
+    Window::drag (mix, { 10 + (width - 20) * 0.25f, 12 }, { (width - 20) * 0.5f, 0 });
     CHECK (w.actual (nebula::id::mix) == doctest::Approx (75).epsilon (0.01));
 }
 
@@ -415,7 +415,7 @@ TEST_CASE ("the views draw")
     w.editor->showAdv (false);
     save ("main-75");
     w.processor.parameter (nebula::id::sync).setValueNotifyingHost (0.0f);
-    for (const auto& [id, place] : { std::pair { &nebula::id::size, 0.02f }, std::pair { &nebula::id::density, 0.45f }, std::pair { &nebula::id::texture, 1.0f } })
+    for (const auto& [id, place] : { std::pair { &nebula::id::size, 0.02f }, std::pair { &nebula::id::density, 0.45f }, std::pair { &nebula::id::texture, 1.0f }, std::pair { &nebula::id::mix, 0.12f } })
         w.processor.parameter (*id).setValueNotifyingHost (place);
     w.editor->setWindowPercent (100);
     save ("main-range");

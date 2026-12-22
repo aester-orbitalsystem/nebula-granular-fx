@@ -17,6 +17,9 @@ void strokeIcon (juce::Graphics& g, const char* svg, juce::Rectangle<float> area
                   juce::AffineTransform::scale (scale).translated (area.getTopLeft()));
 }
 
+// From white to violet along a control's travel.
+juce::Colour valueColour (float travelled) { return colour::ringLow.interpolatedWith (colour::accent, travelled); }
+
 juce::Colour brighterWhen (bool highlighted, juce::Colour c) { return highlighted ? c.brighter (0.25f) : c; }
 }
 
@@ -55,9 +58,8 @@ void Knob::paint (juce::Graphics& g)
     const float origin = style.fromCentre ? 0.5f : 0.0f;
     if (std::abs (value - origin) > 0.002f)
     {
-        // From white to violet along its travel.
         const float travelled = std::abs (value - origin) / (style.fromCentre ? 0.5f : 1.0f);
-        arc (juce::jmin (origin, value), juce::jmax (origin, value), colour::ringLow.interpolatedWith (colour::accent, travelled));
+        arc (juce::jmin (origin, value), juce::jmax (origin, value), valueColour (travelled));
     }
 
     if (live() >= 0.0f)
@@ -85,36 +87,36 @@ MixSlider::MixSlider (juce::RangedAudioParameter& p)
 
 namespace
 {
-constexpr float thumbSize = 18.0f;
+constexpr float barThickness = ringThickness * 104.0f;   // like the rings of MAIN
+constexpr float barMargin = 10.0f;                       // from the control's edge to the ends of its travel
+constexpr float grip = 9.0f;
 }
 
-float MixSlider::dragged (juce::Point<float> distance) const
-{
-    return distance.x / juce::jmax (1.0f, static_cast<float> (getWidth()) - thumbSize);
-}
+float MixSlider::travel() const { return juce::jmax (1.0f, static_cast<float> (getWidth()) - 2.0f * barMargin); }
+float MixSlider::dragged (juce::Point<float> distance) const { return distance.x / travel(); }
 
 float MixSlider::clicked (juce::Point<float> p) const
 {
-    const float travel = juce::jmax (1.0f, static_cast<float> (getWidth()) - thumbSize);
-    const float place = juce::jlimit (0.0f, 1.0f, (p.x - 0.5f * thumbSize) / travel);
-    // Grabbing the thumb off its centre must not move it.
-    return std::abs (place - proportion()) * travel <= 0.5f * thumbSize ? -1.0f : place;
+    const float place = juce::jlimit (0.0f, 1.0f, (p.x - barMargin) / travel());
+    // Grabbing the end of the bar beside its exact place must not move it.
+    return std::abs (place - proportion()) * travel() <= grip ? -1.0f : place;
 }
 
 void MixSlider::paint (juce::Graphics& g)
 {
     const auto area = getLocalBounds().toFloat();
-    const float x = 0.5f * thumbSize + proportion() * (area.getWidth() - thumbSize), y = area.getCentreY();
-    g.setColour (colour::track);
-    g.fillRoundedRectangle (0.0f, y - 2.0f, area.getWidth(), 4.0f, 2.0f);
-    g.setColour (colour::accent);
-    g.fillRoundedRectangle (0.0f, y - 2.0f, x, 4.0f, 2.0f);
-    g.setColour (colour::thumb);
-    g.fillEllipse (juce::Rectangle<float> { thumbSize, thumbSize }.withCentre ({ x, y }));
+    const auto bar = [&] (float to, juce::Colour c)
+    {
+        g.setColour (c);
+        g.fillRoundedRectangle (barMargin - 0.5f * barThickness, area.getCentreY() - 0.5f * barThickness, to * travel() + barThickness, barThickness, 0.5f * barThickness);
+    };
+    bar (1.0f, colour::ring);
+    if (proportion() > 0.002f)
+        bar (proportion(), valueColour (proportion()));
     if (live() >= 0.0f)
     {
         g.setColour (colour::focus);
-        g.fillEllipse (juce::Rectangle<float> { 8.0f, 8.0f }.withCentre ({ 0.5f * thumbSize + live() * (area.getWidth() - thumbSize), area.getBottom() - 4.0f }));
+        g.fillEllipse (juce::Rectangle<float> { 8.0f, 8.0f }.withCentre ({ barMargin + live() * travel(), area.getBottom() - 4.0f }));
     }
     drawFocus (g, *this, area, 4.0f);
 }

@@ -173,7 +173,7 @@ void MainView::resized()
     for (int i = 0; i < knobs.size(); ++i)
         knobs[i]->setBounds (juce::roundToInt (236.0f + 242.5f * static_cast<float> (i)) - width / 2, 432, width, knobs[i]->height());
     freeze.setBounds (150, 618, 150, 48);
-    mix.setBounds (312, 630, 886, 24);
+    mix.setBounds (302, 628, 898, 28);
 }
 
 void MainView::paint (juce::Graphics& g)

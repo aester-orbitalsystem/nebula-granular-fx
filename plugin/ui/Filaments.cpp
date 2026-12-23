@@ -1,5 +1,7 @@
 #include "Filaments.h"
 
+#include <bit>
+
 namespace nebula::ui
 {
 
@@ -17,6 +19,14 @@ float paceOf (int thread)
     const float x = 43758.5f * std::sin (12.9898f * static_cast<float> (thread + 1));
     return 0.6f + 0.8f * (x - std::floor (x));
 }
+}
+
+void Filaments::add (Light& to, const Light& from, float amount)
+{
+    to.red += amount * from.red;
+    to.green += amount * from.green;
+    to.blue += amount * from.blue;
+    to.alpha += amount * from.alpha;
 }
 
 std::array<float, 3> Filaments::colourOf (float height, float brightness)
@@ -74,7 +84,14 @@ float Filaments::levelAt (int thread, float valuesAgo) const
 
 void Filaments::drawThreads (float scale, bool inColour, float width, float height)
 {
-    constexpr std::array<float, 3> thicknesses { 0.9f, 2.4f, 6.0f };
+    // Three lines over each other. With an empty fourth, the compiler can use vector instructions.
+    constexpr std::array<float, 4> thicknesses { 0.9f, 2.4f, 6.0f, 0.0f };
+    std::array<float, 4> furthest, most;   // how far each one shines from its middle, and how much
+    for (std::size_t i = 0; i < thicknesses.size(); ++i)
+    {
+        furthest[i] = 0.5f * thicknesses[i] * scale + 0.5f;
+        most[i] = std::min (1.0f, thicknesses[i] * scale);
+    }
     const float sinceNewest = 1.0f - untilNext / secondsPerValue;
     const auto t = static_cast<float> (std::fmod (time, 20.0 * juce::MathConstants<double>::twoPi / 0.05));   // both waves close there
     for (int thread = 0; thread < numThreads; ++thread)
@@ -110,43 +127,41 @@ void Filaments::drawThreads (float scale, bool inColour, float width, float heig
             const auto& b = *(&a + 1);
             const auto between = [part] (float from, float to) { return from + (to - from) * part; };
             const std::array<float, 3> colour { between (a.colour[0], b.colour[0]), between (a.colour[1], b.colour[1]), between (a.colour[2], b.colour[2]) };
-            const std::array<float, 3> alpha { between (a.alpha[0], b.alpha[0]), between (a.alpha[1], b.alpha[1]), between (a.alpha[2], b.alpha[2]) };
-            const float middle = (glowRoom + y) * scale - 0.5f, reach = (0.5f * thicknesses.back() * scale + 0.5f) / across;
-            for (int row = std::max (0, static_cast<int> (std::ceil (middle - reach))); row <= std::min (rows - 1, static_cast<int> (middle + reach)); ++row)
+            const std::array<float, 4> alpha { between (a.alpha[0], b.alpha[0]), between (a.alpha[1], b.alpha[1]), between (a.alpha[2], b.alpha[2]), 0.0f };
+            const float middle = (glowRoom + y) * scale - 0.5f, reach = furthest[2] / across;
+            const Light light { colour[0], colour[1], colour[2], 255.0f };
+            const int top = std::max (0, static_cast<int> (std::ceil (middle - reach))), bottom = std::min (rows - 1, static_cast<int> (middle + reach));
+            for (int row = top; row <= bottom; ++row)
             {
                 const float away = std::abs (static_cast<float> (row) - middle) * across;
-                float light = 0.0f;
-                for (std::size_t i = 0; i < thicknesses.size(); ++i)
-                    light += alpha[i] * juce::jlimit (0.0f, std::min (1.0f, thicknesses[i] * scale), 0.5f * thicknesses[i] * scale + 0.5f - away);
-                auto& pixel = lights[static_cast<std::size_t> (row * columns + column)];
-                pixel.red += light * colour[0];
-                pixel.green += light * colour[1];
-                pixel.blue += light * colour[2];
-                pixel.alpha += light * 255.0f;
+                std::array<float, 4> amounts;
+                for (std::size_t i = 0; i < amounts.size(); ++i)
+                    amounts[i] = alpha[i] * std::min (most[i], std::max (0.0f, furthest[i] - away));
+                const float amount = amounts[0] + amounts[1] + amounts[2];
+                add (lights[static_cast<std::size_t> (row * columns + column)], light, amount);
             }
         }
     }
 }
 
-// Adds a blurred copy, and the curtains of AURORA. Both are made in small, where it is much quicker and looks the same.
-void Filaments::addGlow (float scale)
+// A blurred copy, and the curtains of AURORA. Both are made in small, where it is much quicker and looks the same.
+void Filaments::makeGlow (float scale)
 {
-    const int cell = std::max (1, juce::roundToInt (2.5f * scale));
-    const int across = (columns + cell - 1) / cell, down = (rows + cell - 1) / cell;
+    cell = std::max (1, juce::roundToInt (2.5f * scale));
+    across = (columns + cell - 1) / cell;
+    down = (rows + cell - 1) / cell;
     glow.assign (static_cast<std::size_t> (across * down), {});
     const float share = 1.0f / static_cast<float> (cell * cell);
-    const auto add = [] (Light& to, const Light& from, float amount)
-    {
-        to.red += amount * from.red;
-        to.green += amount * from.green;
-        to.blue += amount * from.blue;
-        to.alpha += amount * from.alpha;
-    };
     // Like a screen, a pixel holds no more light than white.
     const auto held = [] (const Light& l) { return Light { std::min (255.0f, l.red), std::min (255.0f, l.green), std::min (255.0f, l.blue), std::min (255.0f, l.alpha) }; };
     for (int y = 0; y < rows; ++y)
-        for (int x = 0; x < columns; ++x)
-            add (glow[static_cast<std::size_t> (y / cell * across + x / cell)], held (lights[static_cast<std::size_t> (y * columns + x)]), share);
+    {
+        const auto* light = lights.data() + y * columns;
+        auto* sum = glow.data() + y / cell * across;
+        for (int x = 0; x < columns; x += cell, ++sum)
+            for (int i = 0; i < std::min (cell, columns - x); ++i)
+                add (*sum, held (*light++), share);
+    }
 
     curtains.assign (glow.size(), {});
     if (aurora.width > 0.0f)
@@ -164,38 +179,49 @@ void Filaments::addGlow (float scale)
     float total = 0.0f;
     for (std::size_t i = 0; i < weights.size(); ++i)
         total += (i == 0 ? 1.0f : 2.0f) * (weights[i] = std::exp (-0.5f * juce::square (static_cast<float> (i) / spread)));
+    for (float& weight : weights)
+        weight /= total;
     for (const auto& [stepX, stepY] : { std::pair { 1, 0 }, std::pair { 0, 1 } })
     {
         blurred.assign (glow.size(), {});
         for (int y = 0; y < down; ++y)
             for (int x = 0; x < across; ++x)
-                for (int i = -6; i <= 6; ++i)
-                {
-                    const int fromX = x + i * stepX, fromY = y + i * stepY;
-                    if (fromX >= 0 && fromX < across && fromY >= 0 && fromY < down)
-                        add (blurred[static_cast<std::size_t> (y * across + x)], glow[static_cast<std::size_t> (fromY * across + fromX)], weights[static_cast<std::size_t> (std::abs (i))] / total);
-                }
+            {
+                const int place = stepX > 0 ? x : y, size = stepX > 0 ? across : down;
+                const auto here = static_cast<std::size_t> (y * across + x);
+                for (int i = std::max (-6, -place); i <= std::min (6, size - 1 - place); ++i)
+                    add (blurred[here], glow[here + static_cast<std::size_t> (i * (stepX + stepY * across))], weights[static_cast<std::size_t> (std::abs (i))]);
+            }
         std::swap (glow, blurred);
     }
 
     constexpr float strength = 0.65f;
     for (std::size_t i = 0; i < glow.size(); ++i)
         add (curtains[i], glow[i], strength);
-    for (int y = 0; y < rows; ++y)
+    places.resize (static_cast<std::size_t> (columns));
+    for (int x = 0; x < columns; ++x)
+        places[static_cast<std::size_t> (x)] = between (x, across);
+}
+
+Filaments::Between Filaments::between (int pixel, int numCells) const
+{
+    const float in = juce::jlimit (0.0f, static_cast<float> (numCells - 1), (static_cast<float> (pixel) + 0.5f) / static_cast<float> (cell) - 0.5f);
+    const int first = std::min (static_cast<int> (in), std::max (0, numCells - 2));
+    return { first, std::min (first + 1, numCells - 1), in - static_cast<float> (first) };
+}
+
+void Filaments::addGlowTo (int row)
+{
+    const auto [top, bottom, partY] = between (row, down);
+    const Light *above = curtains.data() + top * across, *below = curtains.data() + bottom * across;
+    auto* pixel = lights.data() + row * columns;
+    for (const auto& [left, right, partX] : places)
     {
-        const float inY = juce::jlimit (0.0f, static_cast<float> (down - 1), (static_cast<float> (y) + 0.5f) / static_cast<float> (cell) - 0.5f);
-        const int top = std::min (static_cast<int> (inY), std::max (0, down - 2)), bottom = std::min (top + 1, down - 1);
-        for (int x = 0; x < columns; ++x)
-        {
-            const float inX = juce::jlimit (0.0f, static_cast<float> (across - 1), (static_cast<float> (x) + 0.5f) / static_cast<float> (cell) - 0.5f);
-            const int left = std::min (static_cast<int> (inX), std::max (0, across - 2)), right = std::min (left + 1, across - 1);
-            const float partX = inX - static_cast<float> (left), partY = inY - static_cast<float> (top);
-            auto& pixel = lights[static_cast<std::size_t> (y * columns + x)];
-            add (pixel, curtains[static_cast<std::size_t> (top * across + left)], (1.0f - partX) * (1.0f - partY));
-            add (pixel, curtains[static_cast<std::size_t> (top * across + right)], partX * (1.0f - partY));
-            add (pixel, curtains[static_cast<std::size_t> (bottom * across + left)], (1.0f - partX) * partY);
-            add (pixel, curtains[static_cast<std::size_t> (bottom * across + right)], partX * partY);
-        }
+        add (*pixel, above[left], (1.0f - partX) * (1.0f - partY));
+        add (*pixel, above[right], partX * (1.0f - partY));
+        add (*pixel, below[left], (1.0f - partX) * partY);
+        add (*pixel, below[right], partX * partY);
+        ++pixel;
     }
 }
 
@@ -208,21 +234,27 @@ void Filaments::draw (juce::Graphics& g, juce::Rectangle<float> area, bool inCol
     lights.assign (static_cast<std::size_t> (columns * rows), {});
     drawThreads (scale, inColour, area.getWidth(), area.getHeight());
     if (inColour)
-        addGlow (scale);
+        makeGlow (scale);
 
     if (image.getWidth() != columns || image.getHeight() != rows)
         image = juce::Image (juce::Image::ARGB, columns, rows, false, juce::SoftwareImageType());
     {
         const juce::Image::BitmapData pixels (image, juce::Image::BitmapData::writeOnly);
-        const auto byte = [] (float light, float most) { return static_cast<juce::uint8> (juce::roundToInt (std::min (light, most))); };
+        // Adding this leaves the nearest whole number in the lowest bits, which is quicker than rounding.
+        const auto byte = [] (float light, float most) { return static_cast<juce::uint8> (std::bit_cast<std::uint32_t> (std::min (light, most) + 12582912.0f)); };
         for (int y = 0; y < rows; ++y)
-            for (int x = 0; x < columns; ++x)
+        {
+            if (inColour)
+                addGlowTo (y);
+            const auto* light = lights.data() + y * columns;
+            auto* pixel = reinterpret_cast<juce::PixelARGB*> (pixels.getLinePointer (y));
+            for (int x = 0; x < columns; ++x, ++light)
             {
-                const auto& light = lights[static_cast<std::size_t> (y * columns + x)];
-                const float alpha = std::min (255.0f, light.alpha);
+                const float alpha = std::min (255.0f, light->alpha);
                 // JUCE's pixels are already multiplied by their alpha, as the light is.
-                reinterpret_cast<juce::PixelARGB*> (pixels.getPixelPointer (x, y))->setARGB (byte (alpha, 255.0f), byte (light.red, alpha), byte (light.green, alpha), byte (light.blue, alpha));
+                pixel[x].setARGB (byte (alpha, 255.0f), byte (light->red, alpha), byte (light->green, alpha), byte (light->blue, alpha));
             }
+        }
     }
     g.setOpacity (1.0f);
     g.drawImage (image, whole);

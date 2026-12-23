@@ -32,9 +32,15 @@ private:
     static constexpr float secondsPerValue = 0.03f;
     struct Light { float red = 0.0f, green = 0.0f, blue = 0.0f, alpha = 0.0f; };
 
+    static void add (Light& to, const Light& from, float amount);
     float levelAt (int thread, float valuesAgo) const;
     void drawThreads (float scale, bool inColour, float width, float height);
-    void addGlow (float scale);
+    void makeGlow (float scale);
+    void addGlowTo (int row);
+
+    // Between which two cells of the glow a pixel lies, and how near to the second.
+    struct Between { int first, second; float part; };
+    Between between (int pixel, int numCells) const;
 
     std::array<fx::Bands, numShown + 4> past {};   // brightness, newest at `newest`
     std::size_t newest = 0;
@@ -43,7 +49,9 @@ private:
     double time = 0.0, travelled = 0.0;
     Aurora aurora;
     int columns = 0, rows = 0;
+    int cell = 1, across = 0, down = 0;   // of the glow: pixels in a cell, and cells
     std::vector<Light> lights, glow, blurred, curtains;
+    std::vector<Between> places;
     juce::Image image;
 };
 

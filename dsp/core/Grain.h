@@ -80,24 +80,70 @@ struct Grain
 
     void render (const CaptureBuffer& source, float* left, float* right, int numSamples)
     {
-        const int n = std::min (numSamples, length - age);
-        const double windowStep = 1.0 / length;
-        const std::int64_t first = backwards ? startTime + length - 1 : startTime;
-        const std::int64_t step = backwards ? -1 : 1;
-        for (int i = 0; i < n; ++i, ++age)
-        {
-            float w = window (age * windowStep);
-            if (fadeRemaining > 0)
+        for (int done = 0; done < numSamples && active(); done += most)
+            renderPart (source, left + done, right + done, std::min ({ numSamples - done, length - age, most }));
+    }
+
+private:
+    static constexpr int most = 32;
+    using Part = std::array<float, static_cast<std::size_t> (most)>;
+
+    // In short loops, one step of the work after the other, because that is quicker than sample by sample.
+    void renderPart (const CaptureBuffer& source, float* left, float* right, int n)
+    {
+        const auto count = static_cast<std::size_t> (n);
+        const std::int64_t first = backwards ? startTime + length - 1 - age : startTime + age;
+        Part level, l, r;
+        windows (level, n);
+        if (fadeRemaining > 0)
+            fadeOut (level, n);
+        if (backwards)
+            for (std::size_t i = 0; i < count; ++i)
             {
-                w *= static_cast<float> (fadeRemaining) / fadeLength;
-                if (--fadeRemaining == 0)
-                {
-                    length = 0;
-                    return;
-                }
+                l[i] = source.readLeft (first - static_cast<std::int64_t> (i));
+                r[i] = source.readRight (first - static_cast<std::int64_t> (i));
             }
-            left[i] += source.readLeft (first + step * age) * w * gainLeft;
-            right[i] += source.readRight (first + step * age) * w * gainRight;
+        else
+            source.read (first, n, l.data(), r.data());
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            left[i] += l[i] * level[i] * gainLeft;
+            right[i] += r[i] * level[i] * gainRight;
+        }
+        age += n;
+    }
+
+    // The same as window (age / length) for each of the next n samples.
+    void windows (Part& level, int n) const
+    {
+        const double step = 1.0 / length, p = static_cast<double> (peak);
+        std::array<double, static_cast<std::size_t> (most)> place;
+        for (int i = 0; i < n; ++i)
+            place[static_cast<std::size_t> (i)] = (age + i) * step;
+        const auto end = place.begin() + n;
+        const auto falling = place.front() >= p ? place.begin() : *(end - 1) < p ? end : std::find_if (place.begin(), end, [p] (double x) { return x >= p; });
+        std::transform (place.begin(), falling, place.begin(), [p] (double x) { return 0.5 * x / p; });
+        std::transform (falling, end, falling, [p] (double x) { return 0.5 + 0.5 * (x - p) / (1.0 - p); });
+        std::transform (place.begin(), end, level.begin(), [] (double x) { return hannWindow.at (x); });
+    }
+
+    // Stopped early, the grain ends as soon as nothing is left of it.
+    void fadeOut (Part& level, int n)
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            auto& now = level[static_cast<std::size_t> (i)];
+            if (fadeRemaining == 0)
+            {
+                now = 0.0f;
+                continue;
+            }
+            now *= static_cast<float> (fadeRemaining) / fadeLength;
+            if (--fadeRemaining == 0)
+            {
+                now = 0.0f;
+                length = 0;
+            }
         }
     }
 };

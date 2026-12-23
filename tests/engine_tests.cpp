@@ -409,3 +409,44 @@ TEST_CASE ("two loud sounds meeting halfway through MIX stay below full scale")
     CHECK (loudest > 0.8f);
     CHECK (loudest <= 1.0f);
 }
+
+TEST_CASE ("a grain sounds the same in one piece as sample by sample")
+{
+    CaptureBuffer recording;
+    recording.prepare (1024);
+    Random random;
+    for (int i = 0; i < 1024; ++i)
+        recording.write (i, random.next() - 0.5f, random.next() - 0.5f);
+    for (const bool backwards : { false, true })
+        for (const float peak : { 0.02f, 0.5f, 0.9f })
+            for (const int stopsAt : { -1, 200, 600 })
+            {
+                CAPTURE (backwards);
+                CAPTURE (peak);
+                CAPTURE (stopsAt);
+                // Goes around the end of the recording.
+                Grain whole { .startTime = 700, .length = 700, .gainLeft = 0.5f, .gainRight = 0.8f, .backwards = backwards, .peak = peak };
+                auto single = whole;
+                std::vector<float> left (1000), right (1000), oneLeft (1000), oneRight (1000);
+                const auto play = [&] (int from, int to)
+                {
+                    whole.render (recording, left.data() + from, right.data() + from, to - from);
+                    for (int i = from; i < to; ++i)
+                        if (single.active())
+                            single.render (recording, oneLeft.data() + i, oneRight.data() + i, 1);
+                };
+                play (0, std::max (0, stopsAt));
+                if (stopsAt >= 0)
+                {
+                    whole.stopEarly();
+                    single.stopEarly();
+                }
+                play (std::max (0, stopsAt), 1000);
+                CHECK (left == oneLeft);
+                CHECK (right == oneRight);
+                CHECK_FALSE (whole.active());
+                const int end = stopsAt < 0 ? 700 : std::min (700, stopsAt + Grain::fadeLength);
+                CHECK (std::all_of (left.begin() + end, left.end(), [] (float x) { return x == 0.0f; }));
+                CHECK (std::any_of (left.begin() + end - 20, left.begin() + end, [] (float x) { return x != 0.0f; }));
+            }
+}

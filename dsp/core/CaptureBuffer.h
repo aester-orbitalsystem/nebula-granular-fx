@@ -38,6 +38,19 @@ public:
     float readLeft (std::int64_t time) const { return left[index (time)]; }
     float readRight (std::int64_t time) const { return right[index (time)]; }
 
+    // Reads n samples from "from" on.
+    void read (std::int64_t from, int n, float* l, float* r) const
+    {
+        for (int done = 0; done < n;)
+        {
+            const auto i = index (from + done);
+            const auto together = std::min (static_cast<std::size_t> (n - done), left.size() - i);
+            std::copy_n (left.data() + i, together, l + done);
+            std::copy_n (right.data() + i, together, r + done);
+            done += static_cast<int> (together);
+        }
+    }
+
     // Copies the times from "from" up to, but not including, "to". Both buffers must be the same size.
     void copyFrom (const CaptureBuffer& source, std::int64_t from, std::int64_t to)
     {

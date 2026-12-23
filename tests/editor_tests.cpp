@@ -1181,6 +1181,30 @@ TEST_CASE ("a star waits for 3 to 8 s of calm")
     CHECK (steps <= 31);
 }
 
+// GitHub's Windows has no driver for a graphics card, and there Nebula used to take the host down.
+TEST_CASE ("the window opens with the nebula on, whatever the computer offers, and its controls work")
+{
+    for (int time = 0; time < 2; ++time)   // closed and opened again
+    {
+        Window w;
+        CHECK (w.processor.nebulaMode == static_cast<int> (NebulaMode::full));
+        w.editor->addToDesktop (0);
+        w.editor->setVisible (true);
+        juce::Thread::sleep (300);
+        auto& size = w.value ("size");
+        const float before = size.proportion();
+        Window::drag (size, { 70, 50 }, { 0, -60 });
+        CHECK (size.proportion() > before);
+        for (auto* child : w.editor->getChildren())
+            if (const auto* nebula = dynamic_cast<NebulaView*> (child))
+            {
+                // Whether it starts depends on the computer, so this only tells which case was tried.
+                MESSAGE ((nebula->isDrawn() ? "The nebula is drawn by " + nebula->graphicsCard() : juce::String ("The nebula stays plain")).toStdString());
+                CHECK ((nebula->isDrawn() || nebula->graphicsCard().isEmpty()));
+            }
+    }
+}
+
 TEST_CASE ("a control shows the keyboard's outline only after Tab, never after the mouse")
 {
     Window w;

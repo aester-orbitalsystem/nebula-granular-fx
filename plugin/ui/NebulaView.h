@@ -48,6 +48,7 @@ private:
     void openGLContextClosing() override;
     void handleAsyncUpdate() override;
     visual::Signature signatureNow();
+    void attach();
 
     juce::Rectangle<int> strip;   // in this component
     std::atomic<float> coverAmount { 0.0f };

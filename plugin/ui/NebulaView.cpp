@@ -36,6 +36,81 @@ bool wantsLessMotion()
    #endif
 }
 
+#if JUCE_WINDOWS
+// Whether a window here gets OpenGL 3.2. JUCE does not ask, and calls functions that are missing when Windows has no
+// driver for the graphics card, as in some virtual machines and over a remote desktop. That would take the host down.
+bool offersOpenGL()
+{
+    struct Window
+    {
+        HWND handle = CreateWindowExW (0, L"STATIC", L"", WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0, 0, 16, 16, nullptr, nullptr, GetModuleHandleW (nullptr), nullptr);
+        HDC dc = handle != nullptr ? GetDC (handle) : nullptr;
+        ~Window()
+        {
+            if (dc != nullptr)
+                ReleaseDC (handle, dc);
+            if (handle != nullptr)
+                DestroyWindow (handle);
+        }
+    };
+    const Window window;
+    if (window.dc == nullptr)
+        return false;
+    // What JUCE asks for.
+    PIXELFORMATDESCRIPTOR wanted {}, given {};
+    wanted.nSize = sizeof (wanted);
+    wanted.nVersion = 1;
+    wanted.dwFlags = PFD_SUPPORT_OPENGL | PFD_DRAW_TO_WINDOW | PFD_DOUBLEBUFFER;
+    wanted.iPixelType = PFD_TYPE_RGBA;
+    wanted.cColorBits = 24;
+    wanted.cRedBits = wanted.cGreenBits = wanted.cBlueBits = wanted.cAlphaBits = 8;
+    wanted.cDepthBits = 16;
+    const int format = ChoosePixelFormat (window.dc, &wanted);
+    if (format == 0 || DescribePixelFormat (window.dc, format, sizeof (given), &given) == 0)
+        return false;
+    if ((given.dwFlags & PFD_GENERIC_FORMAT) != 0 && (given.dwFlags & PFD_GENERIC_ACCELERATED) == 0)
+        return false;   // Windows' own OpenGL 1.1
+    // The rest takes longer and asks the driver itself, so once is enough.
+    static bool isProven = false;
+    if (isProven)
+        return true;
+    if (! SetPixelFormat (window.dc, format, &wanted))
+        return false;
+    const auto contextBefore = wglGetCurrentContext();   // the host may use OpenGL too
+    const auto dcBefore = wglGetCurrentDC();
+    if (const auto plain = wglCreateContext (window.dc))
+    {
+        if (wglMakeCurrent (window.dc, plain))
+        {
+            using GetString = const unsigned char* (__stdcall*) (unsigned);
+            using CreateContext = HGLRC (__stdcall*) (HDC, HGLRC, const int*);
+            if (const auto getString = reinterpret_cast<GetString> (GetProcAddress (GetModuleHandleW (L"opengl32.dll"), "glGetString")))
+                if (const auto* version = reinterpret_cast<const char*> (getString (0x1f02)))   // GL_VERSION, such as "4.6.0 ..."
+                {
+                    const auto numbers = juce::StringArray::fromTokens (juce::String::fromUTF8 (version).upToFirstOccurrenceOf (" ", false, false), ".", "");
+                    isProven = 10 * numbers[0].getIntValue() + numbers[1].getIntValue() >= 32;
+                }
+            // Some drivers give an older version unless they are asked for this one.
+            if (! isProven)
+                if (const auto create = reinterpret_cast<CreateContext> (wglGetProcAddress ("wglCreateContextAttribsARB")))
+                {
+                    const int attributes[] { 0x2091, 3, 0x2092, 2, 0x9126, 1, 0 };   // version 3.2, core
+                    if (const auto modern = create (window.dc, nullptr, attributes))
+                    {
+                        isProven = true;
+                        wglDeleteContext (modern);
+                    }
+                }
+        }
+        wglMakeCurrent (dcBefore, contextBefore);
+        wglDeleteContext (plain);
+    }
+    return isProven;
+}
+#else
+bool offersOpenGL() { return true; }
+#endif
+
 double secondsNow() { return juce::Time::getMillisecondCounterHiRes() / 1000.0; }
 }
 
@@ -65,9 +140,23 @@ void NebulaView::setMode (NebulaMode newMode)
     problem.clear();
     if (mode == NebulaMode::off)
         context.detach();
-    else if (! context.isAttached())
-        context.attachTo (*this);
+    else
+        attach();
     repaint();
+}
+
+// Once attached, the context starts by itself as soon as there is a window. So it is attached only then, after asking.
+void NebulaView::attach()
+{
+    if (getPeer() == nullptr)
+        context.detach();
+    else if (! offersOpenGL())
+    {
+        problem = "No OpenGL 3.2";
+        context.detach();
+    }
+    else if (context.getTargetComponent() == nullptr)
+        context.attachTo (*this);
 }
 
 int NebulaView::framesPerSecond() const
@@ -130,6 +219,8 @@ void NebulaView::parentHierarchyChanged()
 {
     if (const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds()))
         expectedSeconds = 1.0f / static_cast<float> (juce::jlimit (24.0, 400.0, display->verticalFrequencyHz.value_or (60.0)));
+    if (mode != NebulaMode::off && problem.isEmpty())
+        attach();
 }
 
 void NebulaView::newOpenGLContextCreated()
@@ -142,7 +233,7 @@ void NebulaView::newOpenGLContextCreated()
         const juce::ScopedLock lock (cardLock);
         card = juce::String::fromUTF8 (reinterpret_cast<const char*> (name));
     }
-    ready = glass.create (context) && nebula.create (findGlFunction);
+    ready = juce::gl::glGenVertexArrays != nullptr && glass.create (context) && nebula.create (findGlFunction);
     lastTime = secondsNow();
     secondsWithoutSound = 0.0f;
     if (ready)
@@ -221,7 +312,8 @@ void NebulaView::renderOpenGL()
     const auto framebuffer = ready && stripWidth > 0 && stripHeight > 0 ? glass.begin (stripWidth, stripHeight) : 0u;
     if (framebuffer == 0 || width <= 0 || height <= 0)
     {
-        juce::gl::glBindFramebuffer (juce::gl::GL_FRAMEBUFFER, context.getFrameBufferID());
+        if (juce::gl::glBindFramebuffer != nullptr)
+            juce::gl::glBindFramebuffer (juce::gl::GL_FRAMEBUFFER, context.getFrameBufferID());
         juce::OpenGLHelpers::clear (colour::background);
         return;
     }

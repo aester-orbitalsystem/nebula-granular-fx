@@ -38,7 +38,7 @@ The `.zip` holds the same plugin for a manual install. `SHA256SUMS.txt` holds th
 ### Good to know
 
 - This is an alpha. Sound and settings can still change, so keep a copy of the projects that matter to you.
-- Tested in FL Studio on Windows only. [Tell us](https://orbitalsystembyoka.github.io/nebula-feedback/) how it behaves in your DAW. You need no account.
+- Tested in FL Studio on Windows only. [Tell us](https://aester-orbitalsystem.github.io/nebula-feedback/) how it behaves in your DAW. You need no account.
 - While in use, PITCH delays the processed sound by at least 125 ms.
 - The nebula needs OpenGL 3.2. If it runs slowly, choose Light or Off in the gear menu. The sound does not depend on it.
 - There is no macOS or Linux version yet.

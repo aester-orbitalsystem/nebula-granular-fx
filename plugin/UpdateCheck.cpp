@@ -13,6 +13,7 @@ namespace
 const char* const onKey = "lookForNewVersions";
 const char* const timeKey = "lastLook";
 const char* const versionKey = "latestVersion";
+const char* const hostsLock = "Nebula new version";
 
 struct Version
 {
@@ -83,6 +84,7 @@ public:
                 return {};
             stream = std::make_unique<juce::WebInputStream> (releasesList(), false);
             stream->withConnectionTimeout (5000);
+            stream->withNumRedirectsToFollow (0);   // JUCE would also follow one to a page without encryption
         }
         juce::MemoryBlock list;
         if (stream->connect (nullptr) && stream->getStatusCode() == 200)
@@ -159,13 +161,22 @@ juce::PropertiesFile& UpdateCheck::settings()
 }
 
 bool UpdateCheck::isOn() { return settings().getBoolValue (onKey, true); }
-void UpdateCheck::setOn (bool on) { settings().setValue (onKey, on); }
+void UpdateCheck::setOn (bool on) { keep (onKey, on); }
+
+// Saving writes the whole file, so what another host has changed since is read first.
+void UpdateCheck::keep (const char* key, const juce::var& value)
+{
+    juce::InterProcessLock hosts { hostsLock };
+    const juce::InterProcessLock::ScopedLockType l (hosts);
+    settings().reload();
+    settings().setValue (key, value);
+}
 
 void UpdateCheck::look (juce::Time now)
 {
     if (looked)
         return;
-    juce::InterProcessLock hosts { "Nebula new version" };
+    juce::InterProcessLock hosts { hostsLock };
     const juce::InterProcessLock::ScopedLockType l (hosts);
     settings().reload();   // another host may have changed it
     if (! isOn())
@@ -181,11 +192,13 @@ void UpdateCheck::look (juce::Time now)
 
 juce::String UpdateCheck::newerVersion()
 {
+    juce::String found;
     {
         const juce::ScopedLock l (lock);
-        if (answer.isNotEmpty())
-            settings().setValue (versionKey, std::exchange (answer, {}));
+        found = std::exchange (answer, {});
     }
+    if (found.isNotEmpty())
+        keep (versionKey, found);
     const auto latest = settings().getValue (versionKey);
     return isOn() && isLaterVersion (latest, current) ? latest : juce::String {};
 }

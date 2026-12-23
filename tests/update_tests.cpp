@@ -145,6 +145,20 @@ TEST_CASE ("looking never holds up the window, nor the plugin's end")
     c.file.deleteFile();
 }
 
+TEST_CASE ("an answer that comes late does not undo a choice made in another host")
+{
+    Check first;
+    first.source->waits = true;
+    first.look (noon);
+    Check second { alpha3, first.file };
+    second.check->setOn (false);
+    first.source->cancelled.signal();
+    REQUIRE (soon ([&] { first.check->newerVersion(); return first.file.loadFileAsString().contains ("alpha.3"); }));
+    CHECK (first.check->newerVersion().isEmpty());
+    CHECK_FALSE (Check (alpha3, first.file).check->isOn());
+    first.file.deleteFile();
+}
+
 TEST_CASE ("the version panel and the logo tell of a new version, once the window shows, and keeps the choice")
 {
     Check c;

@@ -41,6 +41,7 @@ public:
 private:
     void run() override;
     juce::PropertiesFile& settings();
+    void keep (const char* key, const juce::var& value);
 
     const juce::File file;
     const std::unique_ptr<Source> source;

@@ -1,6 +1,7 @@
 #include "ValueControl.h"
 
 #include "Hints.h"
+#include "TypedValue.h"
 
 namespace nebula::ui
 {
@@ -12,6 +13,7 @@ constexpr float fineRatio = 200.0f / 900.0f;   // with Shift
 constexpr float wheelRatio = 0.065f;         // a notch of a usual wheel is 0.23, so it moves 1.5 %
 constexpr float wheelStepRatio = 3.2f;        // for a few whole steps: a notch moves one
 constexpr juce::uint32 wheelPauseMs = 600;
+constexpr float stillClick = 3.0f;            // a press on the number that moves less is a click
 
 class AccessibleValue final : public juce::AccessibilityValueInterface
 {
@@ -78,6 +80,7 @@ void ValueControl::setSynced (bool shouldUse)
     if (synced == shouldUse)
         return;
     endDrag();
+    stopTyping();   // it was for the other value
     synced = shouldUse;
     changed();
 }
@@ -210,7 +213,7 @@ juce::Colour ValueControl::carriedTint() const
 
 bool ValueControl::isInUse() const
 {
-    return dragging != nullptr || isMouseOver() || isFocusedByKeys (*this);
+    return dragging != nullptr || isTyping() || isMouseOver() || isFocusedByKeys (*this);
 }
 
 void ValueControl::changed()
@@ -249,10 +252,16 @@ void ValueControl::setHovered (std::optional<Grip> grip)
     changed();
 }
 
-void ValueControl::mouseMove (const juce::MouseEvent& e) { setHovered (links != nullptr ? gripAt (e.position) : std::nullopt); }
+void ValueControl::mouseMove (const juce::MouseEvent& e)
+{
+    setHovered (links != nullptr ? gripAt (e.position) : std::nullopt);
+    if (const bool isOver = ! hovered.has_value() && numberArea().contains (e.position); std::exchange (overNumber, isOver) != isOver)
+        repaint();
+}
 
 void ValueControl::mouseExit (const juce::MouseEvent&)
 {
+    overNumber = false;
     setHovered ({});
     changed();
 }
@@ -323,6 +332,7 @@ void ValueControl::dragLink (const juce::MouseEvent& e)
 
 void ValueControl::mouseDown (const juce::MouseEvent& e)
 {
+    pressedNumber = false;
     pressBefore = std::exchange (press, links != nullptr ? gripAt (e.position) : std::nullopt);
     if (e.mods.isPopupMenu())
     {
@@ -341,6 +351,7 @@ void ValueControl::mouseDown (const juce::MouseEvent& e)
     dragging = &active();
     dragging->attachment.beginGesture();
     exact = proportion();
+    pressedNumber = numberArea().contains (e.position);
     if (const float place = clicked (e.position); place >= 0.0f && ! e.mods.isShiftDown())
         setProportion (place);
     changed();
@@ -350,8 +361,9 @@ void ValueControl::mouseDrag (const juce::MouseEvent& e)
 {
     if (linkDrag.has_value())
         return dragLink (e);
-    if (dragging == nullptr)
+    if (dragging == nullptr || (pressedNumber && e.position.getDistanceFrom (last) < stillClick))
         return;
+    pressedNumber = overNumber = false;
     const float ratio = e.mods.isShiftDown() ? fineRatio : 1.0f;
     setProportion (exact + ratio * dragged (e.position - last));
     last = e.position;
@@ -361,8 +373,11 @@ void ValueControl::mouseUp (const juce::MouseEvent&)
 {
     if (const auto drag = std::exchange (linkDrag, {}); drag.has_value() && drag->started)
         links->finish();
+    const bool isClick = std::exchange (pressedNumber, false) && dragging != nullptr;
     endDrag();
     changed();
+    if (isClick)
+        startTyping (false);
 }
 
 void ValueControl::mouseDoubleClick (const juce::MouseEvent& e)
@@ -370,14 +385,116 @@ void ValueControl::mouseDoubleClick (const juce::MouseEvent& e)
     if (e.mods.isPopupMenu() || press != pressBefore)
         return;
     linkDrag.reset();
-    endDrag();   // the second click also began a drag
+    endDrag();      // the second click also began a drag
+    stopTyping();   // or opened the field
     if (press.has_value())
     {
         links->remove ({ press->lfo, target });
         setHovered ({});
         return;
     }
-    setInOneStep (resetTo >= 0.0f ? resetTo : parameter().getDefaultValue());
+    reset();
+}
+
+void ValueControl::reset() { setInOneStep (resetTo >= 0.0f ? resetTo : parameter().getDefaultValue()); }
+
+bool ValueControl::isTyping() const { return field != nullptr && field->isVisible(); }
+
+void ValueControl::startTyping (bool withKeys)
+{
+    if (isTyping() || (links != nullptr && links->carry.has_value()))
+        return;
+    if (field == nullptr)
+    {
+        field = std::make_unique<Field>();
+        dressField (*field, textFont (15.0f));
+        field->setIndents (3, 0);
+        field->setTitle (getTitle());
+        field->setComponentID ("typed");
+        field->setInputRestrictions (16);
+        field->setPopupMenuEnabled (false);
+        // These come a moment after the key or the click, when the field may be closed already.
+        field->onReturnKey = [this] { takeTyped(); };
+        field->onEscapeKey = [this] { stopTyping(); };
+        field->onFocusLost = [this] { if (! field->hasKeyboardFocus (true)) stopTyping(); };
+        field->onSecondClick = [this]
+        {
+            stopTyping();
+            reset();
+        };
+        addChildComponent (*field);
+    }
+    typedWithKeys = withKeys;
+    overNumber = false;
+    field->isNew = true;
+    field->setBounds (numberArea().toNearestInt());
+    field->setJustification (juce::Justification::centred);
+    textBefore = text();
+    field->setText (textBefore, false);
+    field->setVisible (true);
+    if (field->isShowing())
+        field->grabKeyboardFocus();
+    field->selectAll();
+    changed();
+}
+
+void ValueControl::stopTyping()
+{
+    if (! isTyping())
+        return;
+    if (field->hasKeyboardFocus (true))
+    {
+        if (typedWithKeys)
+            grabKeyboardFocus();
+        else
+            unfocusAllComponents();   // so that the host gets its keys back
+    }
+    field->setVisible (false);
+    changed();
+}
+
+void ValueControl::takeTyped()
+{
+    if (! isTyping())
+        return;
+    const auto typed = field->getText();
+    const bool isUntouched = typed == textBefore;   // it may be rounded, so it must not be taken as the value
+    const auto value = typedValue (typed, parameter(), text());
+    stopTyping();
+    if (! isUntouched && value.has_value())
+        setInOneStep (parameter().convertTo0to1 (*value));
+}
+
+void ValueControl::drawNumber (juce::Graphics& g, const juce::Font& font, juce::Justification justification)
+{
+    if (isTyping())
+        return;
+    const auto area = numberArea();
+    drawText (g, text(), font, colour::ink, area, justification);
+    if (! overNumber)
+        return;
+    const float width = juce::GlyphArrangement::getStringWidth (font, text());
+    const float left = justification.testFlags (juce::Justification::right) ? area.getRight() - width : area.getCentreX() - 0.5f * width;
+    g.setColour (colour::accent);
+    g.fillRect (left, area.getCentreY() + 0.62f * font.getHeight(), width, 1.5f);
+}
+
+void ValueControl::Field::paint (juce::Graphics& g)
+{
+    const auto box = getLocalBounds().toFloat();
+    g.setColour (colour::field);
+    g.fillRoundedRectangle (box, 5.0f);
+    g.setColour (colour::accent);
+    g.drawRoundedRectangle (box.reduced (0.5f), 5.0f, 1.0f);
+    TextEditor::paint (g);
+}
+
+void ValueControl::Field::mouseDown (const juce::MouseEvent& e)
+{
+    if (std::exchange (isNew, false) && e.getNumberOfClicks() > 1)
+        juce::NullCheckedInvocation::invoke (onSecondClick);
+    else
+        TextEditor::mouseDown (e);
 }
 
 float ValueControl::wholeSteps() const
@@ -388,7 +505,7 @@ float ValueControl::wholeSteps() const
 
 void ValueControl::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (dragging != nullptr || linkDrag.has_value())
+    if (dragging != nullptr || linkDrag.has_value() || isTyping())
         return;
     // Small movements add up until they reach the next step.
     const auto now = juce::Time::getMillisecondCounter();
@@ -404,6 +521,13 @@ void ValueControl::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseW
 bool ValueControl::keyPressed (const juce::KeyPress& key)
 {
     const int code = key.getKeyCode();
+    if (isTyping())
+        return code != juce::KeyPress::tabKey;   // what the field left over is not for the value, nor for the host
+    if (code == juce::KeyPress::returnKey && isFocusedByKeys (*this))
+    {
+        startTyping (true);
+        return true;
+    }
     const float direction = code == juce::KeyPress::upKey || code == juce::KeyPress::rightKey    ? 1.0f
                             : code == juce::KeyPress::downKey || code == juce::KeyPress::leftKey ? -1.0f
                                                                                                  : 0.0f;

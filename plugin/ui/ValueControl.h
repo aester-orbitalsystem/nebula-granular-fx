@@ -37,8 +37,13 @@ public:
     ModTarget modTarget() const { return target; }
     bool isOnLink() const { return hovered.has_value(); }   // the mouse is on a dot or an arc of an LFO
 
-    // Hovered, focused or being dragged.
+    // Hovered, focused, being dragged or typed.
     bool isInUse() const;
+
+    virtual juce::Rectangle<float> numberArea() const { return {}; }   // where the value is written. A click there lets it be typed.
+    bool isTyping() const;
+    bool isTypedIn (const juce::Component& c) const { return field.get() == &c || (field != nullptr && field->isParentOf (&c)); }
+    void stopTyping();   // and keeps the value
 
     std::function<void()> onChange;   // the value, or isInUse(), changed
 
@@ -56,6 +61,9 @@ public:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 protected:
+    // Writes the value in numberArea(), or draws the field's box there while it is typed.
+    void drawNumber (juce::Graphics&, const juce::Font&, juce::Justification = juce::Justification::centred);
+
     // How far a drag moved the value, for a change in position since the last call.
     virtual float dragged (juce::Point<float> distance) const { return -distance.y / 600.0f; }
     // Where a click puts the value. Negative leaves it alone.
@@ -96,6 +104,15 @@ private:
         bool started = false;
     };
 
+    class Field final : public juce::TextEditor
+    {
+    public:
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        std::function<void()> onSecondClick;   // of a double-click that began on the number
+        bool isNew = true;
+    };
+
     struct Binding
     {
         Binding (ValueControl& owner, juce::RangedAudioParameter& p, Format f)
@@ -115,6 +132,9 @@ private:
     void setInOneStep (float);
     float wholeSteps() const;
     void endDrag();
+    void reset();
+    void startTyping (bool withKeys);
+    void takeTyped();
 
     std::unique_ptr<Binding> first, second;
     bool synced = false;
@@ -130,6 +150,11 @@ private:
     Look look;
     std::optional<Grip> hovered;
     std::optional<LinkDrag> linkDrag;
+    std::unique_ptr<Field> field;      // made for the first value typed here, then kept
+    bool pressedNumber = false;        // the mouse is down on the number and has not moved yet
+    bool overNumber = false;
+    juce::String textBefore;           // what the field opened with
+    bool typedWithKeys = false;        // opened from the keyboard, which then comes back to the control
     std::optional<Grip> press, pressBefore;   // where the last two clicks were, because a double-click needs both on one thing
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ValueControl)

@@ -52,6 +52,19 @@ void drawFocus (juce::Graphics& g, const juce::Component& component, juce::Recta
     g.drawRoundedRectangle (area.reduced (0.75f), corner, 1.5f);
 }
 
+void dressField (juce::TextEditor& field, const juce::Font& font)
+{
+    field.setFont (font);
+    field.setBorder ({});
+    field.setSelectAllWhenFocused (true);
+    for (const int id : { juce::TextEditor::backgroundColourId, juce::TextEditor::outlineColourId, juce::TextEditor::focusedOutlineColourId, juce::TextEditor::shadowColourId })
+        field.setColour (id, juce::Colours::transparentBlack);
+    field.setColour (juce::TextEditor::textColourId, colour::ink);
+    field.setColour (juce::TextEditor::highlightedTextColourId, colour::ink);
+    field.setColour (juce::TextEditor::highlightColourId, colour::accent.withAlpha (0.4f));
+    field.setColour (juce::CaretComponent::caretColourId, colour::ink);
+}
+
 MenuLook::MenuLook()
 {
     setColour (juce::PopupMenu::backgroundColourId, juce::Colour { 0xff1a1428 });

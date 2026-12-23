@@ -100,6 +100,7 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/ui/Panel.cpp
     plugin/ui/PresetBrowser.cpp
     plugin/ui/Theme.cpp
+    plugin/ui/TypedValue.cpp
     plugin/ui/ValueControl.cpp
     plugin/ui/AboutPanel.cpp
     plugin/ui/Views.cpp)
@@ -128,7 +129,7 @@ if(NEBULA_BUILD_PLUGIN)
     PRIVATE nebula_dsp nebula_visual nebula_fonts nebula_presets juce::juce_audio_utils juce::juce_opengl
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
-  add_executable(nebula_plugin_tests tests/plugin_tests.cpp tests/editor_tests.cpp tests/preset_tests.cpp tests/update_tests.cpp)
+  add_executable(nebula_plugin_tests tests/plugin_tests.cpp tests/editor_tests.cpp tests/preset_tests.cpp tests/typing_tests.cpp tests/update_tests.cpp)
   target_include_directories(nebula_plugin_tests PRIVATE plugin)
   target_include_directories(nebula_plugin_tests SYSTEM PRIVATE third_party)
   target_link_libraries(nebula_plugin_tests PRIVATE Nebula nebula_dsp nebula_visual nebula_fonts nebula_presets juce::juce_audio_utils juce::juce_opengl)

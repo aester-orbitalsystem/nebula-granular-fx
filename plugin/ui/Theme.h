@@ -56,6 +56,9 @@ bool isFocusedByKeys (const juce::Component&);
 // Outlines a control that Tab went to.
 void drawFocus (juce::Graphics&, const juce::Component&, juce::Rectangle<float>, float corner);
 
+// One line to type in. The owner draws the box around it.
+void dressField (juce::TextEditor&, const juce::Font&);
+
 // Menus open in their own window, so they need a look and feel to match.
 class MenuLook final : public juce::LookAndFeel_V4
 {

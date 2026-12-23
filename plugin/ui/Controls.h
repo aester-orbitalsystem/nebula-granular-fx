@@ -22,6 +22,7 @@ public:
     int height() const;
     bool hitTest (int x, int y) override;
     void paint (juce::Graphics&) override;
+    juce::Rectangle<float> numberArea() const override;
 
 protected:
     std::optional<Grip> gripAt (juce::Point<float>) const override;
@@ -43,6 +44,7 @@ public:
     explicit MixSlider (juce::RangedAudioParameter&);
     bool hitTest (int x, int y) override;
     void paint (juce::Graphics&) override;
+    juce::Rectangle<float> numberArea() const override;
 
     static constexpr int nameWidth = 100;  // on the right
 
@@ -69,6 +71,7 @@ public:
     LevelBar (const juce::String& title, juce::RangedAudioParameter&);
     bool hitTest (int x, int y) override;
     void paint (juce::Graphics&) override;
+    juce::Rectangle<float> numberArea() const override;
 
     static constexpr int width = 72, height = 610;
 

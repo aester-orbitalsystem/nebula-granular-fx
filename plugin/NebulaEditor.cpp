@@ -224,7 +224,9 @@ void NebulaEditor::showHintOf (const juce::Component* control)
 
 void NebulaEditor::updateHint()
 {
-    for (const auto& hint : { carryHint, links.note(), menuHint, hoverHint })
+    const bool isTyping = std::any_of (controls.begin(), controls.end(), [] (const auto* control) { return control->isTyping(); });
+    const juce::String typingHint = isTyping ? "Enter sets the value, Escape keeps the old one" : "";
+    for (const auto& hint : { carryHint, links.note(), menuHint, typingHint, hoverHint })
         if (hint.isNotEmpty())
             return header.showHint (hint);
     if (! header.isShowingOwnHint())
@@ -388,8 +390,11 @@ bool NebulaEditor::keyPressed (const juce::KeyPress& key)
     return true;
 }
 
-void NebulaEditor::mouseDown (const juce::MouseEvent&)
+void NebulaEditor::mouseDown (const juce::MouseEvent& e)
 {
+    for (auto* control : controls)   // most controls leave the keyboard where it is, so the field would stay open
+        if (control->isTyping() && ! control->isTypedIn (*e.originalComponent))
+            control->stopTyping();
     if (std::exchange (usesTab, false))
         repaint();
 }

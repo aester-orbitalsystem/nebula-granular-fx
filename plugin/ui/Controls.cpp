@@ -38,6 +38,8 @@ juce::Rectangle<float> Knob::ring() const
     return getLocalBounds().toFloat().withTrimmedTop (link::room).removeFromTop (style.diameter).withSizeKeepingCentre (style.diameter, style.diameter);
 }
 
+juce::Rectangle<float> Knob::numberArea() const { return ring().withSizeKeepingCentre (0.74f * style.diameter, 1.7f * style.valueSize); }
+
 bool Knob::hitTest (int x, int y)
 {
     const auto p = juce::Point { x, y }.toFloat();
@@ -134,7 +136,7 @@ void Knob::paint (juce::Graphics& g)
     else
     {
         if (style.valueAlwaysVisible || isInUse())
-            drawText (g, text(), textFont (style.valueSize), colour::ink, area);
+            drawNumber (g, textFont (style.valueSize));
         drawText (g, getTitle(), textFont (style.nameSize, 0.1f), colour::ink, name, juce::Justification::centredTop);
     }
     int index = 0;
@@ -171,6 +173,8 @@ float MixSlider::placeAt (juce::Point<float> p) const { return juce::jlimit (0.0
 float MixSlider::clicked (juce::Point<float> p) const
 {
     const float place = placeAt (p);
+    if (numberArea().contains (p))
+        return -1.0f;
     // Grabbing the end of the bar beside its exact place must not move it.
     return std::abs (place - proportion()) * travel() <= grip ? -1.0f : place;
 }
@@ -183,9 +187,11 @@ juce::Point<float> MixSlider::dotAt (int index) const
     return { static_cast<float> (getWidth()) - 69.0f - 22.0f * static_cast<float> (numLinks() - 1 - index), 0.5f * static_cast<float> (getHeight()) };
 }
 
+juce::Rectangle<float> MixSlider::numberArea() const { return getLocalBounds().toFloat().removeFromRight (60.0f).withSizeKeepingCentre (60.0f, 28.0f); }
+
 bool MixSlider::hitTest (int x, int y)
 {
-    return (x <= getWidth() - nameWidth && std::abs (y - getHeight() / 2) <= 14) || gripAt (juce::Point { x, y }.toFloat()).has_value();
+    return numberArea().contains (juce::Point { x, y }.toFloat()) || (x <= getWidth() - nameWidth && std::abs (y - getHeight() / 2) <= 14) || gripAt (juce::Point { x, y }.toFloat()).has_value();
 }
 
 std::optional<ValueControl::Grip> MixSlider::gripAt (juce::Point<float> p) const
@@ -245,8 +251,10 @@ void MixSlider::paint (juce::Graphics& g)
     const auto name = all.withLeft (area.getRight());
     if (used != linked.end())
         drawText (g, shownAmount (used->amount), mediumFont (16.0f), link::colourOf (used->lfo), name, juce::Justification::centredRight);
+    else if (isInUse())
+        drawNumber (g, textFont (16.0f), juce::Justification::centredRight);
     else
-        drawText (g, isInUse() ? text() : getTitle(), textFont (16.0f, isInUse() ? 0.0f : 0.09f), colour::ink, name, juce::Justification::centredRight);
+        drawText (g, getTitle(), textFont (16.0f, 0.09f), colour::ink, name, juce::Justification::centredRight);
     drawFocus (g, *this, area.withSizeKeepingCentre (area.getWidth(), 28.0f), 4.0f);
 }
 
@@ -254,7 +262,9 @@ LevelBar::LevelBar (const juce::String& title, juce::RangedAudioParameter& p) : 
 
 float LevelBar::dragged (juce::Point<float> distance) const { return -distance.y / (static_cast<float> (height) - 56.0f); }
 
-bool LevelBar::hitTest (int x, int) { return std::abs (x - width / 2) <= 20; }
+juce::Rectangle<float> LevelBar::numberArea() const { return { 4.0f, static_cast<float> (height) - 28.0f, width - 8.0f, 24.0f }; }
+
+bool LevelBar::hitTest (int x, int y) { return std::abs (x - width / 2) <= 20 || numberArea().contains (juce::Point { x, y }.toFloat()); }
 
 void LevelBar::paint (juce::Graphics& g)
 {
@@ -267,7 +277,10 @@ void LevelBar::paint (juce::Graphics& g)
     bar (1.0f, colour::ring);
     if (proportion() > 0.002f)
         bar (proportion(), valueColour (proportion()));
-    drawText (g, isInUse() ? text() : getTitle(), textFont (15.0f, isInUse() ? 0.0f : 0.1f), colour::ink, { 0.0f, bottom + 18.0f, width, 24.0f });
+    if (isInUse())
+        drawNumber (g, textFont (15.0f));
+    else
+        drawText (g, getTitle(), textFont (15.0f, 0.1f), colour::ink, numberArea());
     drawFocus (g, *this, juce::Rectangle<float> { 24.0f, travel + 20.0f }.withCentre ({ centre, 0.5f * (top + bottom) }), 6.0f);
 }
 

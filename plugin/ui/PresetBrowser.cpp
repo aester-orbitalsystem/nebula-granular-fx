@@ -113,18 +113,10 @@ PresetBrowser::Field::Field (const juce::String& title)
 {
     setTitle (title);
     setComponentID ("preset" + title);
-    setFont (textFont (16.0f));
+    dressField (*this, textFont (16.0f));
     setIndents (14, 0);
-    setBorder ({});
     setJustification (juce::Justification::centredLeft);
     setInputRestrictions (60);
-    setSelectAllWhenFocused (true);
-    for (const int id : { backgroundColourId, outlineColourId, focusedOutlineColourId, shadowColourId })
-        setColour (id, juce::Colours::transparentBlack);
-    setColour (textColourId, colour::ink);
-    setColour (highlightedTextColourId, colour::ink);
-    setColour (highlightColourId, colour::accent.withAlpha (0.4f));
-    setColour (juce::CaretComponent::caretColourId, colour::ink);
 }
 
 PresetBrowser::PresetBrowser (NebulaProcessor& p, PresetLibrary& l) : processor (p), library (l)

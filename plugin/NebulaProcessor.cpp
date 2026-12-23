@@ -262,7 +262,12 @@ void NebulaProcessor::setStateInformation (const void* data, int size)
                 const juce::ScopedLock lock { presetLock };
                 currentPreset = std::move (restored);
             }
-            state.replaceState (juce::ValueTree::fromXml (*xml));
+            // What is not a number, in a damaged project, starts at its default like what is missing.
+            auto stored = juce::ValueTree::fromXml (*xml);
+            for (int i = stored.getNumChildren(); --i >= 0;)
+                if (! std::isfinite (static_cast<float> (stored.getChild (i)["value"])))
+                    stored.removeChild (i, nullptr);
+            state.replaceState (stored);
             connections.write (nebula::LfoAmounts::fromVar (juce::JSON::parse (xml->getStringAttribute (connectionsProperty))));
         }
 }

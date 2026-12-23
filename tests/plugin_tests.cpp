@@ -346,3 +346,66 @@ TEST_CASE ("a plugin switched off in the host stays in time with the other track
         CHECK (worst < 1.0e-4f);
     }
 }
+
+// A project can come from a stranger, or from a disk that lost part of it.
+TEST_CASE ("a damaged or hostile project neither crashes nor breaks the sound")
+{
+    NebulaProcessor from;
+    juce::MemoryBlock good;
+    from.getStateInformation (good);
+    const auto xml = juce::AudioProcessor::getXmlFromBinary (good.getData(), static_cast<int> (good.getSize()));
+    REQUIRE (xml != nullptr);
+    const auto soundsAfter = [] (const juce::MemoryBlock& project)
+    {
+        NebulaProcessor p;
+        p.setPlayConfigDetails (2, 2, 48000.0, 512);
+        p.prepareToPlay (48000.0, 512);
+        p.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
+        const std::unique_ptr<juce::AudioProcessorEditor> editor { p.createEditor() };
+        CHECK (editor->getWidth() < 10000);
+        for (auto* parameter : p.getParameters())
+        {
+            CHECK (parameter->getValue() >= 0.0f);
+            CHECK (parameter->getValue() <= 1.0f);
+        }
+        juce::AudioBuffer<float> buffer { 2, 512 };
+        juce::MidiBuffer midi;
+        juce::Random random { 1 };
+        bool isFinite = true;
+        for (int block = 0; block < 40; ++block)
+        {
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < 512; ++i)
+                    buffer.setSample (c, i, random.nextFloat() - 0.5f);
+            p.processBlock (buffer, midi);
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < 512; ++i)
+                    isFinite = isFinite && std::abs (buffer.getSample (c, i)) <= 4.0f;
+        }
+        CHECK (isFinite);
+    };
+
+    for (const auto* value : { "nan", "inf", "-inf", "1e300", "-1e300", "-1", "2147483647", "", "text" })
+    {
+        CAPTURE (juce::String { value }.toStdString());
+        juce::XmlElement hostile { *xml };
+        for (auto* e : hostile.getChildIterator())
+            e->setAttribute ("value", value);
+        for (const auto* name : { "windowWidth", "nebulaMode", "fxPanel", "connections", "preset" })
+            hostile.setAttribute (name, value);
+        juce::MemoryBlock project;
+        juce::AudioProcessor::copyXmlToBinary (hostile, project);
+        soundsAfter (project);
+    }
+    juce::Random random { 5 };
+    for (int i = 0; i < 40; ++i)
+    {
+        CAPTURE (i);
+        auto broken = good;
+        for (int n = 0; n < 8; ++n)
+            broken[static_cast<std::size_t> (random.nextInt (static_cast<int> (broken.getSize())))] = static_cast<char> (random.nextInt (256));
+        if (i % 4 == 0)
+            broken.setSize (static_cast<std::size_t> (random.nextInt (static_cast<int> (broken.getSize()))));
+        soundsAfter (broken);
+    }
+}

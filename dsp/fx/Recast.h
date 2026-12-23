@@ -72,6 +72,7 @@ private:
     float aimVoices();                                        // tells the power of all of them together
     void aimLevel (float power);
     double sourceEnergy() const;
+    void shareGlides (int numSamples);
     void play (Voice&, int numSamples);
     void makeWaves();
 
@@ -110,7 +111,18 @@ private:
     // One cycle, or two for the organ, with the first sample again at the end.
     std::vector<float> sineWave, organLows, organHighs, sawPowers;
     std::vector<std::vector<float>> sawWaves;                 // by the number of overtones
-    std::array<float, interval> mixLeft {}, mixRight {};
+
+    // For the samples up to the next call of advance.
+    template <typename T> using Block = std::array<T, static_cast<std::size_t> (interval)>;
+    struct Shared
+    {
+        std::array<Block<double>, 2> pace {};                 // of the phase on each side, for the detune
+        std::array<Block<float>, static_cast<std::size_t> (numMatters)> share {};
+        Block<float> over {}, top {};
+    };
+    Shared shared;
+    std::array<bool, static_cast<std::size_t> (numMatters)> heardMatters {};
+    Block<float> mixLeft {}, mixRight {};
 };
 
 class Recast

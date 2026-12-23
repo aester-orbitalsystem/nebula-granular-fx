@@ -70,7 +70,7 @@ std::vector<float> organWave (const Overtones& overtones)   // two cycles
 float read (const float* wave, double place)
 {
     const double at = place * waveSize;
-    const auto whole = static_cast<std::size_t> (at);
+    const int whole = static_cast<int> (at);
     const float part = static_cast<float> (at - static_cast<double> (whole));
     return wave[whole] + part * (wave[whole + 1] - wave[whole]);
 }
@@ -505,47 +505,85 @@ void RecastLine::aimLevel (float voicePower)
     gain.aim (power > 0.0 ? std::min (static_cast<float> (std::sqrt (source / power)), mostAboveMatch * usual) : 0.0f);
 }
 
-void RecastLine::play (Voice& voice, int numSamples)
+// What every voice shares, for each of the next samples.
+void RecastLine::shareGlides (int numSamples)
 {
     const auto isHeard = [this] (std::size_t m) { return shares[m].now != 0.0f || shares[m].step != 0.0f; };
-    const bool isSine = isHeard (0), isOrgan = isHeard (1), isSaw = isHeard (2);
-    auto [sine, organ, saw] = shares;
+    for (std::size_t m = 0; m < heardMatters.size(); ++m)
+        heardMatters[m] = isHeard (m);
+    auto each = shares;
     auto over = overtone, top = highs, apart = detune;
-    const float* const saws = voice.saw;
-    for (int i = 0; i < numSamples; ++i)
+    for (std::size_t i = 0; i < static_cast<std::size_t> (numSamples); ++i)
     {
-        const float loud = voice.loudness.next(), pitch = voice.pitch.next(), off = apart.next();
-        const float sineShare = sine.next(), organShare = organ.next(), sawShare = saw.next(), overShare = over.next(), topShare = top.next();
-        if (isSaw)
-            for (auto& s : voice.softener)
-                s.next();
-        std::array<float, 2> sound {};
-        for (std::size_t side = 0; side < 2; ++side)
+        const float off = apart.next();
+        shared.pace[0][i] = static_cast<double> (1.0f + off);
+        shared.pace[1][i] = static_cast<double> (1.0f - off);
+        for (std::size_t m = 0; m < each.size(); ++m)
+            shared.share[m][i] = each[m].next();
+        shared.over[i] = over.next();
+        shared.top[i] = top.next();
+    }
+}
+
+// In short loops, one step of the work after the other, because that is much quicker than sample by sample.
+void RecastLine::play (Voice& voice, int numSamples)
+{
+    const auto n = static_cast<std::size_t> (numSamples);
+    Block<float> loud, pitch;
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        loud[i] = voice.loudness.next();
+        pitch[i] = voice.pitch.next();
+    }
+    std::array<Block<float>, 2> sound {}, raw;
+    for (std::size_t side = 0; side < 2; ++side)
+    {
+        Block<double> phase, cycle;
+        double at = voice.phase[side];
+        for (std::size_t i = 0; i < n; ++i)
         {
-            auto& phase = voice.phase[side];
-            phase = withinTwo (phase + static_cast<double> (pitch) * static_cast<double> (side == 0 ? 1.0f + off : 1.0f - off));
-            const double cycle = withinOne (phase);
-            if (isSine)
-                sound[side] += sineShare * (read (sineWave.data(), cycle) + overShare * read (sineWave.data(), withinOne (2.0 * cycle)));
-            if (isOrgan)
+            at = withinTwo (at + static_cast<double> (pitch[i]) * shared.pace[side][i]);
+            phase[i] = at;
+            cycle[i] = withinOne (at);
+        }
+        voice.phase[side] = at;
+        if (heardMatters[0])
+            for (std::size_t i = 0; i < n; ++i)
+                sound[side][i] += shared.share[0][i] * (read (sineWave.data(), cycle[i]) + shared.over[i] * read (sineWave.data(), withinOne (2.0 * cycle[i])));
+        if (heardMatters[1])
+            for (std::size_t i = 0; i < n; ++i)
             {
-                const double place = withinTwo (phase + static_cast<double> (voice.sway[side].next()));
-                sound[side] += organShare * (read (organLows.data(), place) + topShare * read (organHighs.data(), place));
+                const double place = withinTwo (phase[i] + static_cast<double> (voice.sway[side].next()));
+                sound[side][i] += shared.share[1][i] * (read (organLows.data(), place) + shared.top[i] * read (organHighs.data(), place));
             }
-            if (isSaw)
+        if (heardMatters[2])
+            for (std::size_t i = 0; i < n; ++i)
+                raw[side][i] = read (voice.saw, cycle[i]);
+    }
+    if (heardMatters[2])
+    {
+        auto softener = voice.softener;
+        auto first = voice.first, second = voice.second;
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            const float a = softener[0].next(), b = softener[1].next(), c = softener[2].next(), share = shared.share[2][i];
+            for (std::size_t side = 0; side < 2; ++side)
             {
-                auto& first = voice.first[side];
-                auto& second = voice.second[side];
-                const float v3 = read (saws, cycle) - second;
-                const float v1 = voice.softener[0].now * first + voice.softener[1].now * v3, v2 = second + voice.softener[1].now * first + voice.softener[2].now * v3;
-                first = 2.0f * v1 - first;
-                second = 2.0f * v2 - second;
-                sound[side] += sawShare * v2;
+                const float v3 = raw[side][i] - second[side];
+                const float v1 = a * first[side] + b * v3, v2 = second[side] + b * first[side] + c * v3;
+                first[side] = 2.0f * v1 - first[side];
+                second[side] = 2.0f * v2 - second[side];
+                sound[side][i] += share * v2;
             }
         }
-        const auto k = static_cast<std::size_t> (i);
-        mixLeft[k] += voice.left * loud * sound[0];
-        mixRight[k] += voice.right * loud * sound[1];
+        voice.softener = softener;
+        voice.first = first;
+        voice.second = second;
+    }
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        mixLeft[i] += voice.left * loud[i] * sound[0][i];
+        mixRight[i] += voice.right * loud[i] * sound[1][i];
     }
 }
 
@@ -553,6 +591,7 @@ void RecastLine::process (const float* inLeft, const float* inRight, float* outL
 {
     std::fill_n (mixLeft.begin(), numSamples, 0.0f);
     std::fill_n (mixRight.begin(), numSamples, 0.0f);
+    shareGlides (numSamples);
     for (auto& voice : voices)
         if (voice.sounds)
             play (voice, numSamples);

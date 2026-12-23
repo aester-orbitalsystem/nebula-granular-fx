@@ -935,27 +935,34 @@ GrainEngine::Continuation GrainEngine::continuation (std::int64_t wanted, std::i
         if (envelope[k] > 1.0e-6f)
             playedEnergy += (playedLeft[k] * playedLeft[k] + playedRight[k] * playedRight[k]) / envelope[k];
 
+    // Whole groups, so the compiler can use vector instructions. What is added counts for nothing, because nothing
+    // plays there.
+    constexpr int together = 4;
+    count = (count + 2 * together - 1) / (2 * together) * (2 * together);
     // 1 where the new grain reads exactly what is playing.
-    const auto compare = [&] (const float* left, const float* right)
+    const auto compare = [&] (const float* left, const float* right, const float* power)
     {
-        constexpr std::size_t lanes = 8;   // eight at a time, so the compiler can use vector instructions
-        std::array<float, lanes> product {}, energy {};
-        const auto add = [&] (std::size_t from, std::size_t n)
+        struct Sums { std::array<float, static_cast<std::size_t> (together)> product {}, energy {}; };
+        std::array<Sums, 2> sums;
+        for (std::size_t from = 0; from < static_cast<std::size_t> (count);)
+            for (auto& [product, energy] : sums)
+            {
+                for (std::size_t i = 0; i < product.size(); ++i)
+                    product[i] += playedLeft[from + i] * left[from + i] + playedRight[from + i] * right[from + i];
+                for (std::size_t i = 0; i < energy.size(); ++i)
+                    energy[i] += envelope[from + i] * power[from + i];
+                from += product.size();
+            }
+        float product = 0.0f, energy = 0.0f;
+        for (const auto& half : sums)
         {
-            for (std::size_t i = 0; i < n; ++i)
-                product[i] += playedLeft[from + i] * left[from + i] + playedRight[from + i] * right[from + i];
-            for (std::size_t i = 0; i < n; ++i)
-                energy[i] += envelope[from + i] * (left[from + i] * left[from + i] + right[from + i] * right[from + i]);
-        };
-        const auto all = static_cast<std::size_t> (count), full = all - all % lanes;
-        for (std::size_t from = 0; from < full; from += lanes)
-            add (from, lanes);
-        add (full, all - full);
-        const auto sum = [] (const auto& values) { return std::accumulate (values.begin(), values.end(), 0.0f); };
-        return sum (product) / std::sqrt (playedEnergy * (sum (energy) + 1.0e-9f));
+            product = std::accumulate (half.product.begin(), half.product.end(), product);
+            energy = std::accumulate (half.energy.begin(), half.energy.end(), energy);
+        }
+        return product / std::sqrt (playedEnergy * (energy + 1.0e-9f));
     };
     const auto& source = recorder.source (held);
-    std::array<float, mostCandidates> left, right;
+    std::array<float, mostCandidates> left, right, power;
     const auto copy = [&] (std::int64_t from, int frames)
     {
         for (int i = 0; i < frames; ++i)
@@ -963,11 +970,13 @@ GrainEngine::Continuation GrainEngine::continuation (std::int64_t wanted, std::i
             left[static_cast<std::size_t> (i)] = source.readLeft (from + i * coarse);
             right[static_cast<std::size_t> (i)] = source.readRight (from + i * coarse);
         }
+        for (std::size_t i = 0; i < static_cast<std::size_t> (frames); ++i)
+            power[i] = left[i] * left[i] + right[i] * right[i];
     };
     const auto likeness = [&] (std::int64_t start)
     {
         copy (start, count);
-        return compare (left.data(), right.data());
+        return compare (left.data(), right.data(), power.data());
     };
     Continuation best { .start = first, .alike = likeness (first) };
     best.unmoved = best.alike;
@@ -982,7 +991,7 @@ GrainEngine::Continuation GrainEngine::continuation (std::int64_t wanted, std::i
     const int candidates = std::min (mostCandidates - count, static_cast<int> ((latest - earliest) / coarse) + 1);
     copy (earliest, candidates - 1 + count);
     for (int i = 0; i < candidates; ++i)
-        consider (earliest + i * coarse, compare (left.data() + i, right.data() + i));
+        consider (earliest + i * coarse, compare (left.data() + i, right.data() + i, power.data() + i));
     const auto centre = best.start;
     for (auto start = std::max (earliest, centre - coarse + 1); start <= std::min (latest, centre + coarse - 1); ++start)
         consider (start, likeness (start));
@@ -1474,7 +1483,9 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
         const float wetNow = mix.next();
         if (mixesBoth (wetNow))
             boostLeft = std::max (boostLeft, 1 + limiter.latency());
-        const auto now = std::exchange (waiting[nextWaiting], { inLeft[i], inRight[i], mixGains (wetNow), outGain.next() });
+        if (std::exchange (lastMix, wetNow) != wetNow)
+            lastGains = mixGains (wetNow);
+        const auto now = std::exchange (waiting[nextWaiting], { inLeft[i], inRight[i], lastGains, outGain.next() });
         nextWaiting = nextWaiting + 1 == waiting.size() ? 0 : nextWaiting + 1;
         float left = now.gain * (now.mix.dry * now.left + now.mix.wet * wetLeft[i]);
         float right = now.gain * (now.mix.dry * now.right + now.mix.wet * wetRight[i]);

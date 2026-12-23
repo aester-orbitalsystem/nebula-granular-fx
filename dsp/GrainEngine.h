@@ -317,6 +317,8 @@ private:
     struct MixGains { float dry = 0.0f, wet = 1.0f; };
     static MixGains mixGains (float mix);
     static bool mixesBoth (float mix) { return mix > 0.0f && mix < 1.0f; }
+    float lastMix = 1.0f;     // MIX of the last sample and its gains, which take long to work out
+    MixGains lastGains {};
     struct Waiting { float left = 0.0f, right = 0.0f; MixGains mix {}; float gain = 1.0f; };
     std::vector<Waiting> waiting;   // the dry sound on its way, with MIX and OUT of its moment
     std::size_t nextWaiting = 0;

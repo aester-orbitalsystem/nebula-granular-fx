@@ -5,7 +5,7 @@ namespace nebula
 
 namespace
 {
-const char* const project = "https://github.com/orbitalsystembyoka/nebula-granular-fx";
+const char* const project = "https://github.com/aester-orbitalsystem/nebula-granular-fx";
 
 // A tab of the feedback site, which needs no account. What follows the # stays in the browser: the site receives it only
 // when the reader sends the form. JUCE escapes all of it once more, and the page expects that.
@@ -14,7 +14,7 @@ juce::URL feedbackPage (const juce::String& tab, std::initializer_list<std::pair
     auto anchor = tab;
     for (const auto& [name, value] : values)
         anchor << "&" << name << "=" << juce::URL::addEscapeChars (value, true);
-    return juce::URL { "https://orbitalsystembyoka.github.io/nebula-feedback/" }.withAnchor (anchor);
+    return juce::URL { "https://aester-orbitalsystem.github.io/nebula-feedback/" }.withAnchor (anchor);
 }
 
 juce::String nameOfHost()
@@ -60,6 +60,6 @@ juce::URL manualPage() { return juce::URL { juce::String { project } + "/blob/ma
 juce::URL licencesPage() { return juce::URL { juce::String { project } + "#licence" }; }   // the README's list, with every link
 
 juce::URL releasePage (const juce::String& version) { return juce::URL { juce::String { project } + "/releases/tag/v" + version }; }
-juce::URL releasesList() { return juce::URL { "https://api.github.com/repos/orbitalsystembyoka/nebula-granular-fx/releases?per_page=10" }; }
+juce::URL releasesList() { return juce::URL { "https://api.github.com/repositories/1506830836/releases?per_page=10" }; }
 
 } // namespace nebula

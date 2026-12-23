@@ -288,7 +288,7 @@ TEST_CASE ("the plugin knows its version, and what to put in a report")
 
 TEST_CASE ("the two buttons open different pages, with the setup after the # where no web server sees it")
 {
-    const juce::String site = "https://orbitalsystembyoka.github.io/nebula-feedback/#";
+    const juce::String site = "https://aester-orbitalsystem.github.io/nebula-feedback/#";
     const auto problem = nebula::problemForm ({ .daw = "FL Studio 25.1 & more", .system = "Windows 11", .graphics = "Card #1", .audio = "48 kHz, 480 samples" }).toString (true);
     REQUIRE (problem.startsWith (site));
     CHECK (problem.indexOfChar ('#') == problem.lastIndexOfChar ('#'));

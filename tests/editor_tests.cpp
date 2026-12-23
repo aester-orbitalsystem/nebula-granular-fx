@@ -1269,7 +1269,7 @@ TEST_CASE ("the version panel copies what it shows, and opens the pages")
     CHECK (opened[0].contains ("/nebula-feedback/#problem"));
     CHECK (opened[1].contains ("/nebula-feedback/#idea"));
     for (int i = 2; i < 5; ++i)
-        CHECK (opened[i].startsWith ("https://github.com/orbitalsystembyoka/nebula-granular-fx"));
+        CHECK (opened[i].startsWith ("https://github.com/aester-orbitalsystem/nebula-granular-fx"));
     CHECK (panel.isVisible());
 }
 

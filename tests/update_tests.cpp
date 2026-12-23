@@ -197,7 +197,7 @@ TEST_CASE ("the version panel and the logo tell of a new version, once the windo
     CHECK (notice.isVisible());
     CHECK (notice.getButtonText() == "0.1.0-alpha.3 is available");
     notice.onClick();
-    CHECK (opened[0] == "https://github.com/orbitalsystembyoka/nebula-granular-fx/releases/tag/v0.1.0-alpha.3");
+    CHECK (opened[0] == "https://github.com/aester-orbitalsystem/nebula-granular-fx/releases/tag/v0.1.0-alpha.3");
 
     versions.setToggleState (false, juce::dontSendNotification);
     versions.onClick();

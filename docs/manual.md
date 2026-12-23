@@ -60,6 +60,24 @@ The logo and the name in the header open the version panel (`plugin/ui/AboutPane
 
 Nebula also looks for a newer version, and only says so: a star that twinkles beside its name, and a line in that panel that opens the download page. It downloads and installs nothing. When its window first shows after the plugin was loaded, it asks GitHub for the list of releases, at most once a day for all copies and hosts together. That is its only connection. The request says nothing about you, your computer or your version, but GitHub sees your IP address, as with any visit to a page. Without internet nothing happens. LOOK FOR NEW VERSIONS in the panel switches it off, for every project. That choice is in `ORBITAL SYSTEM/Nebula/settings.xml`, in the user's application data folder (`%APPDATA%` on Windows). The code is in `plugin/UpdateCheck`. The preview and the tests never ask.
 
+## Keyboard shortcuts in FL Studio
+
+In FL Studio, a click in a plugin gives it the keyboard, so shortcuts such as Space stay with the plugin until you click its window's header or FL Studio itself. An option gives FL Studio the keys that the plugin does not use:
+
+1. Click FL Studio's own gear, at the top left of the window's frame, beside the plugin's name. It is not Nebula's gear, which is at the top right.
+
+   ![FL Studio's gear, at the left of the name Nebula in the window's frame](images/fl-studio-1.png)
+
+2. Click the plug with a gear, in the bar that appears.
+
+   ![The icon of a plug with a gear, the second one in the bar](images/fl-studio-2.png)
+
+3. Open **Troubleshooting**, then switch on "Allow FL Studio to process keyboard presses when the keyboard focus option is on".
+
+   ![The Troubleshooting tab, with the option at the bottom of the list](images/fl-studio-3.png)
+
+[FL Studio's manual](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/wrapper.htm) describes these settings.
+
 ## Presets
 
 The name in the header opens the presets, in place of MAIN's controls. The name again, Escape or a click beside the panel closes them; while a preset is being saved, a click beside the panel does nothing. FACTORY is built into the plugin. ARTIST lists everyone's own presets, by artist.

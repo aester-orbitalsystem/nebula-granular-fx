@@ -1,4 +1,4 @@
-# Nebula Granular FX
+# Nebula Granular FX (ALPHA 3 README)
 
 **A free, open-source granular effect plugin (VST®3) for Windows, by ORBITAL SYSTEM.** Nebula takes the live sound of a track, breaks it into grains and rebuilds it as clouds, echoes, tides and halos. It is an effect: it does not play notes or samples of its own.
 

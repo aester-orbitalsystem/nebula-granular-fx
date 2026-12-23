@@ -321,6 +321,12 @@ void PresetBrowser::showInFolder()
     reveal (library.artistsFolder());
 }
 
+void PresetBrowser::mouseDown (const juce::MouseEvent& e)
+{
+    if (! saving && ! panelArea.contains (e.getPosition()))
+        juce::NullCheckedInvocation::invoke (onClose);
+}
+
 bool PresetBrowser::keyPressed (const juce::KeyPress& key)
 {
     if (! key.isKeyCode (juce::KeyPress::escapeKey))

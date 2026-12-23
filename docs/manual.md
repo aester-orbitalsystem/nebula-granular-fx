@@ -62,7 +62,7 @@ Nebula also looks for a newer version, and only says so: a star that twinkles be
 
 ## Presets
 
-The name in the header opens the presets, in place of MAIN's controls. FACTORY is built into the plugin. ARTIST lists everyone's own presets, by artist.
+The name in the header opens the presets, in place of MAIN's controls. The name again, Escape or a click beside the panel closes them; while a preset is being saved, a click beside the panel does nothing. FACTORY is built into the plugin. ARTIST lists everyone's own presets, by artist.
 
 - SAVE asks for a name and an artist, and writes `Documents/ORBITAL SYSTEM/Nebula/Presets/Artist/<artist>/<name>.nebula`. When that preset exists, the button reads REPLACE.
 - SHOW IN FOLDER shows the current preset's file, or the presets folder. To share a preset, send its file. A file received can go anywhere in the presets folder; the list is read again each time it opens.

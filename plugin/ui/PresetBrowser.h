@@ -50,6 +50,7 @@ private:
 
 // The presets, in place of MAIN's controls: Factory and the artists on the left, their presets beside them, and the
 // form that saves one. It covers the whole view, so that every place is in design pixels of the window.
+// A click beside the panel closes it, unless the form is open: what was typed would be lost.
 class PresetBrowser final : public juce::Component, public juce::AsyncUpdater
 {
 public:
@@ -66,6 +67,7 @@ public:
     std::function<void (const juce::File&)> reveal = [] (const juce::File& file) { file.revealToUser(); };
 
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
     bool keyPressed (const juce::KeyPress&) override;
     void handleAsyncUpdate() override;   // does what the last click on a name asked for
 

@@ -364,6 +364,48 @@ TEST_CASE ("the presets take the place of MAIN's controls, and a click on a name
     CHECK_FALSE (w.isVisible ("preset:Three Moons"));
 }
 
+TEST_CASE ("a click beside the presets closes them, but keeps a form that is being filled")
+{
+    PresetWindow w;
+    w.editor.setVisible (true);
+    const auto clickAt = [&] (int x, int y)
+    {
+        const float scale = static_cast<float> (w.editor.getWidth()) / static_cast<float> (nebula::ui::designWidth);
+        const auto place = juce::Point { x, y }.toFloat() * scale;
+        auto* under = w.editor.getComponentAt (place.toInt());
+        REQUIRE (under != nullptr);
+        CHECK (dynamic_cast<juce::Button*> (under) == nullptr);
+        const auto at = under->getLocalPoint (&w.editor, place);
+        const auto now = juce::Time::getCurrentTime();
+        under->mouseDown ({ juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, under, under, now, at, now, 1, false });
+    };
+
+    for (const auto place : { juce::Point { 720, 250 }, juce::Point { 40, 690 }, juce::Point { 720, 708 } })
+    {
+        w.click ("presets");
+        REQUIRE (w.browser().isOpen());
+        clickAt (place.x, place.y);
+        CHECK_FALSE (w.browser().isOpen());
+        CHECK (w.isVisible ("size"));
+    }
+
+    // Not a click on the panel itself, between the names or on its edge, nor the arrows, which show the next preset in it.
+    w.click ("presets");
+    clickAt (326, 460);
+    clickAt (720, 694);
+    w.click ("next preset");
+    CHECK (w.browser().isOpen());
+
+    w.click ("save");
+    w.get<juce::TextEditor> ("presetName").setText ("Brume");
+    clickAt (720, 250);
+    CHECK (w.browser().isSaving());
+    CHECK (w.get<juce::TextEditor> ("presetName").getText() == "Brume");
+    w.click ("cancelSave");
+    clickAt (720, 250);
+    CHECK_FALSE (w.browser().isOpen());
+}
+
 TEST_CASE ("ADV closes the presets and hides them from the header")
 {
     PresetWindow w;

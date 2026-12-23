@@ -486,6 +486,7 @@ void NebulaEditor::applyFade()
     const float all = stage.controls;
     show (main, all * fade.of (View::main) * browserFade.under());
     show (browser, all * fade.of (View::main) * browserFade.instead());
+    browser.setInterceptsMouseClicks (browser.isOpen(), true);
     show (levels, all * fade.besideMain());
     show (adv, all * fade.of (View::adv));
     show (fx, all * fade.of (View::fx));

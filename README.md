@@ -23,6 +23,8 @@
 
 The [manual](docs/manual.md) explains every control.
 
+The [devlog](../../discussions/categories/announcements) tells what is coming next.
+
 ## Install on Windows
 
 You need 64-bit Windows 10 or later, a graphics card with OpenGL 3.2 for the nebula, and a DAW that loads 64-bit VST3 plugins. Nebula has been tested in FL Studio only, so reports from other DAWs are welcome.

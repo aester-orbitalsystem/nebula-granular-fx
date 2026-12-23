@@ -39,17 +39,8 @@ public:
     // there is no delay.
     bool process (const float* left, const float* right, float* lateLeft, float* lateRight, int wanted, int numSamples)
     {
-        if (fade.isAt (1.0f))
-            old = delay;
         wanted = std::clamp (wanted, 0, static_cast<int> (lines[0].size()) - 1);
-        if (wanted != delay && old == delay)
-        {
-            delay = wanted;
-            fade.setTarget (0.0f);
-            fade.jumpToTarget();
-            fade.setTarget (1.0f);
-        }
-        const bool isLate = delay > 0 || old > 0;
+        const bool isLate = delay > 0 || old > 0 || wanted > 0;
         const auto mask = lines[0].size() - 1;
         for (int i = 0; i < numSamples; ++i, ++time)
         {
@@ -57,9 +48,20 @@ public:
             lines[1][time & mask] = right[i];
             if (! isLate)
                 continue;
+            // A change waits for the end of the last one. It is looked for at every sample, wherever a buffer of the host is cut.
+            if (fade.isAt (1.0f))
+            {
+                old = delay;
+                if (wanted != delay)
+                {
+                    delay = wanted;
+                    fade.setTarget (0.0f);
+                    fade.jumpToTarget();
+                    fade.setTarget (1.0f);
+                }
+            }
             const float amount = fade.next();
             const auto from = (time - static_cast<std::size_t> (old)) & mask, to = (time - static_cast<std::size_t> (delay)) & mask;
-            // Exact at both ends, wherever a buffer of the host is cut.
             lateLeft[i] = (1.0f - amount) * lines[0][from] + amount * lines[0][to];
             lateRight[i] = (1.0f - amount) * lines[1][from] + amount * lines[1][to];
         }

@@ -176,3 +176,28 @@ TEST_CASE ("nothing is measured while the picture is closed, and the sound is th
     CHECK (a.left == b.left);
     CHECK (closed.feed.fx().levels == fx::noBands);
 }
+
+TEST_CASE ("MEMORY follows the delay of the effects the same way at every buffer size, also when it changes twice in a row")
+{
+    const auto x = test::tone (196.0, 0.5);
+    const auto late = [&x] (std::size_t block)
+    {
+        LateGrains grains;
+        grains.prepare (rate, 24000);
+        test::Mono out (x.size()), right (x.size());
+        for (std::size_t at = 0; at < x.size();)
+        {
+            const int wanted = at < 4800 ? 0 : at < 6400 ? 4608 : 5888;   // the second change comes while the first one still fades
+            const auto until = at < 4800 ? std::size_t { 4800 } : at < 6400 ? std::size_t { 6400 } : x.size();
+            const auto n = std::min (block, until - at);
+            if (! grains.process (x.data() + at, x.data() + at, out.data() + at, right.data() + at, wanted, static_cast<int> (n)))
+                std::copy_n (x.data() + at, n, out.data() + at);
+            at += n;
+        }
+        return out;
+    };
+    const auto whole = late (64);
+    for (const std::size_t block : { 1u, 37u, 50u })
+        CHECK (late (block) == whole);
+    CHECK (whole.back() == x[x.size() - 1 - 5888]);
+}

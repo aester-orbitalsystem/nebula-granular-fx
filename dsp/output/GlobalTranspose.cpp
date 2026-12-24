@@ -19,6 +19,7 @@ constexpr double blockSeconds = 0.12;
 constexpr double intervalSeconds = 0.02;
 // Leans the window towards the present: it hears low notes like a long block, with the delay of a short one.
 constexpr float lean = 0.4f;
+constexpr double exactBelowHz = 500.0;      // where the ear hears a wrong pitch and the blocks are short for it
 constexpr float silence = 1.0e-15f;       // energy of one sample, as in the transposer
 }
 
@@ -39,6 +40,7 @@ void GlobalTranspose::prepare (double sampleRate, int maxSamples)
     stretcher = std::make_unique<Stretcher>();
     // Spreads each spectral frame over time, so small host buffers do not get a burst of work.
     stretcher->stretch.configure (2, static_cast<int> (blockSeconds * sampleRate), static_cast<int> (intervalSeconds * sampleRate), true, lean);
+    stretcher->stretch.setExactBelow (static_cast<float> (exactBelowHz / sampleRate));
     stretcher->left.assign (static_cast<std::size_t> (maxSamples), 0.0f);
     stretcher->right.assign (static_cast<std::size_t> (maxSamples), 0.0f);
     // Before the transposer finds it by itself, which it does for a whole segment at once.

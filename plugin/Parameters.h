@@ -122,6 +122,10 @@ inline juce::ParameterID lfo (int number, const char* setting) { return { "lfo" 
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
+// DEPTH of SINK as it is written, from the value that is stored, and back.
+float sunkBy (float sinkDepth);
+float sinkDepthFor (float sunk);
+
 // Where the LFOs move a control to now, from 0 to 1 on its own scale. The parameter is the one the control
 // shows: in SYNC, the one in notes.
 float movedByLfos (const juce::RangedAudioParameter&, ModTarget, bool synced, const Modulation&);

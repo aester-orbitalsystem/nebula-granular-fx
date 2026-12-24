@@ -1,7 +1,10 @@
 #include "TestSupport.h"
 
+#include "output/GlobalTranspose.h"
+
 #include <doctest.h>
 
+#include <complex>
 #include <limits>
 
 using namespace nebula;
@@ -119,6 +122,50 @@ TEST_CASE ("PITCH moves the highs by the same interval, so a bright note stays i
         CHECK (shareNear (out.left, 5000 * ratio) > 0.35);
         CHECK (shareNear (out.left, 10000 * ratio) > 0.35);
     }
+}
+
+TEST_CASE ("PITCH keeps low notes in tune, alone and two at once")
+{
+    // How far the phase of a note turns in half a second tells how wrong its pitch is, in cents.
+    const auto centsOff = [] (const Mono& x, double hz)
+    {
+        const auto noteFrom = [&] (std::size_t from)
+        {
+            std::complex<double> sum;
+            for (std::size_t i = 0; i < 24000; ++i)
+                sum += (0.5 - 0.5 * std::cos (2.0 * std::numbers::pi * static_cast<double> (i) / 24000.0)) * x[from + i]
+                       * std::polar (1.0, -2.0 * std::numbers::pi * hz * static_cast<double> (from + i) / 48000.0);
+            return sum;
+        };
+        const auto before = noteFrom (120000), after = noteFrom (144000);
+        CHECK (std::abs (after) > 24000.0 * 0.5 * 0.1 * 0.5);   // half of the level it came in with
+        return 1200.0 * std::log2 (1.0 + std::arg (after / before) / std::numbers::pi / hz);
+    };
+    struct Row { double low, high; };
+    for (auto [low, high] : { Row { 41.2, 0.0 }, Row { 55.0, 0.0 }, Row { 73.4, 0.0 }, Row { 55.0, 82.4 }, Row { 82.4, 123.5 } })
+        for (float semitones : { -12.0f, -5.0f, -1.0f, 3.0f, 7.0f })
+        {
+            CAPTURE (low);
+            CAPTURE (high);
+            CAPTURE (semitones);
+            Mono in (4 * 48000);
+            for (const double hz : { low, high })
+                for (int h = 1; hz > 0.0 && h <= 8; ++h)
+                {
+                    const auto part = sine (hz * h, 4, 48000, 0.2f / static_cast<float> (h));
+                    for (std::size_t i = 0; i < in.size(); ++i) in[i] += part[i];
+                }
+            GlobalTranspose transpose;
+            transpose.prepare (48000, 512);
+            transpose.setSemitones (semitones);
+            auto right = in;
+            for (std::size_t i = 0; i + 512 <= in.size(); i += 512)
+                transpose.process (in.data() + i, right.data() + i, 512);
+            const double ratio = std::pow (2.0, semitones / 12.0);
+            CHECK (std::abs (centsOff (in, low * ratio)) <= 4.0);
+            if (high > 0.0)
+                CHECK (std::abs (centsOff (in, high * ratio)) <= 4.0);
+        }
 }
 
 TEST_CASE ("PITCH does not move the sound in time")

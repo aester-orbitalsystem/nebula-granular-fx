@@ -80,7 +80,8 @@ struct SignalsmithStretch {
 		bands = int(stft.bands());
 		_channelBands.assign(bands*channels, Band());
 		
-		peaks.reserve(bands/2);
+		peaks.reserve(bands);
+		lowsBefore.assign(bands*channels, Complex(0));
 		stepCosts.reserve(256); // more than any configuration has steps
 		energy.resize(bands);
 		smoothedEnergy.resize(bands);
@@ -116,6 +117,10 @@ struct SignalsmithStretch {
 	}
 	void setTransposeSemitones(Sample semitones, Sample tonalityLimit=0) {
 		setTransposeFactor(std::pow(2, semitones/12), tonalityLimit);
+	}
+	// Nebula: added. Notes that come out below this frequency (as a multiple of sample-rate) keep exactly their own pitch.
+	void setExactBelow(Sample freq) {
+		exactBelow = freq;
 	}
 	// Sets a custom frequency map - should be monotonically increasing
 	void setFreqMap(std::function<Sample(Sample)> inputToOutput) {
@@ -586,6 +591,100 @@ private:
 	};
 	std::vector<Peak> peaks;
 	std::vector<Sample> energy, smoothedEnergy;
+
+	// Nebula: the low notes. A few wide bands hold each of them, so their middle misses the note by many cents, and the
+	// predictions from band to band pull it further off. Here a note's frequency is read from how far its phase has
+	// turned since the previous spectrum. It then turns at exactly its new frequency, and the bands around it follow.
+	Sample exactBelow = 0;
+	std::vector<Complex> lowsBefore; // the previous output, turned like Band::output
+	int lowBands = 0; // how many of the output bands follow the low notes
+	static constexpr Sample attackRatio{16}; // a note this much louder than just before starts with its own phase
+
+	Sample exactBand(int start, int end, int loudest, Sample middle) {
+		if (!blockProcess.newSpectrum) return middle;
+		Sample perBand = Sample(2*M_PI)*(bandToFreq(1) - bandToFreq(0))*stft.defaultInterval();
+		Complex sum = 0;
+		Sample whole = noiseFloor;
+		for (int c = 0; c < channels; ++c) {
+			Band *bins = bandsForChannel(c);
+			for (int b = std::max(start, loudest - 1); b < std::min(end, loudest + 2); ++b) {
+				Complex twist = _impl::mul<true>(bins[b].input, bins[b].prevInput);
+				sum += _impl::mul(twist, std::polar(Sample(1), perBand*(b - loudest)));
+				whole += std::max(_impl::norm(bins[b].input), _impl::norm(bins[b].prevInput));
+			}
+		}
+		Sample exact = loudest + std::arg(sum)/perBand;
+		bool isSteady = _impl::norm(sum) >= Sample(0.25)*whole*whole;
+		return isSteady && std::abs(exact - middle) <= 1 ? exact : middle;
+	}
+	void addPeak(Sample band) {
+		peaks.emplace_back(Peak{band, freqToBand(mapFreq(bandToFreq(band)))});
+	}
+	// Two low notes may share one hill of energy, and each must move by itself.
+	void addLowPeaks(int start, int end) {
+		for (int b = start; b < end; ++b) {
+			bool isTop = (b == start || energy[b] >= energy[b - 1]) && (b + 1 == end || energy[b] > energy[b + 1]);
+			if (!isTop) continue;
+			int from = b, to = b;
+			while (from > start && energy[from - 1] < energy[from]) --from;
+			while (to + 1 < end && energy[to + 1] < energy[to]) ++to;
+			Sample middle = b;
+			if (b > start && b + 1 < end) {
+				Sample down = std::log(energy[b - 1] + noiseFloor), here = std::log(energy[b] + noiseFloor), up = std::log(energy[b + 1] + noiseFloor);
+				Sample curve = down - 2*here + up;
+				if (curve < 0) middle += Sample(0.5)*(down - up)/curve;
+			}
+			addPeak(exactBand(from, to + 1, b, middle));
+		}
+	}
+	void keepLows() {
+		int kept = std::min(bands, static_cast<int>(std::ceil(freqToBand(exactBelow))) + 1);
+		for (int c = 0; c < channels; ++c) {
+			for (int b = 0; b < kept; ++b) {
+				lowsBefore[b + c*bands] = bandsForChannel(c)[b].output;
+			}
+		}
+	}
+	void turnLows() {
+		lowBands = 0;
+		if (!blockProcess.mappedFrequencies) return;
+		for (size_t p = 0; p < peaks.size() && bandToFreq(peaks[p].output) < exactBelow; ++p) {
+			int end = bands;
+			if (p + 1 < peaks.size()) end = std::min(bands, static_cast<int>(std::ceil((peaks[p].output + peaks[p + 1].output)/2)));
+			int middle = std::max(lowBands, static_cast<int>(std::round(peaks[p].output)));
+			if (middle >= end) continue;
+
+			int loudest = 0;
+			for (int c = 1; c < channels; ++c) {
+				if (predictionsForChannel(c)[middle].energy > predictionsForChannel(loudest)[middle].energy) loudest = c;
+			}
+			Sample now = noiseFloor, before = noiseFloor;
+			int source = static_cast<int>(std::round(peaks[p].input));
+			for (int c = 0; c < channels; ++c) {
+				Band *bins = bandsForChannel(c);
+				for (int b = std::max(0, source - 4); b < std::min(bands, source + 5); ++b) {
+					now += _impl::norm(bins[b].input);
+					before += _impl::norm(bins[b].prevInput);
+				}
+			}
+			Complex turn = 1;
+			if (now <= attackRatio*before) {
+				Sample ahead = Sample(2*M_PI)*stft.defaultInterval()*(bandToFreq(peaks[p].output) - bandToFreq(middle));
+				Complex wanted = _impl::mul(lowsBefore[middle + loudest*bands], std::polar(Sample(1), ahead));
+				turn = _impl::mul<true>(wanted, predictionsForChannel(loudest)[middle].input);
+				Sample size = std::sqrt(_impl::norm(turn));
+				turn = size > noiseFloor ? turn/size : Complex(1);
+			}
+			for (int c = 0; c < channels; ++c) {
+				Band *bins = bandsForChannel(c);
+				auto *predictions = predictionsForChannel(c);
+				for (int b = lowBands; b < end; ++b) {
+					bins[b].output = predictions[b].makeOutput(_impl::mul(predictions[b].input, turn));
+				}
+			}
+			lowBands = end;
+		}
+	}
 	struct PitchMapPoint {
 		Sample inputBin, freqGrad;
 	};
@@ -753,7 +852,8 @@ private:
 		if (step < splitMainPrediction) {
 			// Re-predict using phase differences between frequencies
 			size_t chunk = step;
-			int startB = int(bands*chunk/splitMainPrediction);
+			if (chunk == 0) turnLows(); // Nebula: added
+			int startB = std::max(lowBands, int(bands*chunk/splitMainPrediction)); // Nebula: lowBands added
 			int endB = int(bands*(chunk + 1)/splitMainPrediction);
 			for (int b = startB; b < endB; ++b) {
 				// Find maximum-energy channel and calculate that
@@ -889,6 +989,7 @@ private:
 	// Identifies spectral peaks using energy across all channels
 	void findPeaks() {
 		peaks.resize(0);
+		keepLows(); // Nebula: added
 		
 		int start = 0;
 		while (start < bands) {
@@ -901,8 +1002,11 @@ private:
 					++end;
 				}
 				Sample avgBand = bandSum/energySum;
-				Sample avgFreq = bandToFreq(avgBand);
-				peaks.emplace_back(Peak{avgBand, freqToBand(mapFreq(avgFreq))});
+				if (mapFreq(bandToFreq(avgBand)) < exactBelow) { // Nebula: added
+					addLowPeaks(start, end);
+				} else {
+					addPeak(avgBand);
+				}
 
 				start = end;
 			}

@@ -16,6 +16,11 @@ public:
     void advance (const FxValues::Sink&);   // every interval samples. cycle is that of the next sample.
     void process (float* left, float* right, int numSamples);
 
+    // How deep a sound is, in semitones, that enters at the start of a fall and is heard at its end, between the left and
+    // the right. In a very short cycle there is not the time for a deep fall.
+    static double sunk (double semitones);
+    static double depthThatSinks (double sunk);   // the opposite
+
     double tailSeconds() const { return engaged ? tail : 0.0; }
 
 private:
@@ -55,7 +60,7 @@ private:
     Filter lows, highs;
     std::array<Diffuser, 3> diffusers;
     double place = 0.0;                       // in the cycle
-    double swing = 0.0, swingStep = 0.0;      // samples
+    double swing = 0.0;                           // samples
     Reach reach {}, reachStep {};
     Reach oldReach {}, oldStep {};            // where it was read before a jump of the song
     LinearRamp jump;                          // from there to here

@@ -231,7 +231,7 @@ The FX tab holds effects that the processed sound goes through after the grains,
 | SMEAR | Melts the attacks, so that the notes flow into a pad | AMOUNT, and LENGTH from 0.1 to 4 s, or a note length in SYNC |
 | AURORA | Gives each frequency its own place from left to right | WIDTH, and RATE for how fast they travel |
 | COMB | Rings like a tuned string | FREQ from 20 Hz to 2 kHz, RING from 20 ms to 8 s, or a note length in SYNC, and AMOUNT |
-| SINK | The pitch sinks slowly, then climbs back, always in time with the song | CYCLE from 1 to 32 BARS, DEPTH up to 12 semitones, and TAIL from 0.2 to 20 s, or 1/4 to 8 BARS in SYNC |
+| SINK | The pitch sinks slowly, then climbs back, always in time with the song | CYCLE from 1 to 32 BARS, DEPTH up to 17.4 semitones, and TAIL from 0.2 to 20 s, or 1/4 to 8 BARS in SYNC |
 
 SPECTRAL, with SIFT, SMEAR and AURORA, is always open. One of the other effects is open beside it, and the others wait as narrow panels. A click opens one, or an LFO held over it. Its switch works without opening it. The project remembers which one is open.
 
@@ -256,7 +256,7 @@ Two LFOs each move as many controls as you like. In ADV, drag LFO 1 or LFO 2 fro
 | LENGTH, RING, TAIL in FX | From a quarter of the value to four times it | The same, in halves and doubles of the note. Below 25 % nothing moves |
 | FREQ in FX | From a quarter of the value to four times it | The same |
 | NOTES in FX | Up to 7 notes up and down | The same |
-| DEPTH in FX | Up to 12 semitones up and down, between 0 and 12 | The same |
+| DEPTH in FX | Up to 17.4 semitones up and down, between 0 and 17.4 | The same |
 | MONO LOW | From a quarter of the value to four times it, up to 500 Hz. Off counts as 20 Hz | The same |
 | POSITION, RANGE, REACH, GAP, FLOW, WAVES | From 0 to twice the value, within the control's range | The same. POSITION, RANGE, GAP and FLOW move in steps of a quarter of their value |
 | TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL, EXPOSE, BLUR, SPREAD, JITTER, ROAM, WIDTH, PAN, and AMOUNT, TILT, BRIGHT, WIDTH and RATE of AURORA in FX | Up to 100 points up and down | The same |

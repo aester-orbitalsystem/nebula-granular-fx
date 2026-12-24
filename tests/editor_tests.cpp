@@ -931,7 +931,7 @@ TEST_CASE ("in SYNC the lengths in FX are notes, and CYCLE is always in bars")
     CHECK (w.value ("sinkCycle").text() == "8 BARS");
     CHECK (w.value ("combFreq").text() == "87 Hz");
     CHECK (w.value ("recastNotes").text() == "5");
-    CHECK (w.value ("sinkDepth").text() == "3.0 st");
+    CHECK (w.value ("sinkDepth").text() == "4.0 st");
     w.processor.parameter (nebula::id::sync).setValueNotifyingHost (1.0f);
     CHECK (w.value ("sinkCycle").text() == "8 BARS");
     CHECK (w.value ("combFreq").text() == "87 Hz");

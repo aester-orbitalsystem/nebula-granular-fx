@@ -167,7 +167,7 @@ TEST_CASE ("the star in the caption's place swells and sinks")
     caption.setSize (640, 60);
     const auto light = [&caption]
     {
-        juce::Image picture { juce::Image::ARGB, 640, 60, true };
+        juce::Image picture { juce::Image::ARGB, 640, 60, true, juce::SoftwareImageType() };
         juce::Graphics g { picture };
         caption.paint (g);
         int sum = 0;

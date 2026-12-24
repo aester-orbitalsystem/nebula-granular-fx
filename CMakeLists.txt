@@ -92,9 +92,11 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/ui/Filaments.cpp
     plugin/ui/FxView.cpp
     plugin/ui/Glass.cpp
+    plugin/ui/HeardBands.cpp
     plugin/ui/Hints.cpp
     plugin/ui/LfoLinks.cpp
     plugin/ui/LfoTabs.cpp
+    plugin/ui/Light.cpp
     plugin/ui/ModulationPanel.cpp
     plugin/ui/NebulaView.cpp
     plugin/ui/Panel.cpp

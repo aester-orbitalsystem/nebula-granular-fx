@@ -115,7 +115,7 @@ void SpectralPanel::resized()
 void SpectralPanel::advance (const FxNow& now, float seconds)
 {
     filaments.advance (now.levels, aurora.isOn() ? Filaments::Aurora { now.auroraWidth, now.auroraRate } : Filaments::Aurora {}, seconds);
-    repaint (spectralPicture.expanded (Filaments::glowRoom).getSmallestIntegerContainer());
+    repaint (spectralPicture.expanded (Light::room).getSmallestIntegerContainer());
 }
 
 void SpectralPanel::paint (juce::Graphics& g)
@@ -323,7 +323,7 @@ void RecastPanel::drawPicture (juce::Graphics& g, juce::Rectangle<float> area, L
             const juce::Point at { area.getX() + x, middle - high * ends * wave (juce::MathConstants<float>::twoPi * waves * x / area.getWidth() - time) };
             q == 0 ? line.startNewSubPath (at) : line.lineTo (at);
         }
-        const auto light = Filaments::colourOf (up, 0.55f * note.level);
+        const auto light = Light::colourOf (up, 0.55f * note.level);
         const auto c = look == Look::on ? juce::Colour::fromFloatRGBA (light[0] / 255.0f, light[1] / 255.0f, light[2] / 255.0f, 1.0f) : colourOf (look);
         g.setColour (c.withMultipliedAlpha ((look == Look::off ? 0.5f : 0.12f + 0.88f * share) * (0.35f + 0.65f * note.level)));
         g.strokePath (line, juce::PathStrokeType { 1.8f, juce::PathStrokeType::curved });

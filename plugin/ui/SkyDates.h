@@ -22,7 +22,7 @@ float starsExpected (juce::Time);
 int drawStars (juce::Time, juce::Random&);
 
 visual::Visitors visitors (juce::Time);
-bool hasColours (juce::Time);   // 20 October
+bool hasColours (juce::Time);
 
 // What the window writes when one of them can be seen. The number tells them apart, 0 to 31.
 struct Words { const char* name = nullptr; const char* line = nullptr; int number = 0; };

@@ -258,7 +258,7 @@ private:
     // The visitors as shown: how much of each, how long the ring and the comet have been coming, and where the light leans.
     struct Guests { float heart = 0.0f, ring = 0.0f, comet = 0.0f, leanX = 0.0f, leanY = 0.0f, ringAge = 0.0f, cometAge = 0.0f, x = 0.0f, y = 0.0f; bool placed = false; };
     Guests guests;
-    float sky = 0.0f;                        // the colours of 20 October, 0 to 1
+    float sky = 0.0f;                        // how much of the other colours, 0 to 1
     std::array<float, 3> otherPart {};       // of the noise, after a supernova while sound plays
     int usualQuality = 0;                    // without a black hole
     float waiting = 0.0f;                    // time of the pictures not drawn at rest

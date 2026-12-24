@@ -3,7 +3,7 @@
 // Environment: SPREAD, JITTER and RANGE (0 to 1, 0 to 1, seconds), STRETCH (0 to 0.9), MIX (0 to 1), WIDTH and HEIGHT in pixels.
 // FORM (any number) and ORBIT=1 for the opening, SOUND=from,to: sound only between these seconds, SERIES=a,b,..: also writes out.ppm-a.ppm at these seconds.
 // RECORD=file: sound, grains, controls and signature recorded by ../prototype/record.js instead of all of these, 30 pictures a second.
-// HOLD=from,to: the logo is held between these seconds, SKY=1: the colours of 20 October, STAR=second: a shooting star, CALM=1: less motion, LIGHT=1: the light quality.
+// HOLD=from,to: the logo is held between these seconds, SKY=1: the other colours, STAR=second: a shooting star, CALM=1: less motion, LIGHT=1: the light quality.
 // HAND=second,x,y,down;..: the mouse goes from place to place in straight lines, in heights of the view from its middle.
 // STORM=second: winds from then on.
 // HEART, RING, COMET (0 to 1), LEANX, LEANY (-1 to 1): the visitors of the calendar.
@@ -109,7 +109,7 @@ int main (int argc, char** argv)
     double holdFrom = 1.0e9, holdTo = 1.0e9;
     if (const char* v = std::getenv ("HOLD")) std::sscanf (v, "%lf,%lf", &holdFrom, &holdTo);
     const double starAt = option ("STAR", 1.0e9f);
-    const bool festive = std::getenv ("SKY") != nullptr, calm = std::getenv ("CALM") != nullptr, withStage = std::getenv ("STAGE") != nullptr;
+    const bool otherColours = std::getenv ("SKY") != nullptr, calm = std::getenv ("CALM") != nullptr, withStage = std::getenv ("STAGE") != nullptr;
 
     std::vector<std::array<double, 4>> way;
     if (const char* v = std::getenv ("HAND"))

@@ -20,9 +20,15 @@ class GrainsAhead
 public:
     static constexpr int most = 2048;   // samples compared
 
-    std::array<float, most> left {}, right {}, envelope {};
+    std::vector<float> left, right, envelope;
 
-    void prepare (std::size_t mostGrains) { playing.assign (mostGrains, {}); }
+    void prepare (std::size_t mostGrains)
+    {
+        playing.assign (mostGrains, {});
+        for (auto* values : { &left, &right, &envelope })
+            values->assign (static_cast<std::size_t> (most), 0.0f);
+        clear();
+    }
 
     void clear()
     {

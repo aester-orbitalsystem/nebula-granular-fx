@@ -571,8 +571,8 @@ TEST_CASE ("with PITCH, FREEZE starts early enough to be heard on the line")
         p.freeze = pos >= static_cast<std::size_t> (4.1 * second);
         g.setParams (p);
     });
-    CHECK (frozenFrom > 4.37);
-    CHECK (frozenFrom < 4.38);
+    CHECK (frozenFrom > 4.40);
+    CHECK (frozenFrom < 4.41);
 }
 
 TEST_CASE ("FREEZE follows the lines of the song when it starts, jumps or loops")

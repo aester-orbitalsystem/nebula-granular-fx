@@ -4,9 +4,10 @@ ranges and the shapes of the LFOs come from the plugin.
 
 Usage: NEBULA_SETTINGS=/tmp/settings.json nebula_plugin_tests -tc="the manual has every setting"
        tools/manual/book.py /tmp/settings.json 0.1.0-alpha.4"""
-import html, json, math, re, sys
+import html, json, math, re, sys, unicodedata
 from pathlib import Path
 from drawings import *
+from translate import french, table, translate
 
 root = Path(__file__).resolve().parents[2]
 plugin = json.loads(Path(sys.argv[1]).read_text())
@@ -149,14 +150,14 @@ def mixed(part): return recording(2, 100, 42, 30, I if part < 1 else S, 4, 1.4) 
 page(10, "MAIN", "MIX, PANIC and BYPASS", "Three ways to decide how much of Nebula FX you hear.",
      f'<h3 class="part">MIX<span class="range">{reach("mix")}</span></h3><p>From the dry sound to the processed sound. Halfway is as loud as the ends.</p>'
      + '<div class="three">' + figure("Only the recording", mixed(0), "Left: your track", 200, 98) + figure("The recording and the grains", mixed(.5), "Middle: both", 200, 98) + figure("Only the grains", mixed(1), "Right: only the grains", 200, 98) + "</div>"
-     + f'<div class="withicon">{figure("The PANIC button", button(4, 4, "panic", 44), "", 52, 52)}<div><h3>PANIC</h3><p>For when it all runs away. Nebula FX goes quiet at once, forgets what it recorded and lets go of FREEZE. No setting moves, and the dry sound goes on.</p></div></div>'
+     + f'<div class="withicon">{figure("The PANIC button", button(4, 4, "panic", 44), "", 52, 52)}<div><h3>PANIC</h3><p>For when it all runs away, whatever mood it is in. Nebula FX goes quiet at once, forgets what it recorded and lets go of FREEZE. No setting moves, and the dry sound goes on.</p></div></div>'
      + f'<div class="withicon">{figure("The BYPASS button", button(4, 4, "bypass", 44), "", 52, 52)}<div><h3>BYPASS</h3><p>Lets the track through as it came in, and dims the window. Nebula FX goes on listening, so it comes back in the middle of its sound. Your DAW’s own bypass is the same switch, and it can be automated.</p></div></div>'
      + big("With BYPASS off, the track goes through Nebula", flow(False), 500, 84, "BYPASS off") + big("With BYPASS on, the track goes around Nebula", flow(True), 500, 84, "BYPASS on"))
 
 gear = box(1, 1, 190, 226, 6, 1.4) + text(14, 24, "WINDOW SIZE", 11, "start") + "".join(text(14, 46 + 20 * i, t, 13, "start", 400) for i, t in enumerate(("75 %", "100 %", "125 %", "150 %"))) + line("M12 118H178", 1.2, S) \
      + text(14, 138, "NEBULA, 60 FRAMES/S", 11, "start") + f'<rect x="8" y="146" width="174" height="22" rx="4" fill="{S}" fill-opacity=".45"/>' + "".join(text(14, 162 + 24 * i, t, 13, "start", 400) for i, t in enumerate(("Full", "Light", "Off")))
 page(11, "MAIN", "The nebula and the window", "The nebula is not a film. Each grain that starts gives it light, and the sound moves its gas. The left is the past, the right is now.",
-     "<p>Without sound the nebula rests, dimmer and slower. It is a light sleeper.</p>"
+     "<p>Without sound the nebula rests, dimmer and slower. It is a light sleeper, and does not like to be rushed.</p>"
      "<p>Its colours run from blue to violet to pink, most days. And once a sound is good, take your hands off for a moment, stay in MAIN and just look. We made it for that as well.</p>"
      + '<div class="four">' + figure("Small patches", "".join(cloud(x, y, .13) for x, y in ((0, 6), (58, 28), (100, 2), (6, 46), (102, 44))), "SIZE sets how large its shapes are.", 200, 90)
      + figure("A dense drawing", "".join(cloud(-26 + 3.6 * i, -4 + 1.5 * i, .33 - .02 * i) for i in range(8)), "DENSITY, how much gas there is.", 200, 90)
@@ -382,19 +383,24 @@ def cell(i, label):
 for n, tables in groups.items():
     body = "".join(f'<tbody><tr class="group"><th colspan="4" scope="rowgroup">{name}</th></tr>' + "".join(f'<tr><th scope="row">{r[0]}</th>{cell(r[1], "Range")}' + (cell(r[2], "In SYNC") if len(r) > 2 else '<td class="none"></td>') + f'<td data-label="LFO" class="lfo">{"●" if settings[r[1]]["lfo"] else ""}</td></tr>\n' for r in rs) + "</tbody>" for name, rs in tables)
     page(n, "Reference", "Every setting" if n == 37 else "Every setting, continued", "What your DAW sees, for automation. A dot in the last column means that an LFO can move it." if n == 37 else "",
-         f'<table class="all"><thead><tr><th scope="col">Name</th><th scope="col"><span>Range</span><small>Start</small></th><th scope="col"><span>In SYNC</span><small>Start</small></th><th scope="col">LFO</th></tr></thead>{body}</table>' + ("<p class='quiet'>Target only serves projects from alpha 1, where an LFO moved a single control.</p>" if n == 40 else ""), n == 37)
+         f'<table class="all"><thead><tr><th scope="col">Name</th><th scope="col"><span>Range</span><small>Starts at</small></th><th scope="col"><span>In SYNC</span><small>Starts at</small></th><th scope="col">LFO</th></tr></thead>{body}</table>' + ("<p class='quiet'>Target only serves projects from alpha 1, where an LFO moved a single control.</p>" if n == 40 else ""), n == 37)
 if missing := settings.keys() - seen: sys.exit(f"Give these settings a place in tools/manual/book.py: {', '.join(sorted(missing))}")
 
 index = {"AFTERIMAGE": 23, "Algorithms": 18, "AURORA": 29, "Bank of shapes": 26, "BLOOM": 21, "BLUR": 23, "BRIGHT": 28, "BYPASS": 10, "CHAOS": 26, "CLEAN LOW": 17, "COMB": 30, "CYCLE": 31, "DENSITY": 9, "DEPTH, LFO": 25, "DEPTH, SINK": 31, "DIFFUSE": 21, "DRIFT": 19,
          "EXPOSE": 23, "FFT": 29, "FL Studio": 36, "FLOAT": 26, "FLOW": 22, "FREEZE": 12, "FREQ": 30, "GAP": 20, "Gear": 11, "GLOW": 21, "Grain": 6, "HALO": 21, "HOLD": 12, "IN": 17, "Init": 32, "Installing": 4, "JITTER": 15, "Keyboard": 7, "LEAN": 25, "LEAPS": 26,
          "LENGTH, FREEZE": 12, "LENGTH, SMEAR": 29, "LFO": 24, "LINGER": 23, "Links": 24, "LOOP BAR": 12, "MATTER": 28, "MEMORY": 16, "MIX": 10, "MONO LOW": 17, "NOTES": 28, "ORBIT": 20, "OUT": 17, "PAN": 17, "PANIC": 10, "PITCH": 9, "PLAY": 20, "POSITION": 9, "Presets": 32,
          "RADIUS": 20, "Random": 32, "RANGE": 16, "RATE, LFO": 25, "REACH": 19, "RECAST": 28, "RESONANCE": 20, "RETURN": 16, "REVERSE": 15, "RING": 30, "ROAM": 16, "Sharing": 33, "SHAPE": 15, "SIFT": 29, "SINK": 31, "SIZE": 9, "SMEAR": 29, "SMOOTH": 25, "SPREAD": 15,
-         "START, FREEZE": 12, "START, LFO": 25, "STRETCH": 16, "SWELL": 22, "SYNC": 13, "TAIL": 31, "Tags": 32, "TEXTURE": 9, "TIDE": 22, "TILT": 29, "TINT": 21, "Typing a value": 7, "Updates": 34, "WANDER": 19, "WAVES": 22, "WIDTH, AURORA": 29, "WIDTH, SPATIAL": 17, "WILD": 25, "Window size": 11}
-letters = {}
-for word in sorted(index, key=str.lower): letters.setdefault(word[0].upper(), []).append(f'<a href="#p{index[word]}">{word}<b>{index[word]}</b></a>')
-page(42, "Reference", "Index", "", '<div class="index">' + "".join(f"<section><h3>{l}</h3>{''.join(ws)}</section>" for l, ws in letters.items()) + "</div>")
+         "START, FREEZE": 12, "START, LFO": 25, "STRETCH": 16, "SWELL": 22, "SYNC": 13, "TAIL": 31, "Tags": 32, "TEXTURE": 9, "TIDE": 22, "TILT": 29, "TINT": 21, "Typing a value": 7, "Updates": 34, "WANDER": 19, "WAVES": 22, "WIDTH, AURORA": 29, "WIDTH, SPATIAL": 17, "WILD": 25, "Window size": 11,
+         "October": 11, "Patience": 11, "Sleep": 11, "Weight": 9}
+french_words = table(Path(__file__).with_name("fr.txt"))
+def index_of(words):
+    """Each word goes under its own letter, in the language it is shown in, and is left as it is in the table."""
+    letters, plain = {}, lambda w: unicodedata.normalize("NFD", words.get(w, w)).encode("ascii", "ignore").decode()
+    for w in sorted(index, key=lambda w: plain(w).lower()): letters.setdefault(plain(w)[0].upper(), []).append(f'<a href="#p{index[w]}">{w}<b>{index[w]}</b></a>')
+    return '<div class="index">' + "".join(f"<section><h3>{l}</h3>{''.join(ws)}</section>" for l, ws in letters.items()) + "</div>"
+page(42, "Reference", "Index", "", index_of({}))
 
-switcher = '<button type="button" class="light" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg><span></span></button>'
+switcher = '<p class="choices" hidden><button type="button" class="language">Français</button><button type="button" class="light" data-dark="Dark pages" data-light="Light pages"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg><span></span></button></p>'
 first = f'''<section class="page cover left" id="cover">
 {switcher}
 <h1>Nebula FX</h1>
@@ -409,11 +415,17 @@ first = f'''<section class="page cover left" id="cover">
 </section>
 '''
 last = '''<section class="page right end">
+<svg viewBox="0 0 500 40" aria-hidden="true">''' + line("M0 30H436l4-9 5 15 4-6h9l3-5 4 8 3-3H500", 1.1, S, ' stroke-linejoin="round"') + '''</svg>
 <p>Nebula FX is made by AESTER from ORBITAL SYSTEM. It is free software under the GNU AGPLv3, without any warranty.</p>
 <p>Its code, its new versions and its licences are <a class="link" href="https://github.com/aester-orbitalsystem/nebula-granular-fx">on GitHub</a>.</p>
 <p class="quiet">Set in Archivo and Gilda Display, under the SIL Open Font License. VST is a registered trademark of Steinberg Media Technologies GmbH.</p>
 </section>
 '''
+english = first + "".join(pages[n] for n in sorted(pages)) + last
+in_french, missing, unused = translate(english.replace(index_of({}), index_of(french_words)), french_words, french)
+if missing: sys.exit("Translate these in tools/manual/fr.txt:\n" + "\n".join(missing))
+if unused: print("No longer in the manual, take out of fr.txt:", *unused, sep="\n")
+in_french = re.sub(r'(id="|href="#)(p\d|cover|contents)', r"\1fr-\2", in_french).replace(">Français</button>", ">English</button>").replace("Dark pages", "Pages sombres").replace("Light pages", "Pages claires")
 (root / "docs/manual/index.html").write_text(f'''<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -428,8 +440,10 @@ last = '''<section class="page right end">
 </head>
 <body>
 <!-- Written by tools/manual/book.py. Change the text there. -->
-<main class="book">
-{first}{"".join(pages[n] for n in sorted(pages))}{last}</main>
+<main class="book" lang="en">
+{english}</main>
+<main class="book" lang="fr">
+{in_french}</main>
 </body>
 </html>
 ''')

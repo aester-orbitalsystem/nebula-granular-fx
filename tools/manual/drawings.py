@@ -10,8 +10,18 @@ def line(d, width=1.5, colour=I, extra=""): return f'<path d="{d}" fill="none" s
 def dot(x, y, r, colour=I, extra=""): return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{colour}"{extra}/>'
 def text(x, y, t, size=12, anchor="middle", weight=500, colour=I):
     return f'<text x="{x}" y="{y}" font-size="{size}" text-anchor="{anchor}" font-weight="{weight}" fill="{colour}">{t}</text>'
+def lighter(points, near=.06):
+    """The same line without the points that change nothing to the eye."""
+    kept, todo = {0, len(points) - 1}, [(0, len(points) - 1)]
+    while todo:
+        a, b = todo.pop()
+        (ax, ay), (bx, by) = points[a], points[b]
+        long = math.hypot(bx - ax, by - ay) or 1
+        off = [abs((bx - ax) * (ay - y) - (ax - x) * (by - ay)) / long for x, y in points[a + 1:b]]
+        if off and max(off) > near: m = a + 1 + off.index(max(off)); kept.add(m); todo += [(a, m), (m, b)]
+    return [points[i] for i in sorted(kept)]
 def through(points, width=1.8, colour=I, extra=""):
-    return line("M" + " ".join(f"{x:.1f} {y:.1f}" for x, y in points), width, colour, extra + ' stroke-linejoin="round"')
+    return line("M" + " ".join(f"{x:.1f} {y:.1f}" for x, y in lighter(points)), width, colour, extra + ' stroke-linejoin="round"')
 def curve(f, x0=0, x1=W, width=1.8, colour=I, steps=200, extra=""):
     return through([(x0 + (x1 - x0) * i / steps, f(i / steps)) for i in range(steps + 1)], width, colour, extra)
 def values(v, x0=2, x1=198, y=42, tall=28, width=1.8, colour=I):

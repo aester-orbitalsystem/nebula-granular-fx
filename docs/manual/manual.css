@@ -19,6 +19,9 @@ svg{display:block;width:100%;height:auto}
 svg text{font-family:Archivo,Helvetica,Arial,sans-serif}
 kbd{font:inherit;background:var(--wash);border-radius:3px;padding:1px 5px;overflow-wrap:anywhere}
 
+/* One language at a time. */
+:root:not([lang=fr]) .book[lang=fr],:root[lang=fr] .book[lang=en]{display:none!important}
+
 .book{display:grid;grid-template-columns:repeat(2,minmax(0,620px));grid-auto-rows:minmax(880px,auto);justify-content:center;gap:44px 0;padding:44px 24px}
 .page{position:relative;background:var(--paper);padding:54px 58px 74px;display:flex;flex-direction:column;gap:15px;scroll-margin-top:12px}
 .left{box-shadow:inset -22px 0 22px -22px var(--fold);grid-column:1}
@@ -58,11 +61,13 @@ figcaption b{color:var(--ink);font-weight:600}
 .cover>svg{margin:auto 0}
 .maker{font-size:14px;color:var(--grey);line-height:1.5}
 .maker b{color:var(--ink);font-weight:600}
-.light{position:absolute;top:24px;right:24px;display:flex;align-items:center;gap:8px;font:inherit;font-size:13px;color:var(--grey);background:none;border:0;padding:8px;cursor:pointer}
-.light[hidden]{display:none}
-.light:hover{color:var(--ink)}
+.choices{position:absolute;top:24px;right:24px;display:flex;gap:10px}
+.choices[hidden]{display:none}
+.choices button{display:flex;align-items:center;gap:8px;font:inherit;font-size:13px;color:var(--grey);background:none;border:0;padding:8px;cursor:pointer}
+.choices button:hover{color:var(--ink)}
 .light svg{width:18px}
 .end{justify-content:flex-end;gap:12px;font-size:14px}
+.end svg{margin-bottom:8px}
 
 /* Contents */
 .contents{flex:1;display:flex;flex-direction:column;justify-content:space-between;margin-top:4px}
@@ -164,7 +169,8 @@ thead th{color:var(--grey);font-weight:400;border:0}
   figcaption,.range,.quiet{font-size:13.5px}
   .cover{padding:36px 22px 40px;height:calc(100svh - 12px);min-height:560px;max-height:760px}
   .cover h1{font-size:17.5vw;margin-top:52px}
-  .light{top:14px;right:12px;padding:12px 10px}
+  .choices{top:14px;right:12px;gap:2px}
+  .choices button{padding:12px 10px}
   .contents{gap:16px}
   .contents>li{display:block}
   .contents h3{font-size:16px;margin-bottom:1px}
@@ -203,5 +209,5 @@ thead th{color:var(--grey);font-weight:400;border:0}
   :root,:root[data-pages=dark],:root:not([data-pages=light]){color-scheme:light;--ink:#151515;--grey:#5f5f5f;--soft:#c2c2c2;--rule:#dcdcdc;--grain:#8c8c8c;--wash:#f3f3f3;--paper:#fff}
   @page{size:620px 960px;margin:0}
   *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
-  body{background:none}.book{display:block;padding:0}.page{width:620px;min-height:958px;break-after:page;box-shadow:none}.light{display:none}
+  body{background:none}.book{display:block;padding:0}.page{width:620px;min-height:958px;break-after:page;box-shadow:none}.choices{display:none}
 }

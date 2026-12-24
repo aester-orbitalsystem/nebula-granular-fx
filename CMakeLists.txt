@@ -85,6 +85,7 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/NebulaProcessor.cpp
     plugin/Parameters.cpp
     plugin/Presets.cpp
+    plugin/RandomSound.cpp
     plugin/UpdateCheck.cpp
     plugin/ui/AdvView.cpp
     plugin/ui/AlgorithmPanel.cpp

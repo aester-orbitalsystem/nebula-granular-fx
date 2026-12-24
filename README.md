@@ -21,7 +21,7 @@
 
 ![Nebula's FX view](docs/images/fx.png)
 
-The **[manual](https://aester-orbitalsystem.github.io/nebula-granular-fx/manual/)** shows every control, in pictures and sound.
+The **[manual](https://aester-orbitalsystem.github.io/nebula-granular-fx/manual/)** explains every control, page by page.
 
 The [devlog](../../discussions/categories/announcements) tells what is coming next.
 

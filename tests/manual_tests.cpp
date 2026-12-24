@@ -1,11 +1,12 @@
+#include "modulation/LfoShapes.h"
 #include "Connections.h"
 #include "NebulaProcessor.h"
 #include "ui/Hints.h"
 
 #include <doctest.h>
 
-// docs/manual/index.html names every setting that a host sees, in data-p attributes. When this fails, run
-// tools/manual/settings.py, which writes the list of settings again, and describe what is new in the text.
+// docs/manual/index.html names every setting that a host sees, in data-p attributes. When this fails, give
+// the new setting a place in tools/manual/book.py, describe it there, and run that script, which writes the page.
 TEST_CASE ("the manual has every setting")
 {
     NebulaProcessor processor;
@@ -42,7 +43,34 @@ TEST_CASE ("the manual has every setting")
         setting->setProperty ("lfo", canMove);
         settings.add (setting);
     }
-    // Set NEBULA_SETTINGS to a file to write them there, for tools/manual/settings.py.
+    // Set NEBULA_SETTINGS to a file to write them there, for tools/manual/book.py.
     if (const auto file = juce::SystemStats::getEnvironmentVariable ("NEBULA_SETTINGS", {}); file.isNotEmpty())
-        juce::File { file }.replaceWithText (juce::JSON::toString (juce::var { settings }));
+    {
+        // The shapes of the LFOs are drawn from the engine's own values: each one, and three of them bent.
+        const auto drawn = [] (nebula::LfoParams lfo, double cycles)
+        {
+            juce::Array<juce::var> values;
+            for (int i = 0; i <= 240; ++i)
+                values.add (std::round (1000.0 * nebula::lfoValue (lfo, 0, cycles * i / 240.0)) / 1000.0);
+            return juce::var { values };
+        };
+        nebula::prepareLfoShapes();
+        juce::Array<juce::var> shapes;
+        for (int i = 0; i < nebula::numLfoShapes; ++i)
+            shapes.add (drawn ({ .shape = static_cast<nebula::LfoShape> (i) }, i < nebula::firstLivingShape ? 1.0 : 6.0));
+
+        auto* bent = new juce::DynamicObject;
+        bent->setProperty ("leanLow", drawn ({ .shape = nebula::LfoShape::sine, .lean = -0.7f }, 2.0));
+        bent->setProperty ("leanHigh", drawn ({ .shape = nebula::LfoShape::sine, .lean = 0.7f }, 2.0));
+        bent->setProperty ("smoothLow", drawn ({ .shape = nebula::LfoShape::stairs }, 2.0));
+        bent->setProperty ("smoothHigh", drawn ({ .shape = nebula::LfoShape::stairs, .smooth = 0.8f }, 2.0));
+        bent->setProperty ("wildLow", drawn ({ .shape = nebula::LfoShape::floating, .wild = 0.1f }, 6.0));
+        bent->setProperty ("wildHigh", drawn ({ .shape = nebula::LfoShape::floating, .wild = 1.0f }, 6.0));
+
+        auto* all = new juce::DynamicObject;
+        all->setProperty ("settings", juce::var { settings });
+        all->setProperty ("shapes", juce::var { shapes });
+        all->setProperty ("bent", juce::var { bent });
+        juce::File { file }.replaceWithText (juce::JSON::toString (juce::var { all }));
+    }
 }

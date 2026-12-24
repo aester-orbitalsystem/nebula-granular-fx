@@ -280,11 +280,14 @@ The links are saved in the project and in presets (`connections`, in percent), a
 
 ## The manual
 
-`docs/manual/` is the manual that the plugin opens: one page, its pictures and its sounds, with nothing to build and nothing loaded from elsewhere. It works from a folder too, and the installer and the zip hold a copy. The text is written by hand. The rest comes from the plugin:
+`docs/manual/` is the manual that the plugin opens: a booklet in one page, with nothing loaded from elsewhere. It works from a folder too, and the installer and the zip hold a copy. Its pages are written and drawn by a script, which takes the ranges and the shapes of the LFOs from the plugin:
 
-- `tools/manual/settings.py` writes the list of settings, the shapes, the Factory presets and the sizes of the pictures, from what the plugin tests print. A test fails when a setting is missing from the page.
-- `tools/manual/pictures.py` takes the pictures from the plugin's own window, and crops them.
-- `tools/manual/sounds.py` synthesises a phrase of electric piano and plays it through the plugin.
+```
+NEBULA_SETTINGS=/tmp/settings.json build/nebula_plugin_tests -tc="the manual has every setting"
+tools/manual/book.py /tmp/settings.json 0.1.0-alpha.4
+```
+
+The last argument is the version on the cover. The text and the order of the pages are in `tools/manual/book.py`, the drawings in `tools/manual/drawings.py`, the look in `docs/manual/manual.css`. A test fails when a setting is missing from the page.
 
 GitHub Pages serves `docs/` of the main branch at `https://aester-orbitalsystem.github.io/nebula-granular-fx/`. The plugin's button opens `manual/` there, so that folder must keep its name. `installer/draft.sh` refuses to prepare a release while that address does not answer with the manual. `docs/index.html` leads there from the root of the site.
 

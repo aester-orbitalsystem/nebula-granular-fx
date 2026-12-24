@@ -272,11 +272,13 @@ ChaosPlace pathAt (double cycles)
     return { a.side + (b.side - a.side) * t, a.height + (b.height - a.height) * t, a.depth + (b.depth - a.depth) * t };
 }
 
+// Below three quarters of FLARE it stays nearer to the middle, down to a fifth of the way.
 double chaosAt (double x, double wild)
 {
     const auto p = pathAt (x);
+    const double calm = std::min (1.0, 0.2 + 0.8 * wild / 0.75);
     const double turn = chaosTurn (static_cast<float> (wild));
-    return (1.0 - turn) * 0.7 * p.height + turn * p.side;
+    return calm * ((1.0 - turn) * 0.7 * p.height + turn * p.side);
 }
 
 // One value for each cycle. Above half of FLARE, some cycles are cut in 2 or 4. SMOOTH is the time to glide there.

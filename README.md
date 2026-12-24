@@ -21,7 +21,7 @@
 
 ![Nebula's FX view](docs/images/fx.png)
 
-The [manual](docs/manual.md) explains every control.
+The **[manual](https://aester-orbitalsystem.github.io/nebula-granular-fx/manual/)** shows every control, in pictures and sound.
 
 The [devlog](../../discussions/categories/announcements) tells what is coming next.
 
@@ -60,7 +60,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-GitHub builds the Windows installer from this source and tests it; 0.1.0-alpha.1 was built on Linux. The [manual](docs/manual.md#build-and-test) has the details.
+GitHub builds the Windows installer from this source and tests it; 0.1.0-alpha.1 was built on Linux. The [developer notes](docs/development.md) have the details.
 
 ## Licence
 

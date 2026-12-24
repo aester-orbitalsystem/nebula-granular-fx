@@ -18,11 +18,12 @@ trap 'rm -rf "$work"' EXIT
 "$here/notices.sh" "$juce" | sed 's/$/\r/' > "$work/THIRD-PARTY-NOTICES.txt"
 sed 's/$/\r/' "$here/../LICENSE" > "$work/LICENSE.txt"
 
-makensis -V2 -WX -INPUTCHARSET UTF8 -DVERSION="$version" -DVERSION_NUMBER="$number" -DPLUGIN="$plugin" -DLICENCES="$work" \
+makensis -V2 -WX -INPUTCHARSET UTF8 -DVERSION="$version" -DVERSION_NUMBER="$number" -DPLUGIN="$plugin" -DLICENCES="$work" -DMANUAL="$here/../docs/manual" \
     -DOUTPUT="$output/Nebula-$version-Windows-Setup.exe" "$here/nebula.nsi"
 
 cp -r "$plugin" "$work/Nebula.vst3"
+cp -r "$here/../docs/manual" "$work/Manual"
 zip="$output/Nebula-$version-Windows-VST3.zip"
 rm -f "$zip"
-(cd "$work" && zip -qrX "$zip" Nebula.vst3 LICENSE.txt THIRD-PARTY-NOTICES.txt)
+(cd "$work" && zip -qrX "$zip" Nebula.vst3 Manual LICENSE.txt THIRD-PARTY-NOTICES.txt)
 (cd "$output" && sha256sum "Nebula-$version-Windows-Setup.exe" "Nebula-$version-Windows-VST3.zip" > SHA256SUMS.txt)

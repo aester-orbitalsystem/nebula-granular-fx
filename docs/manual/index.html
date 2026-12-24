@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Nebula manual</title>
+<meta name="description" content="Every control of Nebula Granular FX, in pictures and sound.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; img-src 'self' file: data:; media-src 'self' file: data:; font-src 'self' file:; style-src 'self' file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#0b0812">
+<link rel="stylesheet" href="manual.css">
+</head>
+<body>
+<a class="skip" href="#start">Skip to the manual</a>
+<header id="top">
+<a class="brand" href="#top" aria-label="The Nebula manual, back to the top">
+<svg viewBox="0 0 92 56" aria-hidden="true"><path id="ellipse" d="M27 46C12 53 0 51 5 41 12 27 47 9 72 8 89 8 88 17 70 28" fill="none" stroke="currentColor" stroke-width="2.2"/><path id="star" d="M0-13C.6-4.5 1.6-2.4 11-1 1.6 0 .4 2.4-1.5 15-2.1 2.6-3.4.6-13 .6-3.8-1.2-2-3.6 0-13Z" transform="translate(46 28)" fill="currentColor"/></svg>
+<span>Nebula</span></a>
+<p id="here">The manual</p>
+<button type="button" id="open-list" aria-expanded="false" aria-controls="list">Chapters</button>
+</header>
+
+<div class="page">
+<nav id="list" aria-label="Chapters">
+<ol>
+<li><a href="#start">First five minutes</a></li>
+<li><a href="#grains">What a grain is</a></li>
+<li><a href="#main">MAIN</a></li>
+<li><a href="#hands">Turning, typing, clicking</a></li>
+<li><a href="#sky">The nebula</a></li>
+<li><a href="#freeze">FREEZE</a></li>
+<li><a href="#sync">SYNC</a></li>
+<li><a href="#adv">ADV</a></li>
+<li><a href="#algorithms">The five algorithms</a></li>
+<li><a href="#lfo">The two LFOs</a></li>
+<li><a href="#fx">FX</a></li>
+<li><a href="#presets">Presets</a></li>
+<li><a href="#panel">Behind the logo</a></li>
+<li><a href="#help">If something is off</a></li>
+<li><a href="#settings">Every setting</a></li>
+</ol>
+</nav>
+
+<main>
+<section class="hero">
+<img src="img/sky-hero.webp" width="2160" height="516" alt="">
+<div><h1>The Nebula manual</h1>
+<p>Nebula takes the sound of a track, breaks it into grains and lets them drift. Here is every control it has, in pictures taken from the plugin and with a trumpet you can hear go through it.</p>
+<p class="go"><a class="button strong" href="#start">Start with five minutes</a><a class="button" href="#settings">Look up a setting</a></p></div>
+</section>
+
+<section id="start">
+<h2>First five minutes</h2>
+<p class="lead">Nebula is an effect. It has no notes of its own: it needs a sound to work on.</p>
+<ol class="steps">
+<li><b>Put it on a track that plays something.</b> A guitar, a voice, a drum loop, a pad. In your DAW, Nebula is among the effects, under ORBITAL SYSTEM. Installing it is explained <a href="https://github.com/aester-orbitalsystem/nebula-granular-fx#install-on-windows">on the project's page</a>.</li>
+<li><b>Press play and turn SIZE.</b> On the left the sound is chopped. On the right it melts.</li>
+<li><b>Turn DENSITY up.</b> A few separate dots become a cloud.</li>
+<li><b>Slide MIX to the right</b> until the dry sound is gone, then back to where you like it.</li>
+<li><b>Press FREEZE in the middle of a note.</b> It stays. Press it again to let time go on.</li>
+<li><b>Click the arrows beside the preset's name.</b> There are <b class="count">55</b> presets to walk through, and Init, at the top of the list, brings everything back to where it started.</li>
+</ol>
+<p>That is enough to make music with. The rest of this page is for the day you wonder what a knob does.</p>
+</section>
+
+<section id="grains">
+<h2>What a grain is</h2>
+<p class="lead">A grain is a very short piece of your sound, cut out and faded at both ends. Nebula keeps recording the track, and starts new grains from that recording all the time.</p>
+<p>Play with the four rings below. They behave like the ones in the plugin: drag up or down, hold Shift to go slower, double-click to reset.</p>
+<div class="sketch" id="sketch">
+<canvas width="1200" height="380" role="img" aria-label="The recording of a trumpet, with a light for each grain that starts"></canvas>
+<div class="rings">
+<div class="ring" data-name="SIZE" data-min="15" data-max="900" data-start="160" data-curve="2.4" data-unit="ms"></div>
+<div class="ring" data-name="DENSITY" data-min="0.4" data-max="24" data-start="4" data-curve="2.4" data-unit="x"></div>
+<div class="ring" data-name="POSITION" data-min="0" data-max="2000" data-start="200" data-curve="2" data-unit="ms"></div>
+<div class="ring gold" data-name="TEXTURE" data-min="0" data-max="100" data-start="0" data-curve="1" data-unit="%"></div>
+<button type="button" class="button strong" id="sketch-play">Break the trumpet</button>
+</div>
+<p class="note">A sketch of the idea, made for this page. Nebula itself is far smoother, and does much more.</p>
+</div>
+<div class="pair">
+<div><h3>Few grains, short</h3><p>You hear each one. The sound becomes dots, dust, a stutter.</p><button type="button" class="play" data-sound="dots">Nebula, SIZE 45 ms, DENSITY ×&nbsp;0.8</button></div>
+<div><h3>Many grains, long</h3><p>They overlap until none can be told from the next. The sound becomes a cloud.</p><button type="button" class="play" data-sound="cloud">Nebula, SIZE 420 ms, DENSITY ×&nbsp;26</button></div>
+</div>
+<p><button type="button" class="play" data-sound="dry">The trumpet alone</button></p>
+</section>
+
+<section id="main">
+<h2>MAIN</h2>
+<p class="lead">The first view holds what you need to play. Touch any part of the window to see what it is.</p>
+<div class="map" id="map">
+<div class="window"><img src="img/main.webp" width="2160" height="1080" alt="The MAIN view: the nebula, five rings, FREEZE and MIX"></div>
+<div class="said" aria-live="polite"><h3>This is the plugin's window</h3><p>Choose a part of it, or a name below.</p></div>
+<div class="names"></div>
+</div>
+<dl class="controls">
+<div data-c="size"><dt>SIZE</dt><dd>How long each grain lasts, from 5 ms to 2 s. Short grains chop and buzz. Long ones keep the melody and blur it.</dd></div>
+<div data-c="density"><dt>DENSITY</dt><dd>How many grains sound at once, on average, from ×&nbsp;0.5 to ×&nbsp;64. Below 1 there are holes between them. Near the top so much matter gathers that it starts to weigh something.</dd></div>
+<div data-c="position"><dt>POSITION</dt><dd>How far back in the recording the grains are taken, up to 4 s. At 0 they stick to what you play. Further back they answer like an echo.</dd></div>
+<div data-c="pitch"><dt>PITCH</dt><dd>Moves the whole processed sound by up to 12 semitones each way. The dry sound under MIX never moves. Away from 0 it needs about 92 ms, so the sound comes at least that late.</dd></div>
+<div data-c="texture"><dt>TEXTURE</dt><dd>Disorder, all in one knob. It spreads the grains from left to right, makes them uneven and lets them reach further back. It has a colour of its own, gold, and you will find that gold again on three knobs in ADV: SPREAD, JITTER and RANGE. The arc shows how much TEXTURE adds to each of them. Set those three as you like, then play TEXTURE on top.</dd></div>
+<div data-c="mix"><dt>MIX</dt><dd>From the dry sound to the processed sound. Halfway is as loud as the ends.</dd></div>
+</dl>
+<h3>In every view</h3>
+<dl class="controls">
+<div data-c="panic"><dt>PANIC</dt><dd>For when it all runs away. Nebula goes quiet at once, forgets what it recorded and lets go of FREEZE. No setting moves, and the dry sound goes on.</dd></div>
+<div data-c="bypass"><dt>BYPASS</dt><dd>Lets the track through as it came in, and dims the window. Nebula goes on listening meanwhile, so it comes back in the middle of its sound. Your DAW's own bypass is the same switch, and it can be automated.</dd></div>
+</dl>
+<div class="try"><h3>Try this</h3><p>SIZE at 30 ms, DENSITY at ×&nbsp;1, MIX all the way right, on a held chord. Now turn SIZE very slowly to the other end. You have just heard most of what granular means.</p></div>
+</section>
+
+<section id="hands">
+<h2>Turning, typing, clicking</h2>
+<div class="beside"><div>
+<dl class="moves">
+<div><dt>Drag up or down</dt><dd>Turns a ring. Only the height counts, not the circle.</dd></div>
+<div><dt>Shift while dragging</dt><dd>4.5 times finer.</dd></div>
+<div><dt>Mouse wheel</dt><dd>One small step, or one note length in SYNC.</dd></div>
+<div><dt>Double-click</dt><dd>Back to the starting value.</dd></div>
+<div><dt>Click the number</dt><dd>Type a value, then Enter. Escape keeps the old one.</dd></div>
+<div><dt>Right-click</dt><dd>Links the control to an LFO, and shows what your DAW offers for it, such as automation.</dd></div>
+<div><dt>Tab and arrows</dt><dd>Everything works from the keyboard too. Enter opens the number.</dd></div>
+</dl>
+</div><figure><img src="img/typing.webp" width="300" height="270" alt="A value being typed in the middle of the DENSITY ring" loading="lazy"><figcaption>Typing in DENSITY. In MAIN, a value shows when the mouse is over its ring.</figcaption></figure></div>
+<p>Write numbers the way you think of them: <kbd>350</kbd>, <kbd>350 ms</kbd> or <kbd>0,35 s</kbd>, <kbd>-6 dB</kbd>, <kbd>L 30</kbd> for PAN, and in SYNC <kbd>1/8T</kbd>, <kbd>1/8.</kbd> or <kbd>2 bars</kbd>. Too much becomes the most there is, and nonsense changes nothing.</p>
+<p>In ADV and FX, one line at the top of the window says what the control under your mouse does.</p>
+<div class="beside flip"><figure><img src="img/gear.webp" width="420" height="543" alt="The menu of the gear: window sizes and the quality of the nebula" loading="lazy"><figcaption>Drawn here without a graphics card. Yours will show far more pictures a second.</figcaption></figure><div>
+<h3>The gear</h3>
+<p><b>Window size</b> goes from 75 to 150 %. You can also pull the window's corner.</p>
+<p><b>Nebula</b> chooses how it is drawn: Full, Light for a modest graphics card, or Off. The menu shows how many pictures a second you get. The sound is the same in all three.</p>
+<p>Both are saved with the project.</p></div></div>
+</section>
+
+<section id="sky">
+<h2>The nebula</h2>
+<p class="lead">It is not a film. Everything in it comes from what you hear: each grain that starts gives it light, and the sound moves its gas.</p>
+<div class="compare" id="compare">
+<div class="sky"><img src="img/sky-size-low.webp" width="1220" height="344" alt=""></div>
+<div class="choices" role="group" aria-label="What to compare">
+<button type="button" data-sky="size" aria-pressed="true">SIZE</button><button type="button" data-sky="density">DENSITY</button><button type="button" data-sky="position">POSITION</button><button type="button" data-sky="texture">TEXTURE</button></div>
+<div class="choices" role="group" aria-label="Low or high"><button type="button" data-end="low" aria-pressed="true">Low</button><button type="button" data-end="high">High</button></div>
+<p aria-live="polite"></p>
+</div>
+<p>Every nebula is born with a shape of its own, so yours will not look exactly like these.</p>
+<p>The five algorithms show themselves in it too: DRIFT's four currents, ORBIT's three lights, HALO's veil, TIDE's wave and AFTERIMAGE's fading outlines. The left is the past, the right is now.</p>
+<p>When you load Nebula, a light draws an orbit and the gas unrolls behind it. Without sound the nebula rests, dimmer and slower. It is a light sleeper.</p>
+<p>Its colours run from blue to violet to pink, most days. And once a sound is good, take your hands off for a moment, stay in MAIN and just look. We made it for that as well.</p>
+</section>
+
+<section id="freeze">
+<h2>FREEZE</h2>
+<p class="lead">Stops time for the grains, while Nebula goes on recording what you play. When you let go, it returns to the live sound.</p>
+<p>The button is in MAIN. Three menus in ADV, in the POSITION panel, decide what it does.</p>
+<figure class="wide"><img src="img/position.webp" width="978" height="384" alt="The POSITION panel, with the menus FREEZE, START and LENGTH" loading="lazy"></figure>
+<dl class="controls">
+<div data-c="freezeMode"><dt>FREEZE</dt><dd><b>HOLD</b> keeps the instant you hear when you press: one held note, a chord that never ends. <b>LOOP BAR</b> repeats what has just played, again and again, with every knob and algorithm still working on it.</dd></div>
+<div data-c="freezeStart"><dt>START</dt><dd>FREE acts at once. With a note length, from 1/16 to 1 BAR, both the press and the release wait for the next line of the song, so you can be a little early. It works without SYNC, and with the song stopped.</dd></div>
+<div data-c="freezeLength"><dt>LENGTH</dt><dd>How much LOOP BAR repeats, from one beat to four bars. If you make it longer while frozen, it takes the new length at the next press.</dd></div>
+</dl>
+<div class="try"><h3>Try this</h3><p>LOOP BAR, START on 1 BAR, on a drum loop. Press FREEZE in the last beat of a bar and the loop falls in place. Then turn POSITION and SIZE while it repeats.</p></div>
+</section>
+
+<section id="sync">
+<h2>SYNC</h2>
+<p class="lead">One click in the header, and grains start on the song's grid. The times in ms and Hz become notes and bars.</p>
+<p>Every time-based control keeps two values, one for each world, so switching SYNC never loses a setting. DENSITY changes its meaning: it becomes the time from one grain to the next. Make SIZE shorter than DENSITY and there is silence between grains, which is where rhythm comes from.</p>
+<p><button type="button" class="play" data-sound="sync">SYNC, DENSITY 1/16, SIZE 1/32</button></p>
+<div class="notes" id="notes"><label for="tempo">How long is a note at</label> <input id="tempo" type="number" min="20" max="400" value="120" inputmode="decimal"> BPM, in 4/4?
+<table><thead><tr><th scope="col">Note</th><th scope="col">Straight</th><th scope="col">Dotted, D</th><th scope="col">Triplet, T</th></tr></thead><tbody></tbody></table></div>
+<ul>
+<li>Grains follow the place in the song, so they stay on the grid through loops, jumps and changes of tempo.</li>
+<li>With the song stopped the grid goes on at the last tempo.</li>
+<li>TEXTURE and RANGE jump back by whole steps of DENSITY, so the rhythm holds however wild they get. ROAM does the same and comes round every 8 bars.</li>
+<li>A SIZE or POSITION too long for the recording is halved until it fits.</li>
+<li>With PITCH away from 0, the very first grain after you press play can be late, by up to 92 ms.</li>
+</ul>
+</section>
+
+<section id="adv">
+<h2>ADV</h2>
+<p class="lead">The same nebula, seen through glass, and everything that MAIN keeps simple.</p>
+<figure class="wide"><img src="img/adv.webp" width="2160" height="1080" alt="The ADV view with its five panels" loading="lazy"><figcaption>Above, the grains and where they come from. Below, the algorithm, the LFOs and the stereo image. IN and OUT are on the sides.</figcaption></figure>
+
+<h3 id="grain-engine">Grain engine</h3>
+<figure class="wide"><img src="img/grain.webp" width="885" height="384" alt="The GRAIN ENGINE panel" loading="lazy"><figcaption>The curve is the shape of a grain, and its neighbours. SPREAD and JITTER wear gold here because TEXTURE is adding to them.</figcaption></figure>
+<dl class="controls">
+<div data-c="shape"><dt>SHAPE</dt><dd>How a grain comes and goes. To the left it swells, like a bow. To the right it strikes, like a pick. At 0 it does neither.</dd></div>
+<div data-c="spread"><dt>SPREAD</dt><dd>Throws the grains to different places from left to right.</dd></div>
+<div data-c="jitter"><dt>JITTER</dt><dd>Makes lengths, levels and starts uneven, so the cloud breathes instead of ticking. In SYNC the starts stay on the grid.</dd></div>
+<div data-c="reverse"><dt>REVERSE</dt><dd>The share of grains that play backwards. A little is strange, half is a dream, all of it is another instrument.</dd></div>
+</dl>
+<p>SIZE and DENSITY are the ones from MAIN.</p>
+
+<h3 id="position">Position</h3>
+<dl class="controls">
+<div data-c="range"><dt>RANGE</dt><dd>Lets grains choose from a wider stretch of the past, up to 2 s beyond POSITION.</dd></div>
+<div data-c="roam"><dt>ROAM</dt><dd>The place being read wanders slowly by itself, by up to 2 s, or a bar in SYNC.</dd></div>
+<div data-c="stretch"><dt>STRETCH</dt><dd>Slows the sound down without lowering it. Since the song does not wait, Nebula falls behind, then returns to the present.</dd></div>
+<div data-c="stretchTime"><dt>RETURN</dt><dd>When STRETCH comes back: after a time, or a note length in SYNC. Long for a slow pull, short for a stammer.</dd></div>
+<div data-c="memory"><dt>MEMORY</dt><dd>Records the grains again, on top of what you play. Each pass is softer, darker and more diffuse, so it never explodes. It waits while FREEZE is on.</dd></div>
+</dl>
+
+<h3 id="spatial">Spatial</h3>
+<div class="beside"><figure><img src="img/spatial.webp" width="615" height="493" alt="The SPATIAL panel with CLEAN LOW on" loading="lazy"><figcaption>You are the star at the bottom. Each light is a grain, where you hear it.</figcaption></figure>
+<dl class="controls one">
+<div data-c="width"><dt>WIDTH</dt><dd>From mono, at 0, to extra wide, at 200 %.</dd></div>
+<div data-c="pan"><dt>PAN</dt><dd>Leans the processed sound to one side. The other side folds into it, so nothing is lost.</dd></div>
+<div data-c="monoLow"><dt>MONO LOW</dt><dd>Keeps everything below this frequency in the centre, where bass belongs. It starts at 40 Hz. All the way down, it is off.</dd></div>
+<div data-c="cleanLowOn"><dt>CLEAN LOW</dt><dd>Click the name, and the lows pass exactly as they came in, whatever MIX says. Grains, PITCH and effects only work above the frequency beside it. Drag that, or click it to type. Made for kick and bass. It belongs to the project, so no preset touches it.</dd></div>
+</dl></div>
+<p>All three knobs work on the processed sound only.</p>
+
+<h3 id="levels">In and out</h3>
+<p>IN sets the level before Nebula records, for the dry sound too. OUT comes after MIX. Both go from silence to +12 dB. A limiter that sees 1.5 ms ahead keeps the output from clipping when you push it. It costs 3 ms, which your DAW makes up for by itself.</p>
+</section>
+
+<section id="algorithms">
+<h2>The five algorithms</h2>
+<p class="lead">Without one, the granulator plays alone. With one, the grains get a behaviour. Choose it in ADV, in the ALGORITHM panel. Only one works at a time, and each keeps its settings while you try the others.</p>
+<p>Listen to the trumpet first, then to what they make of it.</p>
+<p><button type="button" class="play" data-sound="dry">The trumpet alone</button></p>
+
+<article id="drift"><figure><img src="img/drift.webp" width="614" height="493" alt="DRIFT's panel: four currents of light" loading="lazy"></figure><div>
+<h3>DRIFT</h3><p class="line">Time stretches and tightens, while the pitch stays still.</p>
+<p>Grains ride on four currents. Each one glides into the past and comes back, so the sound is pulled like elastic.</p>
+<button type="button" class="play" data-sound="drift">Hear DRIFT</button></div>
+<dl class="controls">
+<div data-c="driftReach"><dt>REACH</dt><dd>How far beyond POSITION the currents go. At 0, DRIFT does nothing.</dd></div>
+<div data-c="driftRate"><dt>RATE</dt><dd>How fast they go there and back.</dd></div>
+<div data-c="driftWander"><dt>WANDER</dt><dd>How far the four move apart. At 0 they travel together.</dd></div>
+<div data-c="driftReverse"><dt>REVERSE</dt><dd>Grains play backwards while their current moves into the past.</dd></div>
+</dl></article>
+
+<article id="orbit"><figure><img src="img/orbit.webp" width="614" height="493" alt="ORBIT's panel: three comets around a centre" loading="lazy"></figure><div>
+<h3>ORBIT</h3><p class="line">Three satellites circle in front of you, each with its own moment.</p>
+<p>The inner one plays the present, the next a little later, the outer later still. When one is far away it is softer and darker.</p>
+<button type="button" class="play" data-sound="orbit">Hear ORBIT</button></div>
+<dl class="controls">
+<div data-c="orbitRadius"><dt>RADIUS</dt><dd>How wide and how far away they circle.</dd></div>
+<div data-c="orbitRate"><dt>RATE</dt><dd>How fast the outer one turns.</dd></div>
+<div data-c="orbitGap"><dt>GAP</dt><dd>The time between one satellite and the next.</dd></div>
+<div data-c="orbitResonance"><dt>RESONANCE</dt><dd>Their speeds, compared. At 1:1:1 they keep their places. At 1:2:4 the inner ones hurry. At 2:3:4 they meet again every two turns.</dd></div>
+<div data-c="orbitPlay"><dt>PLAY</dt><dd>Only in SYNC. 3-3-2 has them play in turn, starting again with every bar. ALL 3 has them play together on every step.</dd></div>
+</dl></article>
+
+<article id="halo"><figure><img src="img/halo.webp" width="614" height="493" alt="HALO's panel: five notes with light around them" loading="lazy"></figure><div>
+<h3>HALO</h3><p class="line">A long, soft glow opens around every note.</p>
+<p>HALO listens to which frequencies are there and plays them again without any attack. Nothing is added above or below: it is your sound, lit from behind.</p>
+<button type="button" class="play" data-sound="halo">Hear HALO</button></div>
+<dl class="controls">
+<div data-c="haloGlow"><dt>GLOW</dt><dd>From the grains alone to the halo alone.</dd></div>
+<div data-c="haloDiffuse"><dt>DIFFUSE</dt><dd>Blurs each note into its neighbours, by up to about two semitones each side.</dd></div>
+<div data-c="haloBloom"><dt>BLOOM</dt><dd>How long the halo takes to die away, up to 20 s.</dd></div>
+<div data-c="haloTint"><dt>TINT</dt><dd>Darker to the left, brighter to the right.</dd></div>
+</dl></article>
+
+<article id="tide"><figure><img src="img/tide.webp" width="614" height="493" alt="TIDE's panel: a wave across layers of light" loading="lazy"></figure><div>
+<h3>TIDE</h3><p class="line">A wave rolls through the sound, from the lows to the highs.</p>
+<p>Lows, mids and highs no longer happen at the same moment. The crest of the wave holds them back, one after the other.</p>
+<button type="button" class="play" data-sound="tide">Hear TIDE</button></div>
+<dl class="controls">
+<div data-c="tideFlow"><dt>FLOW</dt><dd>How far the crest holds the sound back.</dd></div>
+<div data-c="tideRate"><dt>RATE</dt><dd>How fast the wave travels.</dd></div>
+<div data-c="tideSwell"><dt>SWELL</dt><dd>How much the crest gets louder and the trough softer.</dd></div>
+<div data-c="tideWaves"><dt>WAVES</dt><dd>How many waves fit between the lows and the highs, from half a one to four.</dd></div>
+</dl>
+<p class="note">TIDE needs about a tenth of a second to see the sound. Keep POSITION above 96 ms if it has to be on time.</p></article>
+
+<article id="afterimage"><figure><img src="img/afterimage.webp" width="614" height="493" alt="AFTERIMAGE's panel: outlines that fade one behind the other" loading="lazy"></figure><div>
+<h3>AFTERIMAGE</h3><p class="line">The loudest moments leave images that fade one by one.</p>
+<p>Close your eyes after a flash and it is still there. Up to eight images stay, each in its own place. They step back while you play and come forward when you stop.</p>
+<button type="button" class="play" data-sound="afterimage">Hear AFTERIMAGE</button></div>
+<dl class="controls">
+<div data-c="afterExpose"><dt>EXPOSE</dt><dd>How strong the images are.</dd></div>
+<div data-c="afterRate"><dt>RATE</dt><dd>How often a new one is taken.</dd></div>
+<div data-c="afterLinger"><dt>LINGER</dt><dd>How long they stay, up to 30 s. Some always leave sooner than others.</dd></div>
+<div data-c="afterBlur"><dt>BLUR</dt><dd>How much they darken and dissolve with age.</dd></div>
+</dl></article>
+</section>
+
+<section id="lfo">
+<h2>The two LFOs</h2>
+<p class="lead">An LFO turns knobs for you, over and over. Nebula has two, and each can move as many controls as you like.</p>
+<h3>Link one</h3>
+<figure class="wide"><img src="img/link.webp" width="885" height="222" alt="LFO 1 linked to SIZE, with a pink arc and a numbered dot on the ring" loading="lazy"><figcaption>LFO 1 was dragged from its tab onto SIZE. The pink arc is how far it goes.</figcaption></figure>
+<ol class="steps">
+<li><b>Drag LFO 1 or LFO 2 from its tab onto a control.</b> To reach another view, hold it over MAIN, ADV or FX on the way.</li>
+<li><b>Drag the numbered dot up or down</b> to set how far the LFO moves the control. Below zero it goes the other way. The end of the arc can be pulled too.</li>
+<li><b>Double-click the dot</b> to remove the link.</li>
+</ol>
+<p>LFO 1 is pink, outside the ring. LFO 2 is blue, inside it. The small light shows where the control is at this instant. With two LFOs on one control, their movements add up. The number of knobs, at the top right of the panel, opens the list of links: drag a bar to change one, click the cross to remove it.</p>
+<p>A few things stay still: PITCH, IN, OUT, CYCLE, CLEAN LOW, the menus and switches, and the LFOs' own settings. The table at the end says which controls can be moved.</p>
+<h3>Shape it</h3>
+<div class="beside"><figure><img src="img/modulation.webp" width="614" height="493" alt="The MODULATION panel with the shape HEART" loading="lazy"></figure>
+<dl class="controls one">
+<div data-c="lfo1Rate"><dt>RATE</dt><dd>From one cycle in 100 s to 20 a second. In SYNC, the length of a cycle in notes.</dd></div>
+<div data-c="lfo1Depth"><dt>DEPTH</dt><dd>Scales everything this LFO moves. Below zero, all of it goes the other way. It can be automated, so one lane in your DAW can bring a whole movement in.</dd></div>
+<div data-c="lfo1Lean"><dt>LEAN</dt><dd>Moves the middle of the cycle earlier or later.</dd></div>
+<div data-c="lfo1Smooth"><dt>SMOOTH</dt><dd>Rounds the corners off.</dd></div>
+<div data-c="lfo1Phase"><dt>START</dt><dd>Where in the cycle the shape begins.</dd></div>
+<div data-c="lfo1Wild"><dt>WILD</dt><dd>Takes the place of LEAN on the three living shapes: from almost calm to completely wild.</dd></div>
+</dl></div>
+<h3>The bank</h3>
+<div class="beside flip"><figure><img src="img/bank.webp" width="614" height="493" alt="The bank of shapes, open in the MODULATION panel" loading="lazy"></figure><div><p>Click the shape's name or its drawing to open the bank. It stays open while you try shapes. A double-click chooses one and closes it.</p>
+<p>The top row is alive. FLOAT, CHAOS and LEAPS never repeat a cycle, and yet the same place in the song always gives the same movement, so your export sounds like what you heard. LFO 1 and LFO 2 never follow the same path.</p></div></div>
+<dl class="shapes">
+<!-- shapes -->
+<div><dt>SINE</dt><dd>Round and smooth, back and forth</dd></div>
+<div><dt>TRIANGLE</dt><dd>Straight and even, back and forth</dd></div>
+<div><dt>RAMP UP</dt><dd>Rises steadily, then drops at once</dd></div>
+<div><dt>RAMP DOWN</dt><dd>Falls steadily, then jumps back up</dd></div>
+<div><dt>SQUARE</dt><dd>Jumps between two values</dd></div>
+<div><dt>RISE</dt><dd>Gathers slowly, then lets go</dd></div>
+<div><dt>PLUCK</dt><dd>Strikes at once and dies away</dd></div>
+<div><dt>BREATH</dt><dd>In, a pause, out, a pause</dd></div>
+<div><dt>HEART</dt><dd>Two beats and a rest</dd></div>
+<div><dt>BOUNCE</dt><dd>Falls and bounces lower each time</dd></div>
+<div><dt>PULSE</dt><dd>A short push at the start of each cycle</dd></div>
+<div><dt>3-3-2</dt><dd>Three uneven hits, as in ORBIT</dd></div>
+<div><dt>STAIRS</dt><dd>Climbs in four steps</dd></div>
+<div><dt>PYRAMID</dt><dd>Climbs in steps and comes back</dd></div>
+<div><dt>GALLOP</dt><dd>One long step, two short ones</dd></div>
+<div><dt>RIPPLE</dt><dd>Shakes, then calms down</dd></div>
+<div><dt>TREMOR</dt><dd>A slow wave that trembles</dd></div>
+<div><dt>SPIRAL</dt><dd>Turns faster and faster</dd></div>
+<div><dt>ECHOES</dt><dd>One hit and its softer repeats</dd></div>
+<div><dt>ECLIPSE</dt><dd>Stays high, with one deep dip</dd></div>
+<div><dt>HILLS</dt><dd>A small hill, then a big one</dd></div>
+<div><dt>FLOAT</dt><dd>Wanders slowly, like a current</dd></div>
+<div><dt>CHAOS</dt><dd>Circles, then swings to the other side without warning</dd></div>
+<div><dt>LEAPS</dt><dd>A new place at every cycle, by chance</dd></div>
+<!-- /shapes -->
+</dl>
+<div class="try"><h3>Try this</h3><p>FLOAT at 0.10 Hz on POSITION, 30 %, and the same LFO on TINT with HALO. Nothing seems to move, and yet nothing stays the same.</p></div>
+</section>
+
+<section id="fx">
+<h2>FX</h2>
+<p class="lead">Six effects that come after the grains, the algorithm and PITCH, from left to right. Each has its own switch, and all are off in a new Nebula. The dry sound never goes through them.</p>
+<figure class="wide"><img src="img/fx.webp" width="2160" height="1080" alt="The FX view" loading="lazy"><figcaption>SPECTRAL is always open. Of the others, one is open and the rest wait as narrow panels: click one to open it.</figcaption></figure>
+<p>A violet dot beside FX, seen from the other views, means that at least one effect is on. In this view the LFOs are at the top right.</p>
+<p><button type="button" class="play" data-sound="dry">The trumpet alone</button></p>
+
+<article id="recast"><figure><img src="img/recast.webp" width="444" height="493" alt="The RECAST panel" loading="lazy"></figure><div>
+<h3>RECAST</h3><p class="line">Plays the notes of the sound again, in another matter.</p>
+<button type="button" class="play" data-sound="recast">Hear RECAST, ORGAN</button></div>
+<dl class="controls">
+<div data-c="recastMatter"><dt>MATTER</dt><dd>SINE is soft and dark, ORGAN round and full, SAW rich and slightly rough.</dd></div>
+<div data-c="recastAmount"><dt>AMOUNT</dt><dd>From the original sound to the new one.</dd></div>
+<div data-c="recastNotes"><dt>NOTES</dt><dd>How many can play at the same time, up to 8.</dd></div>
+<div data-c="recastBright"><dt>BRIGHT</dt><dd>How bright the new matter is.</dd></div>
+</dl></article>
+
+<h3 id="spectral">SPECTRAL</h3>
+<figure class="wide"><img src="img/spectral.webp" width="956" height="493" alt="The SPECTRAL panel, with SIFT, SMEAR and AURORA" loading="lazy"><figcaption>Three effects, one picture. Each thread is a band of frequencies over the last 3.5 seconds, lows at the bottom.</figcaption></figure>
+<div class="three">
+<div id="sift"><h4>SIFT</h4><p>Cuts every frequency that is too quiet, and leaves the rest alone.</p><button type="button" class="play" data-sound="sift">Hear SIFT</button>
+<dl class="controls one"><div data-c="siftAmount"><dt>AMOUNT</dt><dd>How loud a frequency must be to get through.</dd></div><div data-c="siftTilt"><dt>TILT</dt><dd>What gets through first: the lows on the left, the highs on the right.</dd></div><div data-c="siftSize"><dt>FFT</dt><dd>How finely SIFT sees. 512 is quick with a rough lofi edge, 4096 clear with soft attacks.</dd></div></dl></div>
+<div id="smear"><h4>SMEAR</h4><p>Melts the attacks, so that the notes flow into a pad.</p><button type="button" class="play" data-sound="smear">Hear SMEAR</button>
+<dl class="controls one"><div data-c="smearAmount"><dt>AMOUNT</dt><dd>How far the attacks melt away.</dd></div><div data-c="smearLength"><dt>LENGTH</dt><dd>How long each note is spread out, up to 4 s.</dd></div></dl></div>
+<div id="aurora"><h4>AURORA</h4><p>Gives each frequency its own place from left to right. Best with headphones.</p><button type="button" class="play" data-sound="aurora">Hear AURORA</button>
+<dl class="controls one"><div data-c="auroraWidth"><dt>WIDTH</dt><dd>How far each one leaves the centre. The lows stay there.</dd></div><div data-c="auroraRate"><dt>RATE</dt><dd>How fast they travel. At 0 they keep their places.</dd></div></dl></div>
+</div>
+
+<h3 id="comb">COMB</h3>
+<figure class="wide"><img src="img/comb.webp" width="1884" height="493" alt="The FX view with COMB open" loading="lazy"></figure>
+<div class="beside"><div><p class="line">Makes the sound ring like a tuned string.</p><p>Tune FREQ to a note of your song and everything that passes makes it sing.</p><button type="button" class="play" data-sound="comb">Hear COMB, 87 Hz</button></div>
+<dl class="controls one">
+<div data-c="combFreq"><dt>FREQ</dt><dd>The frequency it rings at, from 20 Hz to 2 kHz.</dd></div>
+<div data-c="combRing"><dt>RING</dt><dd>How long it goes on ringing, up to 8 s.</dd></div>
+<div data-c="combAmount"><dt>AMOUNT</dt><dd>How much of the ringing you hear.</dd></div>
+</dl></div>
+
+<h3 id="sink">SINK</h3>
+<figure class="wide"><img src="img/sink.webp" width="1884" height="493" alt="The FX view with SINK open" loading="lazy"></figure>
+<div class="beside"><div><p class="line">The pitch sinks slowly, then climbs back, always in time with the song.</p><p>It is the one effect that follows the tempo with SYNC on or off.</p><button type="button" class="play" data-sound="sink">Hear SINK, 7 semitones</button></div>
+<dl class="controls one">
+<div data-c="sinkCycle"><dt>CYCLE</dt><dd>How long one fall and one rise take, from 1 to 32 bars.</dd></div>
+<div data-c="sinkDepth"><dt>DEPTH</dt><dd>How far it sinks, up to 12 semitones.</dd></div>
+<div data-c="sinkTail"><dt>TAIL</dt><dd>How long a sound keeps sinking after it was played, up to 20 s.</dd></div>
+</dl></div>
+</section>
+
+<section id="presets">
+<h2>Presets</h2>
+<p class="lead">The name at the top of the window opens them. The arrows beside it go from one to the next.</p>
+<figure class="wide"><img src="img/presets.webp" width="1908" height="423" alt="The list of presets, with tags above it" loading="lazy"></figure>
+<ul>
+<li><b>Init</b> is a new Nebula, with every setting where it starts. The way back from anything.</li>
+<!-- random: a proposal. Remove from here to the end mark to take it out. -->
+<li><b>Random</b> draws a new sound at each click, within limits that keep it musical. It leaves your levels, MIX, PITCH and SYNC alone. The arrow beside it takes back the last draw, then the one before.</li>
+<!-- /random -->
+<li><b>The tags</b> keep only what suits a source. The arrows then stay among those. A second click shows everything again.</li>
+<li><b>FACTORY</b> is ours. <b>ARTIST</b> is everyone else's, yours included.</li>
+<li>With the mouse on a preset, a line below the list says what it does.</li>
+<li>A dot beside the name means that something has moved since you loaded it.</li>
+</ul>
+<h3>Factory presets</h3>
+<p>Choose a source, as in the plugin.</p>
+<div class="choices" id="tags" role="group" aria-label="Source"></div>
+<div class="presets">
+<!-- presets -->
+<section><h4>Space</h4><ul>
+<li data-tags="GUITAR KEYS VOCALS TEXTURES"><b>Cathedral Dust</b> Tiny grains melting in a wide, dusty hall</li>
+<li data-tags="DRUMS GUITAR KEYS"><b>Ember Room</b> A small warm room, close to the source</li>
+<li data-tags="GUITAR PADS TEXTURES"><b>Event Horizon</b> Long dark halo that swallows single notes</li>
+<li data-tags="GUITAR KEYS"><b>Frozen Lake</b> Cold and bright, for slow chords</li>
+<li data-tags="GUITAR KEYS VOCALS"><b>Hollow Choir</b> A soft organ answers from the back of the room</li>
+<li data-tags="KEYS VOCALS"><b>Lit From Behind</b> A bright halo that lifts the voice</li>
+<li data-tags="GUITAR KEYS PADS"><b>Northern Lights</b> Pure tones that drift from side to side</li>
+<li data-tags="KEYS PADS TEXTURES"><b>Slow Dawn</b> Turns a few notes into a slow swell</li>
+<li data-tags="DRUMS GUITAR VOCALS"><b>Thin Air</b> Light air around the dry sound</li>
+<li data-tags="VOCALS PADS TEXTURES"><b>Weightless</b> Floating pad with no attack left</li>
+<li data-tags="VOCALS PADS TEXTURES"><b>Zero Gravity</b> Any sound becomes a slow synth pad</li>
+</ul></section>
+<section><h4>Motion</h4><ul>
+<li data-tags="DRUMS KEYS"><b>Binary Star</b> Quick echoes that trade places</li>
+<li data-tags="GUITAR KEYS"><b>Elastic Sky</b> Notes that stretch, sag and spring back</li>
+<li data-tags="GUITAR KEYS"><b>Falling Satellite</b> Three echoes that sink out of tune, then return</li>
+<li data-tags="VOCALS PADS"><b>Held Breath</b> Slow drift, for long held notes</li>
+<li data-tags="GUITAR KEYS PADS"><b>Living Water</b> Never moves the same way twice</li>
+<li data-tags="DRUMS GUITAR"><b>Loose Wires</b> A metal string that jumps from note to note</li>
+<li data-tags="KEYS PADS TEXTURES"><b>Slow Eclipse</b> A soft organ that turns, brightens and goes dark</li>
+<li data-tags="GUITAR KEYS PADS"><b>Solar Wind</b> A wave that sweeps lows and highs across the space</li>
+<li data-tags="GUITAR KEYS VOCALS"><b>Three Moons</b> Three moving echoes around the source</li>
+<li data-tags="PADS TEXTURES"><b>Undertow</b> Deep and heavy, one octave down</li>
+<li data-tags="GUITAR KEYS"><b>Warped Reel</b> A worn tape that cannot hold its speed</li>
+</ul></section>
+<section><h4>Rhythm</h4><ul>
+<li data-tags="DRUMS GUITAR"><b>Backwards Bar</b> Every slice comes back reversed</li>
+<li data-tags="KEYS PADS"><b>Breathing Halo</b> A halo that breathes with the tempo</li>
+<li data-tags="DRUMS"><b>Broken Clock</b> Loops that trip and catch themselves</li>
+<li data-tags="GUITAR VOCALS"><b>Call and Orbit</b> Short phrases answered in time</li>
+<li data-tags="DRUMS KEYS TEXTURES"><b>Data Rain</b> Sparks of pure tone, right on the grid</li>
+<li data-tags="DRUMS"><b>Iron Horse</b> A galloping string tuned under the beat</li>
+<li data-tags="KEYS PADS"><b>Pacemaker</b> A pad that beats like a heart, in time</li>
+<li data-tags="DRUMS KEYS"><b>Pulsar</b> Tight repeats, right on the grid</li>
+<li data-tags="GUITAR KEYS"><b>Saw Engine</b> Your chords as a pulsing saw synth</li>
+<li data-tags="DRUMS KEYS"><b>Stairwell</b> Ringing echoes that step down in time</li>
+<li data-tags="DRUMS GUITAR"><b>Three Three Two</b> A 3-3-2 pattern from any loop</li>
+<li data-tags="DRUMS KEYS"><b>Tidal Triplets</b> Rolling, ringing triplets over a straight beat</li>
+</ul></section>
+<section><h4>Traces</h4><ul>
+<li data-tags="DRUMS VOCALS"><b>Contact Sheet</b> Cut-up shots of what was just played</li>
+<li data-tags="DRUMS GUITAR"><b>Echo of a Bar</b> The last bar, fading behind the new one</li>
+<li data-tags="GUITAR KEYS"><b>Faded Photographs</b> Soft memories with parts already missing</li>
+<li data-tags="GUITAR VOCALS TEXTURES"><b>Ghost Signal</b> A radio memory with most of it missing</li>
+<li data-tags="GUITAR PADS TEXTURES"><b>Long Exposure</b> Images that pile up into a blur</li>
+<li data-tags="GUITAR KEYS VOCALS"><b>Melted Tape</b> Notes run into each other and sag</li>
+<li data-tags="KEYS VOCALS"><b>Slow Shutter</b> One image per bar, slowly dissolving</li>
+<li data-tags="DRUMS"><b>Strobe Light</b> Sharp, thin flashes locked to the tempo</li>
+<li data-tags="KEYS PADS TEXTURES"><b>What Remains</b> The sound wears away as it repeats</li>
+<li data-tags="GUITAR VOCALS"><b>Yesterday</b> What you played seconds ago, as pure tones</li>
+</ul></section>
+<section><h4>Extremes</h4><ul>
+<li data-tags="GUITAR PADS TEXTURES"><b>Black Hole</b> Everything falls an octave, then climbs back out</li>
+<li data-tags="PADS TEXTURES"><b>Dark Matter</b> Huge and low, best on sparse notes</li>
+<li data-tags="GUITAR PADS TEXTURES"><b>Gravity Well</b> Time slows down until it stops</li>
+<li data-tags="DRUMS"><b>Ion Storm</b> Electric sparks thrown off by sharp attacks</li>
+<li data-tags="DRUMS GUITAR TEXTURES"><b>Iron Sun</b> A huge low string that never stops ringing</li>
+<li data-tags="DRUMS KEYS"><b>Prism</b> Splits the sound into moving bands</li>
+<li data-tags="DRUMS KEYS"><b>Quasar</b> Chaos drives the effects, one jump at a time</li>
+<li data-tags="GUITAR PADS"><b>Riptide</b> Pulled backwards and down by a strong wave</li>
+<li data-tags="DRUMS KEYS"><b>Shattered Glass</b> Scattered shards, a few at a time</li>
+<li data-tags="VOCALS PADS TEXTURES"><b>Supernova</b> Everything at once, burning into a saw</li>
+<li data-tags="GUITAR PADS TEXTURES"><b>Time Collapse</b> Slow, reversed and sinking all together</li>
+</ul></section>
+<!-- /presets -->
+</div>
+<h3>Save and share yours</h3>
+<figure class="wide"><img src="img/save.webp" width="1908" height="423" alt="The form that saves a preset" loading="lazy"></figure>
+<p>SAVE asks for a name and an artist and, if you like, for tags and one short line. If the preset exists already, the button says REPLACE.</p>
+<p>The file lands in <kbd>Documents\ORBITAL SYSTEM\Nebula\Presets</kbd>, and SHOW IN FOLDER takes you there. To share a preset, send its file. To use one you received, put it anywhere in that folder and open the list again.</p>
+<p>A preset holds all of MAIN, ADV and FX. It leaves alone whether FREEZE is pressed, BYPASS, CLEAN LOW, the window's size and the quality of the nebula.</p>
+</section>
+
+<section id="panel">
+<h2>Behind the logo</h2>
+<p class="lead">The logo and the name open a small panel. A short click is all it takes.</p>
+<figure class="wide"><img src="img/about.webp" width="1110" height="645" alt="The panel behind the logo, with the version, your setup and links" loading="lazy"><figcaption>The setup here is that of the computer that took the picture. You will see yours.</figcaption></figure>
+<dl class="moves">
+<div><dt>Open the manual</dt><dd>You are here.</dd></div>
+<div><dt>Report a problem</dt><dd>Opens a form in your browser, with the version and your setup already filled in. No account needed. Nothing leaves before you send it.</dd></div>
+<div><dt>Share an idea</dt><dd>The same, for what you would like Nebula to become.</dd></div>
+<div><dt>Copy these details</dt><dd>Copies what the panel shows, for a message to someone who helps you.</dd></div>
+<div><dt>Look for new versions</dt><dd>At most once a day, Nebula asks GitHub whether a newer version is out. If so, a star twinkles beside its name, and a line in this panel opens the download page. It installs nothing. The request says nothing about you, but GitHub sees your IP address. Clear the box and Nebula never goes online.</dd></div>
+</dl>
+</section>
+
+<section id="help">
+<h2>If something is off</h2>
+<details id="keyboard" open><summary>Space no longer starts FL Studio</summary>
+<p>A click in a plugin gives it the keyboard. One option hands FL Studio the keys that Nebula does not use.</p>
+<ol class="steps">
+<li>Click FL Studio's own gear, at the top left of the window's frame. It is not Nebula's gear, which is at the top right.<img src="img/fl-studio-1.png" width="422" height="80" alt="FL Studio's gear, at the left of the name Nebula in the window's frame" loading="lazy"></li>
+<li>Click the plug with a gear, in the bar that appears.<img src="img/fl-studio-2.png" width="422" height="69" alt="The icon of a plug with a gear, the second one in the bar" loading="lazy"></li>
+<li>Open Troubleshooting, then switch on "Allow FL Studio to process keyboard presses when the keyboard focus option is on".<img src="img/fl-studio-3.png" width="555" height="295" alt="The Troubleshooting tab, with the option at the bottom of the list" loading="lazy"></li>
+</ol></details>
+<details><summary>I hear nothing</summary><p>Look at BYPASS, IN and OUT first. If FREEZE is on, it may have frozen a silence: release it. With SIFT on, a high AMOUNT lets very little through. Init brings a sound back for sure.</p></details>
+<details><summary>It got loud, or it won't stop</summary><p>PANIC, at the bottom left. Then lower MEMORY.</p></details>
+<details><summary>The sound comes late</summary><p>POSITION is a delay: bring it to 0. PITCH away from 0 adds up to 92 ms, and TIDE up to 96 ms when POSITION is lower than that.</p></details>
+<details><summary>A knob does nothing</summary><p>LENGTH only works with LOOP BAR, PLAY only in SYNC, RETURN only with STRETCH above 0. An effect's knobs wait for its switch.</p></details>
+<details><summary>The space where the nebula should be is empty</summary><p>Nebula needs a graphics card with OpenGL 3.2. Check that the gear's menu is not on Off, and update your graphics driver. The sound works without it.</p></details>
+<details><summary>My computer struggles</summary><p>If it is the picture, choose Light in the gear's menu. If it is the sound, lower DENSITY, or use larger audio buffers in your DAW.</p></details>
+<details><summary>Will my projects sound the same in the next version?</summary><p>We try hard, but this is still an alpha. Render the tracks you want to keep as they are.</p></details>
+<p>Something else? <a href="https://aester-orbitalsystem.github.io/nebula-feedback/#problem">Tell us</a>. No account needed, in English or French.</p>
+</section>
+
+<section id="settings">
+<h2>Every setting</h2>
+<p class="lead">All of them, as your DAW sees them. The last column says whether an LFO can move it.</p>
+<p><label for="find">Find a setting</label> <input id="find" type="search" autocomplete="off" placeholder="freeze, stereo, backwards"> <span id="found" aria-live="polite"></span></p>
+<table class="all"><thead><tr><th scope="col">Setting</th><th scope="col">What it does</th><th scope="col">Range</th><th scope="col">In SYNC</th><th scope="col">LFO</th></tr></thead>
+<!-- settings -->
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">MAIN</th></tr>
+<tr data-p="size" data-kind="ring" data-place="0.470"><th scope="row">SIZE</th><td>Length of each grain, from short and chopped to long and smooth</td><td data-label="Range">5 ms to 2 s<small>starts at 120 ms</small></td><td data-p="sizeNote" data-label="In SYNC">1/64 to 4 BARS<small>starts at 1/8</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="density" data-kind="ring" data-place="0.500"><th scope="row">DENSITY</th><td>How close together the grains start: separate dots or a thick cloud</td><td data-label="Range">× 0.5 to × 64<small>starts at × 8</small></td><td data-p="densityNote" data-label="In SYNC">1/64 to 4 BARS<small>starts at 1/8</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="position" data-kind="ring" data-place="0.368"><th scope="row">POSITION</th><td>How far back in the sound the grains are taken from</td><td data-label="Range">0 ms to 4 s<small>starts at 200 ms</small></td><td data-p="positionNote" data-label="In SYNC">0, then 1/64 to 4 BARS<small>starts at 1/4</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="pitch" data-kind="ring" data-place="0.500"><th scope="row">PITCH</th><td>Transposes the whole processed sound</td><td data-label="Range">-12 st to +12 st<small>starts at 0 st</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="texture" data-kind="ring" data-place="0.000"><th scope="row">TEXTURE</th><td>Scatters the grains, on top of SPREAD, JITTER and RANGE in ADV</td><td data-label="Range">0 % to 100 %<small>starts at 0 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="freeze" data-kind="switch" data-place="0.000"><th scope="row">FREEZE</th><td>Holds the sound, while the recording goes on</td><td data-label="Range">Off, on<small>starts at OFF</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="mix" data-kind="ring" data-place="0.500"><th scope="row">MIX</th><td>From the dry sound to the processed sound</td><td data-label="Range">0 % to 100 %<small>starts at 50 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="sync" data-kind="switch" data-place="0.000"><th scope="row">SYNC</th><td>Locks grains, movements and LFOs to the tempo and the bar</td><td data-label="Range">Off, on<small>starts at OFF</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="bypass" data-kind="switch" data-place="0.000"><th scope="row">BYPASS</th><td>Lets the sound through untouched</td><td data-label="Range">Off, on<small>starts at OFF</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">Grain engine</th></tr>
+<tr data-p="shape" data-kind="ring" data-place="0.500" data-middle="1"><th scope="row">SHAPE</th><td>Swells in slowly on the left, attacks sharply on the right</td><td data-label="Range">-100 % to +100 %<small>starts at 0 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="spread" data-kind="ring" data-place="0.000"><th scope="row">SPREAD</th><td>Scatters the grains from left to right</td><td data-label="Range">0 % to 100 %<small>starts at 0 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="jitter" data-kind="ring" data-place="0.000"><th scope="row">JITTER</th><td>Makes the grains uneven, so the sound feels less mechanical</td><td data-label="Range">0 % to 100 %<small>starts at 0 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="reverse" data-kind="ring" data-place="0.000"><th scope="row">REVERSE</th><td>How many of the grains play backwards</td><td data-label="Range">0 % to 100 %<small>starts at 0 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">Position</th></tr>
+<tr data-p="freezeMode" data-kind="menu" data-place="0.000"><th scope="row">FREEZE</th><td>What the FREEZE button does</td><td data-label="Range">HOLD, LOOP BAR<small>starts at HOLD</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="freezeStart" data-kind="menu" data-place="0.000"><th scope="row">START</th><td>FREEZE can wait for the beat, when it is pressed and when it is released</td><td data-label="Range">FREE, 1/16, 1/8, 1/4, 1/2, 1 BAR<small>starts at FREE</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="freezeLength" data-kind="menu" data-place="0.500"><th scope="row">LENGTH</th><td>How much of the sound LOOP BAR repeats</td><td data-label="Range">1/4, 1/2, 1 BAR, 2 BARS, 4 BARS<small>starts at 1 BAR</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="range" data-kind="ring" data-place="0.000"><th scope="row">RANGE</th><td>Lets the grains pick from a wider stretch of the past</td><td data-label="Range">0 ms to 2 s<small>starts at 0 ms</small></td><td data-p="rangeNote" data-label="In SYNC">0, then 1/64 to 4 BARS<small>starts at 0</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="roam" data-kind="ring" data-place="0.000"><th scope="row">ROAM</th><td>The moment being read drifts slowly by itself</td><td data-label="Range">0 % to 100 %<small>starts at 0 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="stretch" data-kind="ring" data-place="0.000"><th scope="row">STRETCH</th><td>Slows the sound down without changing its pitch</td><td data-label="Range">0 % to 90 %<small>starts at 0 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="stretchTime" data-kind="ring" data-place="0.632"><th scope="row">RETURN</th><td>How long STRETCH slows down before it returns to the present</td><td data-label="Range">50 ms to 8 s<small>starts at 2 s</small></td><td data-p="stretchTimeNote" data-label="In SYNC">1/64 to 4 BARS<small>starts at 1 BAR</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="memory" data-kind="ring" data-place="0.000"><th scope="row">MEMORY</th><td>Records the grains again, softer and darker on each pass</td><td data-label="Range">0 % to 100 %<small>starts at 0 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">Spatial and levels</th></tr>
+<tr data-p="width" data-kind="ring" data-place="0.500"><th scope="row">WIDTH</th><td>From mono to extra wide, without touching the dry sound</td><td data-label="Range">0 % to 200 %<small>starts at 100 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="pan" data-kind="ring" data-place="0.500" data-middle="1"><th scope="row">PAN</th><td>Leans the processed sound to one side without losing the other</td><td data-label="Range">L 100 to R 100<small>starts at C</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="monoLow" data-kind="ring" data-place="0.246"><th scope="row">MONO LOW</th><td>Keeps everything below this frequency in the centre</td><td data-label="Range">OFF to 500 Hz<small>starts at 40 Hz</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="cleanLowOn" data-kind="switch" data-place="0.000"><th scope="row">CLEAN LOW</th><td>Leaves the lows as they came in. The grains only work above them</td><td data-label="Range">Off, on<small>starts at OFF</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="cleanLow" data-kind="ring" data-place="0.500"><th scope="row">CLEAN LOW, frequency</th><td>Where the clean lows end. Drag, or click to type</td><td data-label="Range">20 Hz to 500 Hz<small>starts at 120 Hz</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="inLevel" data-kind="ring" data-place="0.700"><th scope="row">IN</th><td>Level of the sound going into Nebula</td><td data-label="Range">silence to +12 dB<small>starts at 0 dB</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="outLevel" data-kind="ring" data-place="0.700"><th scope="row">OUT</th><td>Level of the sound leaving Nebula, dry sound included</td><td data-label="Range">silence to +12 dB<small>starts at 0 dB</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">Algorithm</th></tr>
+<tr data-p="algorithm" data-kind="menu" data-place="0.000"><th scope="row">ALGORITHM</th><td>Gives the grains a behaviour of their own</td><td data-label="Range">OFF, DRIFT, ORBIT, HALO, TIDE, AFTERIMAGE<small>starts at OFF</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">DRIFT</th></tr>
+<tr data-p="driftReach" data-kind="ring" data-place="0.500"><th scope="row">REACH</th><td>How far into the past the sound is pulled</td><td data-label="Range">0 ms to 4 s<small>starts at 500 ms</small></td><td data-p="driftReachNote" data-label="In SYNC">0, then 1/64 to 4 BARS<small>starts at 1/4</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="driftRate" data-kind="ring" data-place="0.396"><th scope="row">RATE</th><td>How fast time stretches and tightens</td><td data-label="Range">0.02 Hz to 2 Hz<small>starts at 0.1 Hz</small></td><td data-p="driftRateNote" data-label="In SYNC">1/4 to 4 BARS<small>starts at 2 BARS</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="driftWander" data-kind="ring" data-place="0.500"><th scope="row">WANDER</th><td>How far the four currents of grains move apart</td><td data-label="Range">0 % to 100 %<small>starts at 50 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="driftReverse" data-kind="switch" data-place="0.000"><th scope="row">REVERSE</th><td>Grains play backwards while their current moves into the past</td><td data-label="Range">Off, on<small>starts at OFF</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">ORBIT</th></tr>
+<tr data-p="orbitRadius" data-kind="ring" data-place="0.600"><th scope="row">RADIUS</th><td>How wide and how far away the satellites circle</td><td data-label="Range">0 % to 100 %<small>starts at 60 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="orbitRate" data-kind="ring" data-place="0.396"><th scope="row">RATE</th><td>How fast the satellites turn around</td><td data-label="Range">0.02 Hz to 2 Hz<small>starts at 0.1 Hz</small></td><td data-p="orbitRateNote" data-label="In SYNC">1/4 to 4 BARS<small>starts at 2 BARS</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="orbitGap" data-kind="ring" data-place="0.468"><th scope="row">GAP</th><td>How much later each satellite repeats the sound</td><td data-label="Range">0 ms to 2 s<small>starts at 250 ms</small></td><td data-p="orbitGapNote" data-label="In SYNC">0, then 1/64 to 4 BARS<small>starts at 1/8</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="orbitResonance" data-kind="menu" data-place="0.500"><th scope="row">RESONANCE</th><td>How fast the satellites turn compared with each other</td><td data-label="Range">1:1:1, 1:2:4, 2:3:4<small>starts at 1:2:4</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="orbitPlay" data-kind="menu" data-place="0.000"><th scope="row">PLAY</th><td>With SYNC, the satellites play in turn or all together</td><td data-label="Range">3-3-2, ALL 3<small>starts at 3-3-2</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">HALO</th></tr>
+<tr data-p="haloGlow" data-kind="ring" data-place="0.450"><th scope="row">GLOW</th><td>From the grains alone to the halo alone</td><td data-label="Range">0 % to 100 %<small>starts at 45 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="haloDiffuse" data-kind="ring" data-place="0.150"><th scope="row">DIFFUSE</th><td>Blurs each note into the notes around it</td><td data-label="Range">0 % to 100 %<small>starts at 15 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="haloBloom" data-kind="ring" data-place="0.462"><th scope="row">BLOOM</th><td>How long the halo takes to die away</td><td data-label="Range">200 ms to 20 s<small>starts at 2 s</small></td><td data-p="haloBloomNote" data-label="In SYNC">1/8 to 4 BARS<small>starts at 1 BAR</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="haloTint" data-kind="ring" data-place="0.500" data-middle="1"><th scope="row">TINT</th><td>Darker halo on the left, brighter on the right</td><td data-label="Range">-100 % to +100 %<small>starts at 0 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">TIDE</th></tr>
+<tr data-p="tideFlow" data-kind="ring" data-place="0.468"><th scope="row">FLOW</th><td>How far the wave holds parts of the sound back</td><td data-label="Range">0 ms to 2 s<small>starts at 250 ms</small></td><td data-p="tideFlowNote" data-label="In SYNC">0, then 1/64 to 4 BARS<small>starts at 1/8</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="tideRate" data-kind="ring" data-place="0.455"><th scope="row">RATE</th><td>How fast the wave travels</td><td data-label="Range">0.02 Hz to 2 Hz<small>starts at 0.15 Hz</small></td><td data-p="tideRateNote" data-label="In SYNC">1/4 to 4 BARS<small>starts at 2 BARS</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="tideSwell" data-kind="ring" data-place="0.400"><th scope="row">SWELL</th><td>How much the wave makes lows and highs rise and fall</td><td data-label="Range">0 % to 100 %<small>starts at 40 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="tideWaves" data-kind="ring" data-place="0.341"><th scope="row">WAVES</th><td>How many waves fit between the lows and the highs</td><td data-label="Range">0.5 to 4<small>starts at 1</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">AFTERIMAGE</th></tr>
+<tr data-p="afterExpose" data-kind="ring" data-place="0.680"><th scope="row">EXPOSE</th><td>How strong the images are</td><td data-label="Range">0 % to 100 %<small>starts at 68 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="afterRate" data-kind="ring" data-place="0.526"><th scope="row">RATE</th><td>How often a new image is taken</td><td data-label="Range">0.1 Hz to 4 Hz<small>starts at 1.1 Hz</small></td><td data-p="afterRateNote" data-label="In SYNC">1/8 to 4 BARS<small>starts at 1/4D</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="afterLinger" data-kind="ring" data-place="0.659"><th scope="row">LINGER</th><td>How long the images stay before they are gone</td><td data-label="Range">500 ms to 30 s<small>starts at 10 s</small></td><td data-p="afterLingerNote" data-label="In SYNC">1/4 to 8 BARS<small>starts at 4 BARS</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="afterBlur" data-kind="ring" data-place="0.600"><th scope="row">BLUR</th><td>How much the images darken and dissolve with age</td><td data-label="Range">0 % to 100 %<small>starts at 60 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">LFO 1 and LFO 2</th></tr>
+<tr data-p="lfo1Shape" data-kind="menu" data-place="0.000"><th scope="row">Shape, the first five<i data-p="lfo2Shape"></i></th><td>Every shape, and the living LFOs</td><td data-label="Range">SINE, TRIANGLE, RAMP UP, RAMP DOWN, SQUARE<small>starts at SINE</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="lfo1Bank" data-kind="menu" data-place="0.000"><th scope="row">Shape, the rest of the bank<i data-p="lfo2Bank"></i></th><td>The shapes after the first five</td><td data-label="Range">20 choices<small>starts at BASIC</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="lfo1Rate" data-kind="ring" data-place="0.425"><th scope="row">RATE<i data-p="lfo2Rate"></i> <i data-p="lfo2RateNote"></i></th><td>How fast the LFO moves</td><td data-label="Range">0.01 Hz to 20 Hz<small>starts at 0.5 Hz</small></td><td data-p="lfo1RateNote" data-label="In SYNC">1/64 to 4 BARS<small>starts at 1 BAR</small></td><td data-label="LFO">No</td></tr>
+<tr data-p="lfo1Depth" data-kind="ring" data-place="1.000" data-middle="1"><th scope="row">DEPTH<i data-p="lfo2Depth"></i></th><td>Scales all that this LFO moves. Below zero, it goes the other way</td><td data-label="Range">-100 % to +100 %<small>starts at +100 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="lfo1Lean" data-kind="ring" data-place="0.500" data-middle="1"><th scope="row">LEAN<i data-p="lfo2Lean"></i></th><td>Leans the shape to one side</td><td data-label="Range">-100 % to +100 %<small>starts at 0 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="lfo1Wild" data-kind="ring" data-place="0.750"><th scope="row">WILD<i data-p="lfo2Wild"></i></th><td>From almost calm to completely wild</td><td data-label="Range">0 % to 100 %<small>starts at 75 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="lfo1Smooth" data-kind="ring" data-place="0.000"><th scope="row">SMOOTH<i data-p="lfo2Smooth"></i></th><td>Rounds off the corners and the jumps</td><td data-label="Range">0 % to 100 %<small>starts at 0 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="lfo1Phase" data-kind="ring" data-place="0.000"><th scope="row">START<i data-p="lfo2Phase"></i></th><td>Shifts where the shape starts. On a living LFO, it picks another passage</td><td data-label="Range">0° to 360°<small>starts at 0°</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="lfo1Target" data-kind="menu" data-place="0.000"><th scope="row">Target<i data-p="lfo2Target"></i></th><td>Only for projects from 0.1.0-alpha.1, where an LFO moved a single control. It still works</td><td data-label="Range">28 choices<small>starts at OFF</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">RECAST</th></tr>
+<tr data-p="recastOn" data-kind="switch" data-place="0.000"><th scope="row">RECAST</th><td>Plays the notes of the sound again, in another matter</td><td data-label="Range">Off, on<small>starts at OFF</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="recastMatter" data-kind="menu" data-place="1.000"><th scope="row">MATTER</th><td>What the notes are made of</td><td data-label="Range">SINE, ORGAN, SAW<small>starts at SAW</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="recastAmount" data-kind="ring" data-place="1.000"><th scope="row">AMOUNT</th><td>From the original sound to the notes played again</td><td data-label="Range">0 % to 100 %<small>starts at 100 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="recastNotes" data-kind="ring" data-place="0.571"><th scope="row">NOTES</th><td>How many notes can play at the same time</td><td data-label="Range">1 to 8<small>starts at 5</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="recastBright" data-kind="ring" data-place="0.550"><th scope="row">BRIGHT</th><td>How bright the new matter is</td><td data-label="Range">0 % to 100 %<small>starts at 55 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">SIFT</th></tr>
+<tr data-p="siftOn" data-kind="switch" data-place="0.000"><th scope="row">SIFT</th><td>Cuts every frequency that is too quiet. The rest is untouched</td><td data-label="Range">Off, on<small>starts at OFF</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="siftSize" data-kind="menu" data-place="0.333"><th scope="row">FFT</th><td>A small FFT is quick and blurred, a large one clear and slow</td><td data-label="Range">512, 1024, 2048, 4096<small>starts at 1024</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="siftAmount" data-kind="ring" data-place="0.720"><th scope="row">AMOUNT</th><td>How loud a frequency must be to get through, from all to only a few</td><td data-label="Range">0 % to 100 %<small>starts at 72 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="siftTilt" data-kind="ring" data-place="0.650" data-middle="1"><th scope="row">TILT</th><td>What gets through first: the lows on the left, the highs on the right</td><td data-label="Range">-100 % to +100 %<small>starts at +30 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">SMEAR</th></tr>
+<tr data-p="smearOn" data-kind="switch" data-place="0.000"><th scope="row">SMEAR</th><td>Melts the attacks, so that the notes flow into a pad</td><td data-label="Range">Off, on<small>starts at OFF</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="smearAmount" data-kind="ring" data-place="0.550"><th scope="row">AMOUNT</th><td>How far the attacks melt away</td><td data-label="Range">0 % to 100 %<small>starts at 55 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="smearLength" data-kind="ring" data-place="0.500"><th scope="row">LENGTH</th><td>How long each note is spread out</td><td data-label="Range">100 ms to 4 s<small>starts at 900 ms</small></td><td data-p="smearLengthNote" data-label="In SYNC">1/64 to 4 BARS<small>starts at 1/2</small></td><td data-label="LFO">Yes</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">AURORA</th></tr>
+<tr data-p="auroraOn" data-kind="switch" data-place="0.000"><th scope="row">AURORA</th><td>Gives each frequency its own place from left to right</td><td data-label="Range">Off, on<small>starts at OFF</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="auroraWidth" data-kind="ring" data-place="0.650"><th scope="row">WIDTH</th><td>How far each frequency leaves the centre. The lows stay there</td><td data-label="Range">0 % to 100 %<small>starts at 65 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="auroraRate" data-kind="ring" data-place="0.350"><th scope="row">RATE</th><td>How fast each frequency travels. At zero, they all stay in place</td><td data-label="Range">0 % to 100 %<small>starts at 35 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">COMB</th></tr>
+<tr data-p="combOn" data-kind="switch" data-place="0.000"><th scope="row">COMB</th><td>Makes the sound ring like a tuned string</td><td data-label="Range">Off, on<small>starts at OFF</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="combFreq" data-kind="ring" data-place="0.376"><th scope="row">FREQ</th><td>The frequency that the comb rings at</td><td data-label="Range">20 Hz to 2 kHz<small>starts at 87 Hz</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="combRing" data-kind="ring" data-place="0.500"><th scope="row">RING</th><td>How long the comb goes on ringing</td><td data-label="Range">20 ms to 8 s<small>starts at 900 ms</small></td><td data-p="combRingNote" data-label="In SYNC">1/64 to 4 BARS<small>starts at 1/2</small></td><td data-label="LFO">Yes</td></tr>
+<tr data-p="combAmount" data-kind="ring" data-place="0.600"><th scope="row">AMOUNT</th><td>How much of the ringing you hear</td><td data-label="Range">0 % to 100 %<small>starts at 60 %</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr></tbody>
+<tbody><tr class="group"><th colspan="5" scope="rowgroup">SINK</th></tr>
+<tr data-p="sinkOn" data-kind="switch" data-place="0.000"><th scope="row">SINK</th><td>The pitch sinks slowly, then climbs back, in time with the song</td><td data-label="Range">Off, on<small>starts at OFF</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="sinkCycle" data-kind="menu" data-place="0.600"><th scope="row">CYCLE</th><td>How long one fall and one rise take. It always follows the tempo</td><td data-label="Range">1 BAR, 2 BARS, 4 BARS, 8 BARS, 16 BARS, 32 BARS<small>starts at 8 BARS</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">No</td></tr>
+<tr data-p="sinkDepth" data-kind="ring" data-place="0.250"><th scope="row">DEPTH</th><td>How far the pitch sinks</td><td data-label="Range">0 st to 12 st<small>starts at 3 st</small></td><td class="same" data-label="In SYNC">The same</td><td data-label="LFO">Yes</td></tr>
+<tr data-p="sinkTail" data-kind="ring" data-place="0.833"><th scope="row">TAIL</th><td>How long the sound keeps sinking after it was played</td><td data-label="Range">200 ms to 20 s<small>starts at 13 s</small></td><td data-p="sinkTailNote" data-label="In SYNC">1/4 to 8 BARS<small>starts at 4 BARS</small></td><td data-label="LFO">Yes</td></tr></tbody>
+<!-- /settings -->
+</table>
+</section>
+</main>
+</div>
+
+<footer><p>Made by ORBITAL SYSTEM. Nebula is free software under the GNU AGPLv3. <a href="https://github.com/aester-orbitalsystem/nebula-granular-fx">Source code</a> <a href="https://aester-orbitalsystem.github.io/nebula-feedback/">Feedback</a></p>
+<p>Trumpet from "Jazz Trumpet Loops Pack in F 90 bpm" by <a href="https://freesound.org/s/77711/">Mihai Sorohan</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, sped up a little and played through Nebula. Fonts: Inter and Gilda Display, SIL Open Font License.</p></footer>
+<script src="sound/trumpet.js"></script>
+<script src="manual.js"></script>
+</body>
+</html>

@@ -393,7 +393,7 @@ index = {"AFTERIMAGE": 23, "Algorithms": 18, "AURORA": 29, "LFO bank": 26, "BLOO
          "LENGTH, FREEZE": 12, "LENGTH, SMEAR": 29, "LFO": 24, "LINGER": 23, "Links": 24, "LOOP BAR": 12, "MATTER": 28, "MEMORY": 16, "MIX": 10, "MONO LOW": 17, "NOTES": 28, "ORBIT": 20, "OUT": 17, "PAN": 17, "PANIC": 10, "PITCH": 9, "PLAY": 20, "POSITION": 9, "Presets": 32,
          "RADIUS": 20, "Random": 32, "RANGE": 16, "RATE, LFO": 25, "REACH": 19, "RECAST": 28, "RESONANCE": 20, "RETURN": 16, "REVERSE": 15, "RING": 30, "ROAM": 16, "Sharing": 33, "SHAPE": 15, "SIFT": 29, "SINK": 31, "SIZE": 9, "SMEAR": 29, "SMOOTH": 25, "SPREAD": 15,
          "START, FREEZE": 12, "START, LFO": 25, "STRETCH": 16, "SWELL": 22, "SYNC": 13, "TAIL": 31, "Tags": 32, "TEXTURE": 9, "TIDE": 22, "TILT": 29, "TINT": 21, "Typing a value": 7, "Updates": 34, "WANDER": 19, "WAVES": 22, "WIDTH, AURORA": 29, "WIDTH, SPATIAL": 17, "Window size": 11,
-         "October": 11, "Patience": 11, "Sleep": 11, "Weight": 9}
+         "Patience": 11, "Sleep": 11, "Weight": 9}
 french_words = table(Path(__file__).with_name("fr.txt"))
 def index_of(words):
     """Each word goes under its own letter, in the language it is shown in, and is left as it is in the table."""

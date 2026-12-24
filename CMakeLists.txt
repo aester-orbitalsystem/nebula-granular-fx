@@ -88,6 +88,7 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/UpdateCheck.cpp
     plugin/ui/AdvView.cpp
     plugin/ui/AlgorithmPanel.cpp
+    plugin/ui/AlgorithmPicture.cpp
     plugin/ui/Controls.cpp
     plugin/ui/Filaments.cpp
     plugin/ui/FxView.cpp
@@ -131,7 +132,7 @@ if(NEBULA_BUILD_PLUGIN)
     PRIVATE nebula_dsp nebula_visual nebula_fonts nebula_presets juce::juce_audio_utils juce::juce_opengl
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
-  add_executable(nebula_plugin_tests tests/plugin_tests.cpp tests/editor_tests.cpp tests/preset_tests.cpp tests/typing_tests.cpp tests/update_tests.cpp)
+  add_executable(nebula_plugin_tests tests/plugin_tests.cpp tests/editor_tests.cpp tests/picture_tests.cpp tests/preset_tests.cpp tests/typing_tests.cpp tests/update_tests.cpp)
   target_include_directories(nebula_plugin_tests PRIVATE plugin)
   target_include_directories(nebula_plugin_tests SYSTEM PRIVATE third_party)
   target_link_libraries(nebula_plugin_tests PRIVATE Nebula nebula_dsp nebula_visual nebula_fonts nebula_presets juce::juce_audio_utils juce::juce_opengl)

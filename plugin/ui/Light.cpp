@@ -204,14 +204,14 @@ void Light::addCellsTo (int row)
     }
 }
 
-void Light::draw (juce::Graphics& g, juce::Rectangle<float> area)
+void Light::draw (juce::Graphics& g, juce::Rectangle<float> area, float opacity)
 {
     shrink();
     blur();
-    show (g, area, true);
+    show (g, area, true, opacity);
 }
 
-void Light::show (juce::Graphics& g, juce::Rectangle<float> area, bool withCells)
+void Light::show (juce::Graphics& g, juce::Rectangle<float> area, bool withCells, float opacity)
 {
     if (withCells)
     {
@@ -239,7 +239,7 @@ void Light::show (juce::Graphics& g, juce::Rectangle<float> area, bool withCells
             }
         }
     }
-    g.setOpacity (1.0f);
+    g.setOpacity (opacity);
     g.drawImage (image, area.expanded (room));
 }
 

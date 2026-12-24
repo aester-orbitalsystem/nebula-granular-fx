@@ -6,27 +6,11 @@
 namespace nebula::ui
 {
 
-// What the engine does now, for the pictures in ADV. Once the host stops calling the plugin, it is worked out
-// from the settings.
-struct Reading
-{
-    float seconds = 0.0f;         // since the last one
-    float grainMs = 0.0f;
-    float overlap = 0.0f;
-    float shape = 0.0f;
-    float width = 1.0f, pan = 0.0f;
-    float level = 0.0f;           // of the processed sound, from 0 for silence to 1
-    ReadZone zone;
-    bool hasNewPeaks = false;
-    VisualFeed::Peaks peaks {};   // the newest first
-    std::vector<GrainEvent> grains;
-};
-
 // At most so many grains a second get into a picture, and each one fades.
 class Sparks
 {
 public:
-    struct Spark { GrainEvent grain; float age = 0.0f; int number = 0; };
+    struct Spark { GrainEvent grain; float age = 0.0f; int number = 0; float loudness = 0.0f; };   // loudness is that of the sound when it started
 
     Sparks (float perSecond, float lifetime) : pause (1.0f / perSecond), life (lifetime) {}
     void advance (const Reading&);
@@ -43,31 +27,37 @@ private:
 class GrainPanel final : public juce::Component
 {
 public:
-    explicit GrainPanel (NebulaProcessor&);
+    GrainPanel (NebulaProcessor&, const Reading&);
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);
-    void advance (const Reading&);
+    void advance();
     void resized() override;
     void paint (juce::Graphics&) override;
 
 private:
     juce::Rectangle<float> picture() const;
     float widthOf (float ms) const;
+    using LightAt = std::function<std::array<float, 3> (float along, float window)>;   // the tint, the level and the opacity
+    void drawWindow (float from, float width, float peak, float height, float inside, const LightAt&, const Light::Widths&);
 
+    const Reading& now;
     juce::RangedAudioParameter& sizeRange;
     Knob shape, size, density, spread, jitter, reverse;
-    Sparks sparks { 12.0f, 1.4f };
+    SoftControl softShape { shape };
+    Sparks sparks { 12.0f, 0.9f };
     float shownMs = 0.0f, shownPeak = 0.5f, shownOverlap = 8.0f, level = 0.0f;
+    float run = 0.0f;   // of the light along the grain in the middle
+    Light light;
 };
 
 // The last four seconds on the scale of POSITION, the part that the grains read, and where they start.
 class PositionPanel final : public juce::Component
 {
 public:
-    PositionPanel (NebulaProcessor&, MenuLook& menuLook);
+    PositionPanel (NebulaProcessor&, MenuLook& menuLook, const Reading&);
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);
-    void advance (const Reading&, bool rangeIsMoved);
+    void advance (bool rangeIsMoved);
     void resized() override;
     void paint (juce::Graphics&) override;
 
@@ -75,29 +65,32 @@ private:
     juce::Rectangle<float> picture() const;
     float placeOf (float seconds) const;
 
+    const Reading& now;
     juce::RangedAudioParameter& scale;
     Knob position, range, roam, stretch, stretchTime, memory;
     ChoiceBox freeze, freezeStart, freezeLength;
-    Sparks sparks { 12.0f, 0.9f };
-    VisualFeed::Peaks peaks {};
-    ReadZone zone;
+    Sparks sparks { 20.0f, 0.55f };
+    SoftValue zoneStart, zoneLength;
     bool synced = false;
+    Light light;
 };
 
-// The stereo image from above, with the listener at the bottom and each grain where it is heard.
+// The grains in the room. The listener is the star at the bottom, and each grain is a light where it is heard.
 class SpatialPanel final : public juce::Component
 {
 public:
-    explicit SpatialPanel (NebulaProcessor&);
+    SpatialPanel (NebulaProcessor&, const Reading&);
     void showModulation (const Modulation&, const MovedTargets&);
-    void advance (const Reading&);
+    void advance();
     void resized() override;
     void paint (juce::Graphics&) override;
 
 private:
     Knob width, pan, monoLow;
-    Sparks sparks { 15.0f, 1.2f };
-    float shownWidth = 1.0f, shownPan = 0.0f;
+    const Reading& now;
+    SoftControl softWidth { width }, softPan { pan }, softMono { monoLow };
+    Sparks sparks { 30.0f, 0.95f };
+    Light light;
 };
 
 class AdvView final : public juce::Component
@@ -116,15 +109,15 @@ public:
 
 private:
     NebulaProcessor& processor;
+    Reading reading;
+    double elapsed = 0.0;
     GrainPanel grain;
     PositionPanel position;
     AlgorithmPanel algorithm;
     ModulationPanel modulation;
     SpatialPanel spatial;
-    Reading reading;
-    Modulation shifts;
     bool rangeIsMoved = false;
-    unsigned lastProcessed = 0, lastPeaks = 0;
+    unsigned lastProcessed = 0;
     float secondsWithoutSound = 1.0f;
 };
 

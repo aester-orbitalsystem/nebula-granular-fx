@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AlgorithmPicture.h"
 #include "Panel.h"
 
 namespace nebula::ui
@@ -9,21 +10,14 @@ namespace nebula::ui
 class AlgorithmPanel final : public juce::Component
 {
 public:
-    AlgorithmPanel (NebulaProcessor&, MenuLook& menuLook);
+    AlgorithmPanel (NebulaProcessor&, MenuLook& menuLook, const Reading&);
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);
-    void showSatellites (const orbit::Places&);
-    void showImages (const afterimage::Pictures&);
+    void advance();
     void resized() override;
     void paint (juce::Graphics&) override;
 
 private:
-    juce::Rectangle<float> picture() const;
-    void drawCurrents (juce::Graphics&, juce::Rectangle<float>) const;
-    void drawOrbits (juce::Graphics&, juce::Rectangle<float>) const;
-    void drawHalo (juce::Graphics&, juce::Rectangle<float>) const;
-    void drawWaves (juce::Graphics&, juce::Rectangle<float>) const;
-    void drawImages (juce::Graphics&, juce::Rectangle<float>) const;
     Algorithm chosen() const { return static_cast<Algorithm> (juce::roundToInt (type.value())); }
 
     ChoiceBox type;
@@ -34,8 +28,7 @@ private:
     Knob glow, diffuse, bloom, tint;          // HALO
     Knob flow, tideRate, swell, waves;        // TIDE
     Knob expose, afterRate, linger, blur;     // AFTERIMAGE
-    afterimage::Pictures images {};
-    orbit::Places satellites {};
+    AlgorithmPicture picture;
     bool synced = false;
 };
 

@@ -13,15 +13,8 @@ void glide (float& value, float wanted, float seconds, float time)
     value += (1.0f - std::exp (-3.0f * seconds / time)) * (wanted - value);
 }
 
-// Evenly spread, without a pattern that the eye would see.
-float scattered (int number)
-{
-    const float turns = 0.618034f * static_cast<float> (number) + 0.1f;
-    return turns - std::floor (turns);
-}
-
-// Quick to light up, then a slow fade.
-float glowAt (float age, float fade) { return juce::jmin (1.0f, age / 0.06f) * std::exp (-juce::jmax (0.0f, age - 0.06f) / fade); }
+const juce::Rectangle<float> spatialPicture { 16.0f, 36.0f, 378.0f, 146.0f };
+float number (int i) { return static_cast<float> (i); }
 }
 
 void Sparks::advance (const Reading& now)
@@ -33,11 +26,11 @@ void Sparks::advance (const Reading& now)
     if (now.grains.empty() || sinceLast < pause)
         return;
     sinceLast = 0.0f;
-    sparks.push_back ({ now.grains.back(), 0.0f, count++ });
+    sparks.push_back ({ now.grains.back(), 0.0f, count++, now.level });
 }
 
-GrainPanel::GrainPanel (NebulaProcessor& p)
-    : sizeRange (p.parameter (id::size)),
+GrainPanel::GrainPanel (NebulaProcessor& p, const Reading& reading)
+    : now (reading), sizeRange (p.parameter (id::size)),
       shape ("SHAPE", p.parameter (id::shape), inSignedPercent, centred (panelKnob)),
       size ("SIZE", p.parameter (id::size), inMs, panelKnob),
       density ("DENSITY", p.parameter (id::density), asOverlap, panelKnob),
@@ -72,82 +65,100 @@ void GrainPanel::showModulation (const Modulation& modulation, const MovedTarget
 
 void GrainPanel::resized() { placeKnobs (*this, { &shape, &size, &density, &spread, &jitter, &reverse }); }
 
-juce::Rectangle<float> GrainPanel::picture() const { return { 206.0f, 24.0f, static_cast<float> (getWidth()) - 234.0f, 80.0f }; }
+juce::Rectangle<float> GrainPanel::picture() const { return { 198.0f, 14.0f, static_cast<float> (getWidth()) - 218.0f, 96.0f }; }
 
 float GrainPanel::widthOf (float ms) const
 {
     const auto& r = sizeRange.getNormalisableRange();
-    return picture().getWidth() * (0.15f + 0.65f * sizeRange.convertTo0to1 (juce::jlimit (r.start, r.end, ms)));
+    return (picture().getWidth() - 16.0f) * (0.15f + 0.65f * sizeRange.convertTo0to1 (juce::jlimit (r.start, r.end, ms)));
 }
 
-void GrainPanel::advance (const Reading& now)
+void GrainPanel::advance()
 {
-    const auto before = std::tuple { shownMs, shownPeak, shownOverlap, level };
-    const bool hadSparks = ! sparks.all().empty();
     sparks.advance (now);
+    softShape.advance (now.seconds);
     if (shownMs <= 0.0f)
         shownMs = now.grainMs;
     glide (shownMs, now.grainMs, now.seconds, 0.08f);
-    glide (shownPeak, windowPeak (now.shape, now.grainMs), now.seconds, 0.08f);
+    glide (shownPeak, windowPeak (softShape.value() / 100.0f, now.grainMs), now.seconds, 0.08f);
     glide (shownOverlap, now.overlap, now.seconds, 0.08f);
     glide (level, now.level, now.seconds, now.level > level ? 0.03f : 0.3f);
-    const auto after = std::tuple { shownMs, shownPeak, shownOverlap, level };
-    const bool still = std::abs (std::get<0> (after) - std::get<0> (before)) < 0.01f && std::abs (std::get<1> (after) - std::get<1> (before)) < 0.0005f
-                    && std::abs (std::get<2> (after) - std::get<2> (before)) < 0.002f && std::abs (level - std::get<3> (before)) < 0.0005f;
-    if (! still || hadSparks || ! sparks.all().empty())
-        repaint (picture().expanded (2.0f, 4.0f).getSmallestIntegerContainer());
+    run = std::fmod (run + now.seconds / 0.9f, 1.5f);
+    repaint (picture().expanded (Light::room).getSmallestIntegerContainer());
+}
+
+// One of the threads that fill a grain. They get lower towards the inside, from 0 at the outline.
+void GrainPanel::drawWindow (float from, float width, float peak, float height, float inside, const LightAt& lightAt, const Light::Widths& widths)
+{
+    constexpr int pieces = 44;
+    Grain grain;
+    grain.peak = peak;
+    light.addThread (pieces, widths, [&] (int i)
+    {
+        // As many points before the peak as after it, so a sharp attack stays sharp.
+        const float part = 2.0f * number (i) / pieces, along = part < 1.0f ? part * peak : peak + (part - 1.0f) * (1.0f - peak);
+        const float window = i == 0 || i == pieces ? 0.0f : grain.window (along);
+        const juce::Point at { from + width * (0.5f + (along - 0.5f) * (1.0f - 0.16f * inside)),
+                               picture().getHeight() - 6.0f - height * window * (1.0f - 0.8f * inside) + 1.1f * inside * std::sin (9.0f * along - 0.8f * now.time + 9.0f * inside) };
+        const auto [tint, shine, opacity] = lightAt (along, window);
+        return Light::point (at, tint, shine, opacity);
+    });
 }
 
 void GrainPanel::paint (juce::Graphics& g)
 {
     drawPanel (g, *this);
     const auto area = picture();
-    g.setColour (colour::line);
-    g.fillRect (area.withTop (area.getBottom() - 0.5f).withHeight (1.0f));
-    if (shownMs <= 0.0f)
-        return;
-
-    const auto window = [&] (float from, float width, float peak, float height)
+    const float bottom = area.getHeight() - 6.0f, tall = area.getHeight() - 18.0f;
+    light.open (g, area.getWidth(), area.getHeight());
+    light.addThread (40, Light::usualWidths, [&] (int i)
     {
-        Grain grain;
-        grain.peak = peak;
-        juce::Path path;
-        path.startNewSubPath (from, area.getBottom());
-        constexpr int points = 80;
-        for (int i = 1; i <= points; ++i)
-        {
-            const float x = static_cast<float> (i) / points;
-            path.lineTo (from + width * x, area.getBottom() - height * area.getHeight() * (i == points ? 0.0f : grain.window (x)));
-        }
-        return path;
-    };
-    const float width = widthOf (shownMs);
-    const float middle = area.getCentreX() - 0.5f * width;
+        const float e = number (i) / 40.0f;
+        return Light::point ({ 4.0f + (area.getWidth() - 8.0f) * e, bottom }, 0.5f, 0.12f, 0.5f * std::sin (juce::MathConstants<float>::pi * e));
+    });
+    if (shownMs > 0.0f)
+    {
+        const float width = widthOf (shownMs), middle = 0.5f * (area.getWidth() - width);
 
-    // Every spark takes the next free place around the grain in the middle. The places are as far apart as the
-    // starts are, and none reaches past the picture.
-    const float apart = width / std::pow (juce::jmax (0.2f, shownOverlap), 0.65f);
-    const int each = juce::jlimit (0, 8, static_cast<int> (0.5f * (area.getWidth() - width) / apart));
-    if (each > 0 && level > 0.002f)
-        for (const auto& spark : sparks.all())
-        {
-            const int turn = spark.number % (2 * each);
-            const float from = middle + apart * static_cast<float> (turn < each ? turn - each : turn - each + 1);
-            const float own = juce::jmin (widthOf (1000.0f * spark.grain.seconds), area.getRight() - from);
-            g.setColour ((spark.grain.backwards ? colour::ringLow : colour::accent).withAlpha (0.38f * glowAt (spark.age, 0.35f)));
-            g.strokePath (window (from, own, windowPeak (2.0f * shape.proportion() - 1.0f, 1000.0 * spark.grain.seconds), level * spark.grain.level),
-                          juce::PathStrokeType { 1.3f, juce::PathStrokeType::curved });
-        }
+        // Every spark takes the next free place around the grain in the middle. The places are as far apart as the
+        // starts are, and none reaches past the picture.
+        const float apart = width / std::pow (juce::jmax (0.2f, shownOverlap), 0.65f), room = area.getWidth() - 16.0f;
+        const int each = juce::jlimit (0, 8, static_cast<int> (0.5f * (room - width) / apart));
+        if (each > 0)
+            for (const auto& spark : sparks.all())
+            {
+                const int turn = spark.number % (2 * each);
+                const float from = middle + apart * number (turn < each ? turn - each : turn - each + 1);
+                const float own = juce::jmin (widthOf (1000.0f * spark.grain.seconds), area.getWidth() - 8.0f - from);
+                const float height = tall * juce::jmin (1.0f, 1.2f * spark.loudness) * spark.grain.level;
+                const float fade = juce::jmin (1.0f, spark.age / 0.05f) * std::pow (1.0f - spark.age / 0.9f, 1.5f) * now.presence;
+                const float peak = windowPeak (softShape.value() / 100.0f, 1000.0 * spark.grain.seconds);
+                for (int k = 0; k < 3; ++k)
+                    drawWindow (from, own, peak, height * (1.0f - 0.1f * number (k)), 0.0f, [&] (float along, float) -> std::array<float, 3>
+                    {
+                        const float played = spark.grain.backwards ? 1.0f - along : along;
+                        const float passing = std::exp (-juce::square ((played - spark.age / 0.5f) / 0.2f));
+                        return { spark.grain.backwards ? 0.05f : 0.62f, 0.15f + 0.5f * passing, fade * (0.5f - 0.15f * number (k)) };
+                    }, Light::usualWidths);
+            }
 
-    const auto grain = window (middle, width, shownPeak, 1.0f);
-    g.setColour (colour::accent.withAlpha (0.06f + 0.22f * level));
-    g.fillPath (grain);
-    g.setColour (colour::accent);
-    g.strokePath (grain, juce::PathStrokeType { 2.4f, juce::PathStrokeType::curved });
+        // The grain itself, with threads inside it, and a light that runs along it as it plays.
+        for (int k = 0; k < 9; ++k)
+        {
+            const float inside = number (k) / 9.0f, loud = juce::jmax (now.overall, 0.6f * level) * now.presence;
+            drawWindow (middle, width, shownPeak, tall, inside, [&] (float along, float window) -> std::array<float, 3>
+            {
+                const float passing = std::exp (-juce::square ((along - run + 0.2f) / 0.16f));
+                return { 0.35f + 0.4f * window, juce::jlimit (0.0f, 1.0f, (k > 0 ? 0.12f : 0.46f) + (0.18f + 0.2f * (1.0f - inside)) * passing * loud + 0.12f * loud),
+                         k > 0 ? (1.0f - inside) * (0.25f + 0.45f * loud) : 0.9f };
+            }, k > 0 ? Light::usualWidths : Light::Widths { 1.6f, 3.0f, 7.0f });
+        }
+    }
+    light.draw (g, area);
 }
 
-PositionPanel::PositionPanel (NebulaProcessor& p, MenuLook& menuLook)
-    : scale (p.parameter (id::position)),
+PositionPanel::PositionPanel (NebulaProcessor& p, MenuLook& menuLook, const Reading& reading)
+    : now (reading), scale (p.parameter (id::position)),
       position ("POSITION", p.parameter (id::position), inMs, panelKnob),
       range ("RANGE", p.parameter (id::range), inMs, panelKnob),
       roam ("ROAM", p.parameter (id::roam), inPercent, panelKnob),
@@ -204,26 +215,24 @@ void PositionPanel::resized()
     freezeLength.setBounds (280, 78, 110, 34);
 }
 
-juce::Rectangle<float> PositionPanel::picture() const { return { 414.0f, 30.0f, static_cast<float> (getWidth()) - 442.0f, 82.0f }; }
+juce::Rectangle<float> PositionPanel::picture() const { return { 406.0f, 23.0f, static_cast<float> (getWidth()) - 426.0f, 96.0f }; }
 
-// The past is on the left and now on the right, as in the nebula.
+// The past is on the left and now on the right, as in the nebula. Counted from the left of the picture.
 float PositionPanel::placeOf (float seconds) const
 {
-    const auto area = picture();
-    return area.getRight() - area.getWidth() * scale.convertTo0to1 (juce::jlimit (0.0f, scale.getNormalisableRange().end, 1000.0f * seconds));
+    const float width = picture().getWidth();
+    return width - 8.0f - (width - 16.0f) * scale.convertTo0to1 (juce::jlimit (0.0f, scale.getNormalisableRange().end, 1000.0f * seconds));
 }
 
-void PositionPanel::advance (const Reading& now, bool rangeIsMoved)
+void PositionPanel::advance (bool rangeIsMoved)
 {
     // The engine knows what TEXTURE and the LFOs add.
     range.showLive (rangeIsMoved ? placeOfSeconds (range.parameter(), synced, now.zone.length, now.zone.secondsPerQuarter) : -1.0f);
-    const bool hadSparks = ! sparks.all().empty();
     sparks.advance (now);
-    const bool moved = std::abs (now.zone.start - zone.start) > 0.0005f || std::abs (now.zone.length - zone.length) > 0.0005f;
-    zone = now.zone;
-    peaks = now.peaks;
-    if (now.hasNewPeaks || moved || hadSparks || ! sparks.all().empty())
-        repaint (picture().expanded (8.0f).getSmallestIntegerContainer());
+    // Shorter than for the other pictures, because LFOs and ROAM are already in these.
+    zoneStart.advance (now.zone.start, now.seconds, 0.04f);
+    zoneLength.advance (now.zone.length, now.seconds, 0.04f);
+    repaint (picture().expanded (Light::room).getSmallestIntegerContainer());
 }
 
 void PositionPanel::paint (juce::Graphics& g)
@@ -232,36 +241,52 @@ void PositionPanel::paint (juce::Graphics& g)
     for (const auto* box : { &freeze, &freezeStart, &freezeLength })
         drawBoxName (g, *box);
     const auto area = picture();
-    const float middle = area.getCentreY();
-    const float right = placeOf (zone.start), left = placeOf (zone.start + zone.length);
-    g.setColour (colour::accentFill.withAlpha (0.55f));
-    g.fillRoundedRectangle (juce::Rectangle<float>::leftTopRightBottom (left - 4.0f, area.getY() - 4.0f, right + 4.0f, area.getBottom() + 4.0f), 6.0f);
+    const float middle = 0.5f * area.getHeight(), right = placeOf (zoneStart.now()), left = juce::jmin (right - 6.0f, placeOf (zoneStart.now() + zoneLength.now()));
+    constexpr float tall = 38.0f;
+    const auto lit = juce::Rectangle<float>::leftTopRightBottom (juce::jmax (-6.0f, left - 14.0f), middle - tall - 4.0f, right, middle + tall + 4.0f) + area.getPosition();
+    const juce::Colour violet { 0xff9664f0 };
+    juce::ColourGradient veil (violet.withAlpha (0.0f), lit.getX(), 0.0f, violet.withAlpha (0.3f), lit.getRight(), 0.0f, false);
+    veil.addColour (0.3, violet.withAlpha (0.17f));
+    g.setGradientFill (veil);
+    g.fillRect (lit);
 
+    light.open (g, area.getWidth(), area.getHeight());
     // Where a line is on the scale, and how much time it stands for.
-    const auto secondsAt = [&] (float x) { return 0.001f * scale.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, (area.getRight() - x) / area.getWidth())); };
-    const auto lines = static_cast<int> (area.getWidth() / 4.0f);
+    const auto secondsAt = [&] (float x) { return 0.001f * scale.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, (area.getWidth() - 8.0f - x) / (area.getWidth() - 16.0f))); };
+    const auto lines = static_cast<int> ((area.getWidth() - 16.0f) / 4.0f);
     for (int i = 0; i < lines; ++i)
     {
-        const float x = area.getRight() - 4.0f * static_cast<float> (i) - 2.0f;
+        const float x = area.getWidth() - 8.0f - 4.0f * number (i) - 3.0f;
         const auto first = juce::jlimit (0, VisualFeed::numPeaks - 1, static_cast<int> (secondsAt (x + 2.0f) * VisualFeed::peaksPerSecond));
         const auto last = juce::jlimit (first + 1, VisualFeed::numPeaks, static_cast<int> (std::ceil (secondsAt (x - 2.0f) * VisualFeed::peaksPerSecond)));
-        const float loudest = *std::max_element (peaks.begin() + first, peaks.begin() + last);
-        const float height = juce::jmax (1.0f, 0.5f * area.getHeight() * std::pow (juce::jmin (1.0f, loudest), 0.6f));
-        g.setColour (x >= left - 4.0f && x <= right + 4.0f ? colour::accent : colour::strongLine);
-        g.fillRoundedRectangle (x - 1.0f, middle - height, 2.0f, 2.0f * height, 1.0f);
+        const float loudest = std::pow (juce::jmin (1.0f, *std::max_element (now.peaks.begin() + first, now.peaks.begin() + last)), 0.6f);
+        const float isRead = juce::jlimit (0.0f, 1.0f, (x - left + 7.0f) / 7.0f) * juce::jlimit (0.0f, 1.0f, (right + 5.0f - x) / 5.0f);
+        light.addThread (8, { 1.6f, 2.4f, 4.5f }, [&] (int k)
+        {
+            const float up = 0.25f * number (k) - 1.0f, inner = 1.0f - std::abs (up);
+            return Light::point ({ x, middle + juce::jmax (1.0f, tall * loudest) * up }, 0.3f + 0.45f * isRead * inner,
+                                 (0.2f + 0.42f * isRead * (0.35f + 0.65f * loudest) * (0.3f + 0.7f * now.presence)) * (0.45f + 0.55f * inner), (0.5f + 0.5f * isRead) * (0.45f + 0.55f * inner));
+        });
     }
-
-    g.setColour (colour::ink);
-    g.fillRoundedRectangle (right - 1.0f, area.getY() - 4.0f, 2.0f, area.getHeight() + 8.0f, 1.0f);
+    light.addThread (16, { 1.6f, 2.6f, 5.0f }, [&] (int k)
+    {
+        const float e = number (k) / 16.0f;
+        return Light::point ({ right, middle + (tall + 4.0f) * (2.0f * e - 1.0f) }, 0.6f, 0.8f, 0.26f + 0.42f * std::sin (juce::MathConstants<float>::pi * e));
+    });
+    // A grain moves on a little while it goes out.
     for (const auto& spark : sparks.all())
     {
-        g.setColour (colour::ink.withAlpha (glowAt (spark.age, 0.3f)));
-        g.fillEllipse (juce::Rectangle<float> { 6.0f, 6.0f }.withCentre ({ placeOf (spark.grain.delaySeconds), middle + 0.7f * area.getHeight() * (scattered (spark.number) - 0.5f) }));
+        const float fade = juce::jmin (1.0f, spark.age / 0.04f) * std::pow (1.0f - spark.age / 0.55f, 1.6f) * juce::jmin (1.0f, 2.0f * spark.loudness);
+        const float from = placeOf (spark.grain.delaySeconds), moved = 14.0f * spark.age, y = middle + (scattered (spark.number) - 0.5f) * tall * 1.4f;
+        light.addThread (5, Light::usualWidths, [&] (int k) { return Light::point ({ from + moved * number (k) / 5.0f, y }, 0.55f, 0.5f, 0.8f * fade * number (k) / 5.0f); });
+        light.addLamp ({ from + moved, y }, 8.0f, { 190.0f, 124.0f, 255.0f }, 0.5f * fade);
+        light.addLamp ({ from + moved, y }, 3.0f, { 240.0f, 230.0f, 255.0f }, 0.95f * fade);
     }
+    light.draw (g, area);
 }
 
-SpatialPanel::SpatialPanel (NebulaProcessor& p)
-    : width ("WIDTH", p.parameter (id::width), inPercent, panelKnob),
+SpatialPanel::SpatialPanel (NebulaProcessor& p, const Reading& reading)
+    : now (reading), width ("WIDTH", p.parameter (id::width), inPercent, panelKnob),
       pan ("PAN", p.parameter (id::pan), asPan, centred (panelKnob)),
       monoLow ("MONO LOW", p.parameter (id::monoLow), asCutoff, panelKnob)
 {
@@ -282,51 +307,90 @@ void SpatialPanel::showModulation (const Modulation& modulation, const MovedTarg
 
 void SpatialPanel::resized() { placeKnobs (*this, { &width, &pan, &monoLow }); }
 
-void SpatialPanel::advance (const Reading& now)
+void SpatialPanel::advance()
 {
-    const auto before = std::pair { shownWidth, shownPan };
-    const bool hadSparks = ! sparks.all().empty();
     sparks.advance (now);
-    glide (shownWidth, now.width, now.seconds, 0.08f);
-    glide (shownPan, now.pan, now.seconds, 0.08f);
-    if (hadSparks || ! sparks.all().empty() || std::abs (shownWidth - before.first) + std::abs (shownPan - before.second) > 0.0005f)
-        repaint (0, 50, getWidth(), 130);
+    for (auto* control : { &softWidth, &softPan, &softMono })
+        control->advance (now.seconds);
+    repaint (spatialPicture.expanded (Light::room).getSmallestIntegerContainer());
 }
 
 void SpatialPanel::paint (juce::Graphics& g)
 {
     drawPanel (g, *this);
-    const juce::Point centre { 0.5f * static_cast<float> (getWidth()), 170.0f };
-    constexpr float radius = 108.0f;
-    constexpr float speaker = 0.7f;    // the angle of a sound that is on one side only. WIDTH goes up to twice as far.
-    constexpr float edge = 1.4f;
+    const float w = spatialPicture.getWidth(), h = spatialPicture.getHeight(), deep = h - 18.0f;
+    const juce::Point listener { 0.5f * w, h - 9.0f };
+    const float axis = 2.0f * softPan.now() - 1.0f, half = juce::jmax (0.02f, 2.0f * softWidth.now() * (1.0f - std::abs (axis))), mono = softMono.now();
+    const float dim = juce::jmin (1.0f, 0.2f + 2.0f * half);
+    // side is -1 for the left speaker, 1 for the right one and up to 2 beyond them. far is 0 at the listener and 1 at the back.
+    const auto placeAt = [&] (float side, float far) -> juce::Point<float>
+    {
+        const float bent = std::copysign (std::pow (juce::jmin (1.0f, 0.5f * std::abs (side)), 0.72f), side);
+        return { listener.x + bent * (0.5f * w - 8.0f) * std::pow (far, 0.72f), listener.y - deep * far * (1.0f - 0.42f * bent * bent * far) };
+    };
+    constexpr int pieces = 26;
+    light.open (g, w, h);
 
-    const float half = juce::jmax (0.03f, speaker * shownWidth * (1.0f - std::abs (shownPan))), axis = speaker * shownPan;
-    juce::Path fan;
-    fan.addPieSegment (juce::Rectangle<float> { 2.0f * radius, 2.0f * radius }.withCentre (centre), juce::jmax (-edge, axis - half), juce::jmin (edge, axis + half), 0.0f);
-    g.setColour (colour::accentFill.withAlpha (0.6f));
-    g.fillPath (fan);
+    // The two sides of the room, blue on the left and pink on the right, and a few threads between them.
+    for (const float side : { -1.0f, 1.0f })
+        for (int k = 0; k < 9; ++k)
+        {
+            const float out = 1.0f - 0.0375f * std::pow (number (k), 1.25f), shorter = 0.97f - 0.015f * number (k % 3);
+            light.addThread (pieces, Light::usualWidths, [&] (int i)
+            {
+                const float far = number (i) / pieces, level = now.bands.softly ((3 * k + 4) % fx::numBands, 2.0f + 34.0f * far, 8.0f);
+                return Light::point (placeAt (axis + side * half * (out + 0.02f * std::sin (5.0f * far - 0.55f * now.time + number (k)) * far), far * shorter), 0.42f + 0.16f * side,
+                                     juce::jmin (1.0f, 0.2f + 0.6f * level), 1.05f * dim * (1.0f - number (k) / 9.5f) * juce::jmin (1.0f, 4.0f * far) * std::pow (1.0f - far, 0.45f));
+            });
+        }
+    for (int k = 1; k < 16; ++k)
+        light.addThread (16, Light::usualWidths, [&] (int i)
+        {
+            const float far = number (i) / 16.0f;
+            return Light::point (placeAt (axis + 0.82f * half * (number (k) / 8.0f - 1.0f) + 0.03f * half * std::sin (4.0f * far + 2.0f * number (k) - 0.55f * now.time) * far, 0.94f * far),
+                                 0.45f, 0.1f, 0.8f * dim * juce::jmin (1.0f, 3.0f * far) * (1.0f - far));
+        });
 
-    juce::Path arcs;
-    for (const float part : { 0.4f, 0.7f, 1.0f })
-        arcs.addCentredArc (centre.x, centre.y, part * radius, part * radius, 0.0f, -edge, edge, true);
-    g.setColour (colour::strongLine);
-    g.strokePath (arcs, juce::PathStrokeType { 1.2f });
+    // The lows that MONO LOW keeps in the middle.
+    if (const float beam = juce::jmin (1.0f, 12.0f * mono); beam > 0.01f)
+        for (int k = 0; k < 7; ++k)
+        {
+            const float off = number (k - 3) / 3.0f;
+            light.addThread (pieces, Light::usualWidths, [&] (int i)
+            {
+                const float far = number (i) / pieces;
+                return Light::point (placeAt (axis + off * (0.015f + 0.075f * mono) * (1.0f + 0.3f * std::sin (5.0f * far - 0.8f * now.time + number (k))), far * (0.42f + 0.5f * mono)), 0.0f,
+                                     juce::jmin (1.0f, 0.2f + 0.75f * now.bands.softly (k % 6, 2.0f + 20.0f * far, 6.0f)),
+                                     beam * (0.46f + 0.34f * mono) * juce::jmin (1.0f, 6.0f * far) * std::pow (1.0f - far, 0.8f) * (1.0f - 0.5f * std::abs (off)));
+            });
+        }
 
+    // A grain is a light at its own place, with a short thread back to the listener.
     for (const auto& spark : sparks.all())
     {
-        const float angle = juce::jlimit (-edge, edge, speaker * spark.grain.pan);
-        const float size = 4.0f + 4.0f * spark.grain.level;
-        g.setColour (colour::accent.withAlpha (glowAt (spark.age, 0.35f)));
-        g.fillEllipse (juce::Rectangle<float> { size, size }.withCentre (centre.getPointOnCircumference (radius * (0.3f + 0.65f * scattered (spark.number)), angle)));
+        const float level = juce::jmin (1.0f, 1.2f * spark.loudness * spark.grain.level);
+        if (level < 0.06f)
+            continue;
+        const float far = 0.3f + 0.63f * scattered (5 * spark.number + 2), tint = 0.5f + 0.28f * (2.0f * scattered (3 * spark.number + 1) - 1.0f);
+        const float fade = spark.age < 0.03f ? spark.age / 0.03f : std::pow (1.0f - (spark.age - 0.03f) / 0.92f, 1.7f);
+        const float back = juce::jmin (far - 0.06f, 0.8f * spark.age);
+        light.addThread (10, { 1.0f, 2.4f, 5.0f }, [&] (int i)
+        {
+            const float e = number (i) / 10.0f;
+            return Light::point (placeAt (spark.grain.pan, far - back * e), tint, fade * level * (1.0f - e), 0.55f * fade * std::pow (1.0f - e, 1.4f));
+        });
+        const auto at = placeAt (spark.grain.pan, far);
+        light.addLamp (at, 9.0f + 8.0f * level, Light::colourOf (tint, 0.0f), fade * (0.26f + 0.4f * level) * (0.45f + 0.55f * dim));
+        light.addLamp (at, 3.6f + 2.2f * level, Light::colourOf (tint, 0.72f), fade * (0.7f + 0.3f * level));
     }
-    g.setColour (colour::ink);
-    g.fillEllipse (juce::Rectangle<float> { 7.0f, 7.0f }.withCentre (centre));
+    light.addLamp (listener, 15.0f + 6.0f * now.overall, { 150.0f, 104.0f, 255.0f }, 0.28f + 0.2f * now.overall);
+    light.addLamp (listener, 4.4f, { 240.0f, 232.0f, 255.0f }, 0.85f);
+    light.draw (g, spatialPicture);
 }
 
 AdvView::AdvView (NebulaProcessor& p, MenuLook& menuLook, LfoLinks& links)
-    : processor (p), grain (p), position (p, menuLook),
-      algorithm (p, menuLook), modulation (p, menuLook, links), spatial (p)
+    : processor (p), grain (p, reading), position (p, menuLook, reading),
+      algorithm (p, menuLook, reading), modulation (p, menuLook, links), spatial (p, reading)
 {
     for (auto* c : std::initializer_list<juce::Component*> { &grain, &position, &algorithm, &modulation, &spatial })
         addAndMakeVisible (c);
@@ -353,7 +417,6 @@ void AdvView::setSynced (bool synced)
 
 void AdvView::showModulation (const Modulation& m, const MovedTargets& movedByLfo)
 {
-    shifts = m;
     // TEXTURE adds to SPREAD, JITTER and RANGE, so their marks show the sum.
     auto shown = m;
     auto moved = movedByLfo;
@@ -378,11 +441,10 @@ void AdvView::advance (float seconds)
     const auto processed = feed.timesProcessed();
     secondsWithoutSound = std::exchange (lastProcessed, processed) != processed ? 0.0f : secondsWithoutSound + seconds;
     const bool running = secondsWithoutSound < 0.2f && processed > 0;
-
+    reading.running = running;
     reading.seconds = seconds;
-    reading.shape = juce::jlimit (-1.0f, 1.0f, settings.shape + shifts.shape);
-    reading.width = juce::jlimit (0.0f, 2.0f, settings.width + shifts.width);
-    reading.pan = juce::jlimit (-1.0f, 1.0f, settings.pan + shifts.pan);
+    elapsed = std::fmod (elapsed + seconds, 20.0 * juce::MathConstants<double>::twoPi);
+    reading.time = static_cast<float> (elapsed);
     reading.zone = feed.zone();
     if (running)
     {
@@ -402,17 +464,25 @@ void AdvView::advance (float seconds)
         reading.zone.length = static_cast<float> (inSeconds (settings.rangeNote, settings.rangeMs));
         reading.level = 0.0f;
     }
-    const auto peaks = feed.readPeaks (reading.peaks);
-    reading.hasNewPeaks = std::exchange (lastPeaks, peaks) != peaks;
+    feed.readPeaks (reading.peaks);
     reading.grains.resize (VisualFeed::grainCapacity);
     reading.grains.resize (static_cast<std::size_t> (feed.readPlainGrains (reading.grains.data(), VisualFeed::grainCapacity)));
 
-    grain.advance (reading);
-    position.advance (reading, rangeIsMoved && running);
-    spatial.advance (reading);
-    algorithm.showSatellites (feed.satellites());
-    algorithm.showImages (feed.images());
-    modulation.showCycles (feed.algorithm().lfoCycles);
+    const auto heard = feed.heard();
+    reading.bands.advance (running ? heard.grains : fx::noBands, seconds);
+    for (std::size_t i = 0; i < reading.satellites.size(); ++i)
+        reading.satellites[i].advance (running ? heard.satellites[i] : fx::noBands, seconds);
+    reading.overall = reading.bands.overall();
+    reading.presence += (1.0f - std::exp (-2.5f * seconds)) * (juce::jmin (1.0f, 8.0f * reading.overall) - reading.presence);
+    reading.algorithm = feed.algorithm();
+    reading.images = feed.images();
+    reading.forms = heard.images;
+
+    grain.advance();
+    position.advance (rangeIsMoved && running);
+    spatial.advance();
+    algorithm.advance();
+    modulation.showCycles (reading.algorithm.lfoCycles);
 }
 
 std::vector<juce::Rectangle<float>> AdvView::panels() const

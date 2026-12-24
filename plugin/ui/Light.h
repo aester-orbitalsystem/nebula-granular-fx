@@ -37,8 +37,16 @@ public:
 
     void open (const juce::Graphics&, float width, float height);
     void addThread (std::span<const Point>, const Widths& = usualWidths);   // in any direction, and it may cross itself
+    template <typename PointAt>
+    void addThread (int pieces, const Widths& widths, PointAt&& pointAt)   // pointAt gets a number from 0 to pieces
+    {
+        points.clear();
+        for (int i = 0; i <= pieces; ++i)
+            points.push_back (pointAt (i));
+        addThread (points, widths);
+    }
     void addLamp (juce::Point<float> centre, float radius, Colour, float strength);
-    void draw (juce::Graphics&, juce::Rectangle<float> area);               // with the glow
+    void draw (juce::Graphics&, juce::Rectangle<float> area, float opacity = 1.0f);   // with the glow
 
     // For a painter that writes the pixels itself.
     float scale() const { return pixelsPerUnit; }
@@ -54,7 +62,7 @@ public:
     int cellColumns() const { return across; }
     int cellRows() const { return down; }
     std::vector<Pixel>& cells() { return glow; }
-    void show (juce::Graphics&, juce::Rectangle<float> area, bool withCells);
+    void show (juce::Graphics&, juce::Rectangle<float> area, bool withCells, float opacity = 1.0f);
 
 private:
     // Between which two cells a pixel lies, and how near to the second.
@@ -69,6 +77,7 @@ private:
     std::vector<Pixel> lights, glow, blurred;
     std::vector<Between> places;
     std::vector<Joint> joints;
+    std::vector<Point> points;
     juce::Image image;
 };
 

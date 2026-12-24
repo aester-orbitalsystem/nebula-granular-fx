@@ -447,7 +447,7 @@ int differences (const juce::Image& a, const juce::Image& b, juce::Rectangle<int
 }
 }
 
-TEST_CASE ("ADV shows the grains while there is sound, and is still in silence")
+TEST_CASE ("ADV shows the grains while there is sound, and only faint threads in silence")
 {
     Window w;
     w.processor.prepareToPlay (48000, 480);
@@ -466,10 +466,19 @@ TEST_CASE ("ADV shows the grains while there is sound, and is still in silence")
     CHECK (differences (first, second, position) > 100);
     CHECK (differences (first, second, spatial) > 20);
 
-    playSound (w, 6.0, 0.0f);
-    const auto third = picture();
-    playSound (w, 0.3, 0.0f);
-    CHECK (differences (third, picture(), grain) == 0);
+    // How many pixels are bright.
+    const auto shining = [] (const juce::Image& image, juce::Rectangle<int> area)
+    {
+        int count = 0;
+        for (int y = area.getY(); y < area.getBottom(); ++y)
+            for (int x = area.getX(); x < area.getRight(); ++x)
+                count += image.getPixelAt (x, y).getPerceivedBrightness() > 0.5f ? 1 : 0;
+        return count;
+    };
+    playSound (w, 8.0, 0.0f);
+    const auto silent = picture();
+    CHECK (shining (silent, grain) < shining (second, grain));
+    CHECK (shining (silent, spatial) < shining (second, spatial));
 }
 
 TEST_CASE ("grains are reported only while ADV is open")

@@ -287,7 +287,9 @@ NEBULA_SETTINGS=/tmp/settings.json build/nebula_plugin_tests -tc="the manual has
 tools/manual/book.py /tmp/settings.json 0.1.0-alpha.4
 ```
 
-The last argument is the version on the cover. The text and the order of the pages are in `tools/manual/book.py`, the drawings in `tools/manual/drawings.py`, the look in `docs/manual/manual.css`. A test fails when a setting is missing from the page.
+The last argument is the version on the cover. The English text and the order of the pages are in `tools/manual/book.py`, the drawings in `tools/manual/drawings.py`, the look in `docs/manual/manual.css`. A test fails when a setting is missing from the page.
+
+The page holds both languages and shows one: the reader's choice on the cover, or else the browser's language, with English for everyone but French readers. The French is in `tools/manual/fr.txt`, one sentence on each line after its English. The script stops when a sentence has no French, and lists what is no longer used.
 
 GitHub Pages serves `docs/` of the main branch at `https://aester-orbitalsystem.github.io/nebula-granular-fx/`. The plugin's button opens `manual/` there, so that folder must keep its name. `installer/draft.sh` refuses to prepare a release while that address does not answer with the manual. `docs/index.html` leads there from the root of the site.
 

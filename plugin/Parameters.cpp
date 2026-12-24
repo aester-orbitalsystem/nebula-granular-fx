@@ -175,7 +175,7 @@ void addLfoBank (juce::AudioProcessorValueTreeState::ParameterLayout& layout, in
     layout.add (std::make_unique<juce::AudioParameterChoice> (id::lfo (index, "Bank"), name + "Bank", bankNames, 0),
                 number (id::lfo (index, "Lean"), name + "Lean", { -100.0f, 100.0f, 0.1f }, 0.0f, "%"),
                 number (id::lfo (index, "Smooth"), name + "Smooth", { 0.0f, 100.0f, 0.1f }, 0.0f, "%"),
-                number (id::lfo (index, "Wild"), name + "Wild", { 0.0f, 100.0f, 0.1f }, 75.0f, "%"));
+                number (id::lfo (index, "Wild"), name + "Flare", { 0.0f, 100.0f, 0.1f }, 75.0f, "%"));   // called WILD at first: its id stays
 }
 }
 

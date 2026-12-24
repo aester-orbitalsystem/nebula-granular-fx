@@ -270,7 +270,7 @@ The arrows go from one shape to the next. A click on the name or on the drawing 
 - START is where in the cycle the shape begins, from 0 to 360°. For a living LFO it chooses another passage of the same movement.
 - The bright point in the drawing is the value sent to the controls, DEPTH included.
 
-Three LFOs are living: they do not repeat every cycle. FLOAT wanders softly, CHAOS turns around two centres and jumps between them without warning, and LEAPS holds a value and jumps to another. WILD takes the place of LEAN and sets how far and how often they move. They are not random at playback: the same place in the song always gives the same movement, on every computer, so an export sounds like what you heard. LFO 1 and LFO 2 never follow the same path.
+Three LFOs are living: they do not repeat every cycle. FLOAT wanders softly, CHAOS turns around two centres and jumps between them without warning, and LEAPS holds a value and jumps to another. FLARE takes the place of LEAN and sets how far and how often they move. They are not random at playback: the same place in the song always gives the same movement, on every computer, so an export sounds like what you heard. LFO 1 and LFO 2 never follow the same path.
 
 The bank is the parameter `lfo1Bank` or `lfo2Bank`. At its first choice, Basic, the LFO follows the older parameter `lfo1Shape` or `lfo2Shape`, so projects, presets and automation made before the bank do not change. Automate the bank parameter to change shapes from the DAW. `dsp/modulation/LfoShapes` computes the shapes, and `plugin/ui/LfoDisplay` draws them.
 

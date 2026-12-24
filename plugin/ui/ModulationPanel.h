@@ -40,7 +40,7 @@ private:
         ShapeBank bank;
         TargetsButton targets;
         Knob rate, depth;
-        SettingBar lean, wild, smooth, start;   // a living LFO has WILD in the place of LEAN
+        SettingBar lean, wild, smooth, start;   // a living LFO has FLARE in the place of LEAN
     };
     Lfo& chosen() { return lfos[static_cast<std::size_t> (tabs.chosen())]; }
     void show (Part);

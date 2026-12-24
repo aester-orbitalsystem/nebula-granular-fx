@@ -331,3 +331,86 @@ TEST_CASE ("ADV receives the waveform, the level and the zone, and FREEZE stops 
     test::renderLate (e, silence, silence, 512);
     CHECK (feed.level() < 0.001f);
 }
+
+TEST_CASE ("CLEAN LOW leaves the lows alone at any MIX, and gives the same level around its frequency")
+{
+    const auto level = [] (double hz, float cutoff, float mix, float pitch = 0.0f, double heardAt = 0.0) {
+        const auto in = sine (hz, 4);
+        auto p = wet();
+        p.mix = mix;
+        p.pitchSemitones = pitch;
+        p.cleanLowHz = cutoff;
+        return levelAt (play (p, in, in).left, heardAt > 0.0 ? heardAt : hz);
+    };
+    const double whole = levelAt (sine (40, 4), 40);
+    for (float mix : { 0.0f, 0.3f, 0.5f, 1.0f })
+        CHECK (level (40, 200, mix) == doctest::Approx (whole).epsilon (0.03));
+    // Dry, the two sides add up to what came in, at the crossover too.
+    for (double hz : { 60.0, 150.0, 200.0, 260.0, 1000.0 })
+        CHECK (level (hz, 200, 0) == doctest::Approx (levelAt (sine (hz, 4), hz)).epsilon (0.01));
+    // The grains keep what is above.
+    CHECK (level (2000, 200, 1) == doctest::Approx (level (2000, 0, 1)).epsilon (0.03));
+    // PITCH neither carries the lows up nor brings anything down onto them.
+    CHECK (level (50, 200, 1, 12, 100) < 0.05 * level (50, 0, 1, 12, 100));
+    CHECK (level (110, 200, 1, -12, 55) < 0.05 * level (110, 0, 1, -12, 55));
+}
+
+TEST_CASE ("CLEAN LOW keeps the lows in stereo and in time, under every other setting")
+{
+    const auto left = sine (45, 3), right = sine (60, 3);
+    auto p = wet();
+    p.cleanLowHz = 300;
+    p.width = 0;
+    p.pan = 1;
+    p.monoLowHz = 250;
+    p.memory = 0.8f;
+    const auto out = play (p, left, right);
+    CHECK (levelAt (out.left, 45) == doctest::Approx (levelAt (left, 45)).epsilon (0.03));
+    CHECK (levelAt (out.right, 60) == doctest::Approx (levelAt (right, 60)).epsilon (0.03));
+    CHECK (levelAt (out.left, 60) < 0.03);
+}
+
+TEST_CASE ("CLEAN LOW off changes nothing, on it does not depend on the buffer, and it switches without clicks")
+{
+    const auto in = tone (70, 3);
+    auto p = wet();
+    p.mix = 0.6f;
+    const auto off = play (p, in, in);
+    p.cleanLowHz = 10;
+    CHECK (play (p, in, in).left == off.left);
+    p.cleanLowHz = 150;
+    const auto on = play (p, in, in);
+    CHECK (on.left != off.left);
+    CHECK (play (p, in, in, 37).left == on.left);
+
+    const auto low = sine (80, 4);
+    const auto moved = play (p, low, low, 480, [&] (auto& e, std::size_t at) {
+        const auto step = at / 12000;
+        p.cleanLowHz = step % 3 == 0 ? 0.0f : step % 3 == 1 ? 60.0f : 400.0f;
+        e.setParams (p);
+    });
+    CHECK (largestStep (moved.left) < 0.03f);
+    CHECK (peak (moved.left) <= 1.0f);
+}
+
+TEST_CASE ("CLEAN LOW works on what FREEZE already holds, and a boost stays below full scale")
+{
+    const auto low = sine (50, 4);
+    Mono in (low.size());
+    std::copy (low.begin(), low.begin() + 96000, in.begin());   // then silence
+    auto p = wet();
+    const auto held = [&] (float cutoff) {
+        return play (p, in, in, 480, [&] (auto& e, std::size_t at) {
+            p.freeze = at >= 72000;
+            p.cleanLowHz = at >= 96000 ? cutoff : 0.0f;
+            e.setParams (p);
+        });
+    };
+    const auto without = held (0), with = held (300);
+    CHECK (rms (with.left, 144000) < 0.1 * rms (without.left, 144000));
+
+    p.freeze = false;
+    p.cleanLowHz = 200;
+    p.inGain = 4;
+    CHECK (peak (play (p, low, low).left) <= 1.0f);
+}

@@ -231,6 +231,24 @@ public:
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 };
 
+// A quiet option: its name with a dot before it, lit while it is on.
+class NameSwitch final : public PushButton
+{
+public:
+    NameSwitch (const juce::String& name, juce::RangedAudioParameter&);
+    void buttonStateChanged() override;
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+};
+
+// A value written out, with nothing around it. Drag it, or click it to type.
+class NumberText final : public ValueControl
+{
+public:
+    using ValueControl::ValueControl;
+    juce::Rectangle<float> numberArea() const override { return getLocalBounds().toFloat(); }
+    void paint (juce::Graphics&) override;
+};
+
 // Turns an effect on and off. The whole line of its name can be clicked.
 class EffectSwitch final : public PushButton
 {

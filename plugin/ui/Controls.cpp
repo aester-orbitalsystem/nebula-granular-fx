@@ -697,6 +697,34 @@ void drawSwitch (juce::Graphics& g, juce::Point<float> centre, bool on, bool hig
 }
 }
 
+NameSwitch::NameSwitch (const juce::String& name, juce::RangedAudioParameter& p) : PushButton (name, &p) { buttonStateChanged(); }
+
+void NameSwitch::buttonStateChanged()
+{
+    setHelpText ((getToggleState() ? "" : "Off. ") + hintFor (getComponentID()));
+    PushButton::buttonStateChanged();
+}
+
+void NameSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    const bool on = getToggleState();
+    const auto dot = juce::Rectangle<float> { 7.0f, 7.0f }.withCentre ({ area.getX() + 8.0f, area.getCentreY() });
+    g.setColour (on ? colour::accent : highlighted ? colour::muted : colour::strongLine);
+    if (on)
+        g.fillEllipse (dot);
+    else
+        g.drawEllipse (dot.reduced (0.5f), 1.2f);
+    drawText (g, getName(), textFont (15.0f, 0.06f), on ? colour::ink : brighterWhen (highlighted, colour::muted), area.withTrimmedLeft (19.0f), juce::Justification::centredLeft);
+    drawFocus (g, *this, area, 5.0f);
+}
+
+void NumberText::paint (juce::Graphics& g)
+{
+    drawNumber (g, textFont (15.0f));
+    drawFocus (g, *this, getLocalBounds().toFloat(), 5.0f);
+}
+
 SmallSwitch::SmallSwitch (const juce::String& name, juce::RangedAudioParameter& p) : PushButton (name, &p)
 {
     setComponentID (p.getParameterID() + "Small");

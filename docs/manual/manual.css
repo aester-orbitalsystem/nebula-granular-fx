@@ -121,7 +121,7 @@ figcaption b{color:var(--ink);font-weight:600}
 .kinds{flex:1;display:flex;flex-direction:column;justify-content:space-between}
 .kinds li{display:grid;grid-template-columns:200px 1fr;gap:26px;align-items:center;border-top:1px solid var(--rule);padding-top:9px}
 .kinds p{margin-top:3px}
-.shapes{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 18px;font-size:12px;line-height:1.22}
+.shapes{flex:1;align-content:space-between;display:grid;grid-template-columns:repeat(4,1fr);gap:4px 18px;font-size:12px;line-height:1.22}
 .living{grid-column:2/-1;align-self:end;font-size:14px;line-height:1.36;padding-bottom:4px}
 .shapes b{display:block;font-weight:600;font-size:13px;margin-top:2px}
 .shapes span{color:var(--grey)}

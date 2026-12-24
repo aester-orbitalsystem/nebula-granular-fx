@@ -33,6 +33,7 @@ public:
     void showHeld (float amount, juce::Colour);
     void followLogo (bool canHold);                // whether it is held
     void followSwitches (float seconds);           // BYPASS dims the window, PANIC puts the nebula out for a moment
+    void followHand();                             // the mouse on the bare nebula
     void showStage (const visual::Stage&);         // what the window does meanwhile, see visual/README.md
     void stepPreset (int step);   // to the next or the previous one
     void showPreset();   // names the current preset, and marks it if it was changed

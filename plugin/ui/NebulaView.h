@@ -40,6 +40,9 @@ public:
     // The hidden moments, see visual/README.md.
     void setHeld (bool);
     void setSky (bool isOn) { sky = isOn; }
+    void setHand (const visual::Surprises::Hand&);   // the mouse, where no control is
+    // The same place for the mouse: from the middle of the nebula, up and right, in its heights.
+    juce::Point<float> placeOf (juce::Point<float> inThis) const;
     void sendStar() { starWanted = true; }   // clears NebulaOpening::star if it passes
     visual::Stage stage() const;             // the usual one when no picture came for a while, so the controls always come back
 
@@ -68,6 +71,7 @@ private:
     std::atomic<float> averageSeconds { 0.0f };
 
     std::atomic<bool> held { false }, sky { false }, calm { false }, starWanted { false };
+    visual::Surprises::Hand hand;             // under layoutLock
     mutable juce::SpinLock stageLock;
     visual::Stage shownStage;
     double stageTime = 0.0;

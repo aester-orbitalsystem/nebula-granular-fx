@@ -454,7 +454,8 @@ void main()
 // Sixteen slices front to back. Low sound gives mass, mids carve filaments, highs add threads.
 // W and Y are the six formation weights: filament, cloud, vortex, cluster, then branch, wave.
 inline constexpr const char* light = R"glsl(
-uniform vec4 nova;
+uniform vec4 nova,heart;
+uniform vec2 front;
 uniform vec3 shell;
 uniform float sky;
 uniform vec4 E;
@@ -602,6 +603,14 @@ void main()
         float hot=exp(-rn*rn/(.022+.30*(1.-nova.z)*(1.-nova.z)))*nova.z+shell.z*exp(-rn*(3.+shell.x*3.));
         lit*=1.+(shell.y>0.?2.6:7.)*hot*hot;
         float t=clamp(.04+.27*log(1.+d*1.5)+.13*near+(a.a-.5)*.9+(n1.a-.5)*.4-z*.05-hue+.16*E.y*crest+.07*rd.x-.13*cold+.10*clamp(sl,-.6,1.4)+ha*(.12+.20*G.z)+(shell.y>0.?.42:.62)*hot+.16*min(1.,sh),0.,1.);
+        if(heart.z>.001||front.y>.001)
+        {
+            // Light inside the gas, so its edge is the gas's own.
+            float rh=length((p-heart.xy)*vec2(.80,1.))+(a.r+b.g-1.)*.16+(n2.r-.5)*.10,far=(rh-front.x)/(.045+.10*front.x);
+            float glow=heart.z*exp(-max(rh,0.)*max(rh,0.)/(heart.w*heart.w)),ring=front.y*exp(-far*far);
+            lit*=1.+4.*glow+2.6*ring;
+            t=clamp(t+.34*min(1.2,glow)+.16*ring,0.,1.);
+        }
         vec3 c=mix(vec3(.035,.07,.40),vec3(.16,.12,.78),smoothstep(.0,.38,t));
         c=mix(c,vec3(.46,.17,.86),smoothstep(.34,.72,t));
         c=mix(c,vec3(.86,.42,.86),smoothstep(.78,1.1,t));
@@ -686,7 +695,7 @@ inline constexpr const char* blast = R"glsl(
 uniform sampler3D N;
 uniform vec2 star;
 const float force=.35;
-uniform float unit,hold,phase,t,sky,calm;
+uniform float unit,hold,phase,t,sky,calm,heart;
 out vec4 o;
 const mat2 R=mat2(.980,-.199,.199,.980);
 float h(vec2 p)
@@ -716,17 +725,27 @@ void main()
         float in_=smoothstep(far,far*.35,q)*smoothstep(.0,.10,q),k=hold*hold*(.35+.65*hold);
         c+=heat(clamp(.12+.62*exp(-q*1.5)+.25*hold*exp(-q*.8),0.,1.))*(thread+veil)*in_*k*(.55+1.5*exp(-q*1.8))*.8;
     }
-    if(t>=0.)
+    // From the heart the blast has no star: two rings, as a beat has two strokes.
+    for(int k=0;k<2;k++)
     {
+        float s=t-.24*float(k);
+        if(s<0.||(k==1&&heart<.5))break;
         vec2 d=e*vec2(1.,3.4);
-        float q=length(d),a=atan(d.y,d.x),f=5.2*(1.-exp(-t/.62));
-        vec4 m=texture(N,vec3(a/6.28318*2.,.2,.6)),n=texture(N,vec3(a/6.28318*7.,q*.10-t*.25,.15));
+        float q=length(d),a=atan(d.y,d.x),f=5.2*(1.-exp(-s/.62));
+        vec4 m=texture(N,vec3(a/6.28318*2.,.2,.6)),n=texture(N,vec3(a/6.28318*7.,q*.10-s*.25,.15));
         f*=1.+.05*(m.r-.5)+.035*(n.b-.5);
         float x=q-f,w=.012+.020*f,sheet=x>0.?exp(-x*x/(w*w*.9)):exp(x/(.05+.075*f))*(.25+1.3*pow(n.g,2.));
-        c+=heat(clamp(.95-t*.55,.1,1.))*sheet*(.04+1.5*smoothstep(.40,.76,m.r)*smoothstep(.2,.7,n.b))*(.55+.45*smoothstep(.2,-.2,e.y))*1.9*force*force*exp(-t/.52);
-        vec2 z=abs(p);
-        float L=(.3+.7*force)*mix(3.4,.12,1.-exp(-t/.42))*smoothstep(-.02,.05,t),y=1.-sqrt(z.x/L)-sqrt(z.y/(L*.72));
-        c+=vec3(1.,.95,1.)*(pow(max(0.,y),1.7)*9.+2.2*exp(-r/(.05+.30*exp(-t/.25))))*exp(-t/.26)*(.25+.75*force);
+        c+=heat(clamp(.95-s*.55-.25*heart,.1,1.))*sheet*(.04+1.5*smoothstep(.40,.76,m.r)*smoothstep(.2,.7,n.b))*(.55+.45*smoothstep(.2,-.2,e.y))*1.9*force*force*exp(-s/.52)*(1.+1.2*heart);
+    }
+    if(t>=0.)
+    {
+        if(heart<.5)
+        {
+            vec2 z=abs(p);
+            float L=(.3+.7*force)*mix(3.4,.12,1.-exp(-t/.42))*smoothstep(-.02,.05,t),y=1.-sqrt(z.x/L)-sqrt(z.y/(L*.72));
+            c+=vec3(1.,.95,1.)*(pow(max(0.,y),1.7)*9.+2.2*exp(-r/(.05+.30*exp(-t/.25))))*exp(-t/.26)*(.25+.75*force);
+        }
+        else c+=heat(.42)*2.4*exp(-r*r/(.02+.5*t))*exp(-t/.20);
         c+=force*force*mix(exp(-r*2.2),1.,force)*(1.-calm)*(mix(mix(vec3(.50,.26,1.),vec3(1.,.55,.70),sky),vec3(1.,.96,1.),force)*6.*exp(-t/.06)+heat(.52)*1.5*exp(-t/.20)*exp(-r*.75));
     }
     c=1.-exp(-c);

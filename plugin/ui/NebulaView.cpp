@@ -183,6 +183,20 @@ void NebulaView::setHeld (bool isHeld)
     held = isHeld;
 }
 
+void NebulaView::setHand (const visual::Surprises::Hand& now)
+{
+    if (now.isDown && ! hand.isDown && ! held)
+        calm = wantsLessMotion();
+    const juce::SpinLock::ScopedLockType lock (layoutLock);
+    hand = now;
+}
+
+juce::Point<float> NebulaView::placeOf (juce::Point<float> p) const
+{
+    const auto area = strip.toFloat();
+    return area.isEmpty() ? juce::Point<float> {} : juce::Point { p.x - area.getCentreX(), area.getCentreY() - p.y } / area.getHeight();
+}
+
 visual::Stage NebulaView::stage() const
 {
     const juce::SpinLock::ScopedLockType lock (stageLock);
@@ -308,9 +322,11 @@ void NebulaView::renderOpenGL()
     const int width = juce::roundToInt (context.getRenderingScale() * bounds.getWidth());
     const int height = juce::roundToInt (context.getRenderingScale() * bounds.getHeight());
     Glass::Layout placed;
+    visual::Surprises::Hand handNow;
     {
         const juce::SpinLock::ScopedLockType lock (layoutLock);
         placed = layout;
+        handNow = hand;
     }
     // Another size would make the nebula start again, so it is the same in both views.
     const auto scale = static_cast<float> (context.getRenderingScale());
@@ -362,7 +378,7 @@ void NebulaView::renderOpenGL()
                      .numGrains = started,
                      .controls = { values.sizeMs, values.overlap, values.texture, values.mix, values.pitchSemitones, values.freeze, values.stretch },
                      .signature = signatureNow(),
-                     .surprises = { .hold = held, .sky = sky, .calm = calm } },
+                     .surprises = { .hold = held, .sky = sky, .calm = calm, .hand = handNow } },
                    framebuffer, stripWidth, stripHeight);
     if (nebula.orbitSeen())
         opening.seen = true;

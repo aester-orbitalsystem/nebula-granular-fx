@@ -15,6 +15,7 @@ namespace
 constexpr float twoPi = 6.283f;
 constexpr int noiseSize = 64;
 
+constexpr float heartPull = 0.9f;      // how much a beat draws the gas in
 constexpr float restingLight = 0.4f;   // how present the nebula is without sound, 0 to 1
 
 // How much of the grains shows. 0 = the calm nebula. 0.3 was chosen by eye in the prototype.
@@ -529,6 +530,8 @@ void NebulaRenderer::startForm()
     rest = {};
     nova.reset();
     comet.reset();
+    hand = {};
+    heart.reset();
     otherPart = {};
     sky = surprises.sky ? 1.0f : 0.0f;
     learned = 12.0f;
@@ -613,6 +616,7 @@ void NebulaRenderer::live (const Hearing& sound, std::span<const GrainStart> gra
 {
     settle (sound, seconds);
     fly (seconds);
+    followHand (sound, seconds);
     collapse (hearing, controls, seconds);
     sky += ((surprises.sky ? 1.0f : 0.0f) - sky) * (1.0f - std::exp (-seconds / 0.4f));
     settings = controls;
@@ -964,6 +968,7 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
         restingGas (life, seconds);
     if (orbit)
         runOrbit (seconds);
+    stir (seconds);
 
     // The amount follows the sound, so many short grains give fine structure rather than more light.
     if (total > 0.02f)
@@ -1008,7 +1013,9 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
         gl.Uniform4fv (uniform ("B"), maxBursts, pushes.data());
         gl.Uniform1f (uniform ("breathe"), breath * motion);
     };
-    const std::array<float, 4> fall = nova ? nova->fall : std::array<float, 4> {};
+    std::array<float, 4> fall = nova ? nova->fall : std::array<float, 4> {};
+    if (heart && ! nova)
+        fall = { heart->x, heart->y, heart->on * heartPull * heart->pull, 0.0f };
     const Input volume { "N", noise, true };
 
     begin (advect, { { "F", velocity.texture[0] }, { "V", velocity.texture[0] } });
@@ -1082,7 +1089,7 @@ void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> gra
     }
     // At rest everything moves slowly, so on a 60 per second screen every other picture shows the last one again.
     seconds += std::exchange (waiting, 0.0f);
-    if (rest.amount > 0.98f && ! orbit && ! nova && ! comet && ! surprises.hold && sound.level <= 0.04f && seconds < 0.028f && ! redraw)
+    if (rest.amount > 0.98f && ! orbit && ! nova && ! comet && ! surprises.hold && ! isTouched() && sound.level <= 0.04f && seconds < 0.028f && ! redraw)
     {
         waiting = seconds;
         showPicture (framebuffer, width, height);
@@ -1098,6 +1105,10 @@ void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> gra
     const auto shell = nova ? nova->shell : std::array<float, 3> {};
     gl.Uniform4fv (uniform ("nova"), 1, look.data());
     gl.Uniform3fv (uniform ("shell"), 1, shell.data());
+    const float front = heart ? heart->sinceBeat : 0.0f;
+    gl.Uniform4f (uniform ("heart"), heart ? heart->x : hand.x, heart ? heart->y : hand.y,
+                  heart ? heart->on * heart->pulse + hand.glow : hand.glow, heart ? 0.13f + 0.10f * heart->charge : 0.15f);
+    gl.Uniform2f (uniform ("front"), 0.05f + 0.75f * front, heart ? heart->on * heart->power * smooth (front / 0.10f) * std::exp (-front / 0.32f) : 0.0f);
     gl.Uniform1f (uniform ("sky"), sky);
     gl.Uniform1f (uniform ("I2"), signs.dim);
     gl.Uniform1f (uniform ("old"), signs.showsImages ? 1.0f : 0.0f);

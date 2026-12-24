@@ -18,6 +18,9 @@ constexpr float shaking = 0.007f;   // of the view's height, at the blast
 float unit (float x) { return std::clamp (x, 0.0f, 1.0f); }
 float smooth (float x) { x = unit (x); return x * x * (3.0f - 2.0f * x); }
 
+// The controls step back over the last beats.
+float heartLeaves (float charge) { return 1.0f - smooth ((charge - 0.5f) / 0.45f); }
+
 // A burst of light, over in half a second.
 float glint (float t) { return t < 0.0f ? 0.0f : smooth (t / 0.07f) * std::exp (-std::max (0.0f, t - 0.07f) / 0.20f); }
 }
@@ -29,12 +32,126 @@ float NebulaRenderer::holeChance (float density)
     return 0.95f * std::pow (unit (std::log2 (std::max (0.5f, density) * 2.0f) / 7.0f), 4.0f);
 }
 
+// The sleeping gas gives way to the mouse like smoke. Held down and still, a heart starts to beat there. It bursts on its last beat;
+// let go or moved before that, it calms down and the nebula sleeps again. Sound ends all of it at once.
+void NebulaRenderer::followHand (const Hearing& sound, float seconds)
+{
+    constexpr int lastBeat = 12;
+    constexpr float firstGap = 1.15f, shorter = 0.86f, wait = 0.55f;
+    const auto& now = surprises.hand;
+    const bool isAsleep = rest.amount > 0.9f && sound.level <= 0.04f && ! orbit && ! nova && ! surprises.hold;
+    if (now.isOver && isAsleep)
+    {
+        if (! hand.isOver)
+        {
+            hand.x = hand.restX = now.x;
+            hand.y = hand.restY = now.y;
+            hand.speedX = hand.speedY = 0.0f;
+        }
+        const float share = 1.0f - std::exp (-seconds / 0.045f), x = hand.x + (now.x - hand.x) * share, y = hand.y + (now.y - hand.y) * share;
+        hand.speedX = (x - hand.x) / seconds;
+        hand.speedY = (y - hand.y) / seconds;
+        hand.x = x;
+        hand.y = y;
+    }
+    else
+        hand.speedX = hand.speedY = 0.0f;
+    hand.isOver = now.isOver && isAsleep;
+    const float speed = std::hypot (hand.speedX, hand.speedY);
+    hand.idle = speed > 0.02f ? 0.0f : hand.idle + seconds;
+    const float glow = hand.isOver ? std::min (1.0f, speed / 0.9f) * (now.isDown ? 0.42f : 0.26f) : 0.0f;
+    hand.glow += (glow - hand.glow) * (1.0f - std::exp (-seconds / (sound.level > 0.04f ? 0.06f : glow > hand.glow ? 0.12f : 0.45f)));
+    if (hand.glow < 0.002f)
+        hand.glow = 0.0f;
+
+    if (! now.isDown)
+        hand.isUsed = false;
+    // A hand is never quite still, and less so while it holds a button for long.
+    if (std::hypot (now.x - hand.restX, now.y - hand.restY) > (heart ? 0.050f : 0.012f) || ! now.isDown || ! hand.isOver)
+    {
+        hand.restX = now.x;
+        hand.restY = now.y;
+        hand.still = 0.0f;
+    }
+    else
+        hand.still += seconds;
+
+    if (! heart && hand.still >= wait && ! hand.isUsed)
+    {
+        heart = Heart {};
+        heart->x = hand.restX;
+        heart->y = hand.restY;
+    }
+    if (! heart)
+        return;
+    auto& h = *heart;
+    if (hand.still <= 0.0f)
+        h.isHeld = false;
+    h.age += seconds;
+    h.sinceBeat += seconds;
+    h.on += ((h.isHeld ? 1.0f : 0.0f) - h.on) * (1.0f - std::exp (-seconds / (h.isHeld ? 0.10f : sound.level > 0.04f ? 0.06f : 0.45f)));
+    if (h.isHeld && h.age >= h.next)
+    {
+        if (h.beats == lastBeat)
+        {
+            nova = Nova {};
+            nova->x = h.x;
+            nova->y = h.y;
+            nova->isFromHeart = true;
+            hand.isUsed = true;
+            hand.glow = h.pulse;   // goes out while the gas falls in
+            heart.reset();
+            return;
+        }
+        const float part = (float) h.beats / (float) (lastBeat - 1);
+        h.power = 0.60f + 0.40f * std::pow (part, 1.3f);
+        h.gap = firstGap * std::pow (shorter, (float) h.beats);
+        h.next += h.gap;
+        h.sinceBeat = 0.0f;
+        ++h.beats;
+    }
+    if (h.isHeld)
+        h.charge += (std::max (0.0f, (float) (h.beats - 1) / (float) (lastBeat - 1)) - h.charge) * (1.0f - std::exp (-seconds / 0.25f));
+    // Two strokes, as a heart has.
+    const auto stroke = [] (float t) { return t < 0.0f ? 0.0f : smooth (t / 0.07f) * std::exp (-std::max (0.0f, t - 0.07f) / 0.13f); };
+    const float strokes = h.power * std::max (stroke (h.sinceBeat), 0.62f * stroke (h.sinceBeat - std::min (0.24f, 0.36f * h.gap)));
+    h.pulse = strokes + 0.55f * h.charge * h.charge;
+    // Then it lets go of the gas again. The faster it beats, the less time there is for that, so the gas gathers.
+    h.pull = strokes - h.power * 0.24f * h.sinceBeat / (0.2f * 0.2f) * std::exp (-h.sinceBeat / 0.2f);
+    if (! h.isHeld && h.on < 0.01f)
+        heart.reset();
+}
+
+// What the hand and the heart do to the gas.
+void NebulaRenderer::stir (float seconds)
+{
+    const float speed = std::hypot (hand.speedX, hand.speedY);
+    if (hand.isOver && speed > 0.02f)
+    {
+        const bool isDown = surprises.hand.isDown;
+        const float fast = std::min (1.0f, speed / 1.2f), push = (isDown ? 0.80f : 0.50f) * std::tanh (speed / 0.6f) * (1.0f - std::exp (-seconds / 0.10f));
+        const float amount = (isDown ? 0.45f : 0.22f) * fast * seconds * 4.0f;
+        const auto moved = bend (hand.x, hand.y);   // so that the picture finds the gas under the mouse
+        addDrop ({ hand.x + moved[0], hand.y + moved[1], 0.075f, 0.0f }, { amount * 0.5f, amount * 0.7f, amount * 0.25f, amount * 0.25f },
+                 { hand.speedX / speed, hand.speedY / speed, 1.2f, push });
+    }
+    if (heart)
+    {
+        const float amount = heart->on * (0.35f + 0.65f * heart->charge) * seconds * 1.7f;
+        const auto moved = bend (heart->x, heart->y);
+        for (int i = 0; i < 3; ++i)
+            addDrop ({ heart->x + moved[0] + bell() * 0.09f, heart->y + moved[1] + bell() * 0.07f, 0.045f + 0.045f * random(), 0.0f },
+                     { amount * 0.45f, amount * 0.7f, amount * 0.2f, amount * 0.35f * heart->pulse }, { 1.0f, 0.0f, 1.0f, 0.0f });
+    }
+}
+
 // While the logo is held the star turns faster and faster, and the gas falls into it. Let go before the end and everything comes back.
 // At the end: dark for a moment, then the blast, then another form is born.
 void NebulaRenderer::collapse (const Hearing& sound, const Controls& controls, float seconds)
 {
     if (! nova && ! surprises.hold)
         return;
+    heart.reset();
     if (! nova)
     {
         nova = Nova {};
@@ -42,7 +159,14 @@ void NebulaRenderer::collapse (const Hearing& sound, const Controls& controls, f
         nova->y = eyeY * 0.25f;
     }
     auto& n = *nova;
-    if (n.burst < 0.0f)
+    if (n.burst < 0.0f && n.isFromHeart)
+    {
+        n.on = 1.0f;
+        n.held = unit (n.held + seconds / 0.75f);
+        if (n.held >= 1.0f)
+            n.burst = dark - 0.45f;
+    }
+    else if (n.burst < 0.0f)
     {
         n.held = unit (n.held + (surprises.hold ? seconds / 3.2f : -seconds / 0.9f));
         n.on += ((surprises.hold ? 1.0f : 0.0f) - n.on) * (1.0f - std::exp (-seconds / (surprises.hold ? 0.25f : 0.2f)));
@@ -57,7 +181,7 @@ void NebulaRenderer::collapse (const Hearing& sound, const Controls& controls, f
         const float before = std::exchange (n.burst, n.burst + seconds);
         if (before < dark && n.burst >= dark)
         {
-            if (random() < holeChance (controls.density))
+            if (! n.isFromHeart && random() < holeChance (controls.density))
                 n.hole = Hole {};
             reform (controls);
         }
@@ -79,6 +203,8 @@ void NebulaRenderer::collapse (const Hearing& sound, const Controls& controls, f
         n.look = { n.x, n.y, fallen, smooth ((h - 0.982f) / 0.018f) };
         n.newGas = 1.0f - fallen;
         n.fall = { n.x, n.y, 1.7f * fallen * n.on, (0.9f * smooth (h / 0.35f) + 1.5f * h * h) * n.on };
+        if (n.isFromHeart)   // four times quicker, so it pulls harder
+            n.fall = { n.x, n.y, 0.5f + 4.0f * fallen, 0.2f + 1.5f * h * h };
     }
     else if (blown)
     {
@@ -93,6 +219,8 @@ void NebulaRenderer::collapse (const Hearing& sound, const Controls& controls, f
     const float size = 1.0f - 0.93f * std::pow (smooth (h), 1.2f);
     n.star = { n.x, n.y, std::min (0.92f, aspect * 0.36f) * size, 0.25f * size, 0.20f, 1.0f, std::fmod (n.turn, 6.2832f),
                collapsing ? n.on * smooth (h / 0.08f) * (1.0f - smooth ((h - 0.985f) / 0.015f)) : 0.0f };
+    if (n.isFromHeart)   // the star belongs to the logo
+        n.star.light = 0.0f;
     n.starSize = 6.0f * h * h;
 }
 
@@ -229,7 +357,8 @@ void NebulaRenderer::drawOverWindow (unsigned framebuffer, int width, int height
     begin (blast, { { "N", noise, true } });
     gl.Uniform2f (uniform ("star"), view.left + view.width * 0.5f + n.x * view.height, view.bottom + view.height * 0.5f + n.y * view.height);
     gl.Uniform1f (uniform ("unit"), view.height);
-    gl.Uniform1f (uniform ("hold"), collapsing ? n.held * n.on : 0.0f);
+    gl.Uniform1f (uniform ("hold"), collapsing && ! n.isFromHeart ? n.held * n.on : 0.0f);
+    gl.Uniform1f (uniform ("heart"), n.isFromHeart ? 1.0f : 0.0f);
     gl.Uniform1f (uniform ("phase"), n.threads);
     gl.Uniform1f (uniform ("t"), t);
     gl.Uniform1f (uniform ("sky"), sky);
@@ -249,6 +378,12 @@ void NebulaRenderer::drawOverWindow (unsigned framebuffer, int width, int height
 Stage NebulaRenderer::stage() const
 {
     Stage s;
+    if (! nova && heart)
+    {
+        s.running = true;
+        s.controls = heartLeaves (heart->charge * heart->on);
+        s.logo = 1.0f;
+    }
     if (! nova)
         return s;
     const auto& n = *nova;
@@ -264,7 +399,13 @@ Stage NebulaRenderer::stage() const
         s.shakeX = much * std::sin (t * 71.0f);
         s.shakeY = 0.7f * much * std::sin (t * 89.0f + 1.0f);
     }
-    if (! s.exploded)
+    if (n.isFromHeart && ! s.exploded)
+    {
+        s.controls = heartLeaves (1.0f);
+        s.logo = 1.0f - smooth (n.held / 0.7f);
+        s.reachable = false;
+    }
+    else if (! s.exploded)
     {
         s.starTurn = std::fmod (n.turn, 6.2832f);
         s.starAway = std::min (1.0f, n.on * 1.05f);

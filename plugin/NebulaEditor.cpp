@@ -317,6 +317,7 @@ void NebulaEditor::timerCallback()
     else
         showHeld (0.0f, {});
     followLogo (nebula.isDrawn());
+    followHand();
     showStage (nebula.stage());
     followSwitches (juce::jmin (0.25f, passed));
     if (processor.nebulaOpening.star)
@@ -470,6 +471,18 @@ void NebulaEditor::followLogo (bool canHold)
         aboutFade.go (about.isOpen());
     }
     nebula.setHeld (isHolding && about.isOpen());
+}
+
+void NebulaEditor::followHand()
+{
+    const auto source = juce::Desktop::getInstance().getMainMouseSource();
+    const auto place = getLocalPoint (nullptr, source.getScreenPosition());
+    // Every part of the window that answers to the mouse is a component over this one.
+    const bool isBare = view == View::main && ! fade.isMoving() && ! browser.isOpen() && ! about.isOpen() && ! menu.isVisible()
+                        && isShowing() && source.getComponentUnderMouse() == this && getLocalBounds().toFloat().contains (place);
+    const auto p = nebula.placeOf (place);
+    const bool isInside = isBare && std::abs (p.y) < 0.5f;
+    nebula.setHand ({ .isOver = isInside, .isDown = isInside && source.getCurrentModifiers().isLeftButtonDown(), .x = p.x, .y = p.y });
 }
 
 void NebulaEditor::showStage (const visual::Stage& now)

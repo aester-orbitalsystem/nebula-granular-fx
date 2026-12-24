@@ -271,7 +271,7 @@ page(25, "LFOs", "Shaping the movement", "Six controls, in the MODULATION panel 
           ("LEAN", reach("lfo1Lean"), "Moves the middle of the cycle earlier or later.", ("A wave that leans to the left", zero + values(bent["leanLow"]), "Left: early"), ("A wave that leans to the right", zero + values(bent["leanHigh"]), "Right: late")),
           ("SMOOTH", reach("lfo1Smooth"), "Rounds the corners off.", ("Sharp steps", zero + values(bent["smoothLow"]), "Low: as drawn"), ("The same steps, rounded", zero + values(bent["smoothHigh"]), "High: soft")),
           ("START", reach("lfo1Phase"), "Where in the cycle the shape begins.", ("A wave that starts at its middle", zero + curve(lambda t: 42 - 28 * sin(3 * pi * t), 2, 198), "0°"), ("A wave that starts at its top", zero + curve(lambda t: 42 - 28 * sin(3 * pi * t + pi / 2), 2, 198), "90°")),
-          ("WILD", reach("lfo1Wild"), "Takes the place of LEAN on the three living shapes, FLOAT, CHAOS and LEAPS.", ("A calm path", zero + values(bent["wildLow"]), "Low: almost calm"), ("A restless path", zero + values(bent["wildHigh"]), "High: wild"))))
+          ("FLARE", reach("lfo1Wild"), "Takes the place of LEAN on the three living shapes, FLOAT, CHAOS and LEAPS.", ("A calm path", zero + values(bent["wildLow"]), "Low: calm star"), ("A restless path", zero + values(bent["wildHigh"]), "High: solar flare"))))
 one, bank = settings["lfo1Shape"], settings["lfo1Bank"]
 names = list(zip(one["choices"], one["choiceHints"])) + list(zip(bank["choices"], bank["choiceHints"]))[1:]
 assert len(names) == len(v), "The bank and its drawings differ"
@@ -366,7 +366,7 @@ groups = {
          ("HALO", [("GLOW", "haloGlow"), ("DIFFUSE", "haloDiffuse"), ("BLOOM", "haloBloom", "haloBloomNote"), ("TINT", "haloTint")]),
          ("TIDE", [("FLOW", "tideFlow", "tideFlowNote"), ("RATE", "tideRate", "tideRateNote"), ("SWELL", "tideSwell"), ("WAVES", "tideWaves")]),
          ("AFTERIMAGE", [("EXPOSE", "afterExpose"), ("RATE", "afterRate", "afterRateNote"), ("LINGER", "afterLinger", "afterLingerNote"), ("BLUR", "afterBlur")])],
-    40: [("LFO 1 and LFO 2", [("Shape, first five", "lfo1Shape"), ("Shape, the others", "lfo1Bank"), ("RATE", "lfo1Rate", "lfo1RateNote"), ("DEPTH", "lfo1Depth"), ("LEAN", "lfo1Lean"), ("WILD", "lfo1Wild"), ("SMOOTH", "lfo1Smooth"), ("START", "lfo1Phase"), ("Target", "lfo1Target")]),
+    40: [("LFO 1 and LFO 2", [("Shape, first five", "lfo1Shape"), ("Shape, the others", "lfo1Bank"), ("RATE", "lfo1Rate", "lfo1RateNote"), ("DEPTH", "lfo1Depth"), ("LEAN", "lfo1Lean"), ("FLARE", "lfo1Wild"), ("SMOOTH", "lfo1Smooth"), ("START", "lfo1Phase"), ("Target", "lfo1Target")]),
          ("RECAST", [("RECAST", "recastOn"), ("MATTER", "recastMatter"), ("AMOUNT", "recastAmount"), ("NOTES", "recastNotes"), ("BRIGHT", "recastBright")]),
          ("SIFT", [("SIFT", "siftOn"), ("FFT", "siftSize"), ("AMOUNT", "siftAmount"), ("TILT", "siftTilt")])],
     41: [("SMEAR", [("SMEAR", "smearOn"), ("AMOUNT", "smearAmount"), ("LENGTH", "smearLength", "smearLengthNote")]),
@@ -387,10 +387,10 @@ for n, tables in groups.items():
 if missing := settings.keys() - seen: sys.exit(f"Give these settings a place in tools/manual/book.py: {', '.join(sorted(missing))}")
 
 index = {"AFTERIMAGE": 23, "Algorithms": 18, "AURORA": 29, "Bank of shapes": 26, "BLOOM": 21, "BLUR": 23, "BRIGHT": 28, "BYPASS": 10, "CHAOS": 26, "CLEAN LOW": 17, "COMB": 30, "CYCLE": 31, "DENSITY": 9, "DEPTH, LFO": 25, "DEPTH, SINK": 31, "DIFFUSE": 21, "DRIFT": 19,
-         "EXPOSE": 23, "FFT": 29, "FL Studio": 36, "FLOAT": 26, "FLOW": 22, "FREEZE": 12, "FREQ": 30, "GAP": 20, "Gear": 11, "GLOW": 21, "Grain": 6, "HALO": 21, "HOLD": 12, "IN": 17, "Init": 32, "Installing": 4, "JITTER": 15, "Keyboard": 7, "LEAN": 25, "LEAPS": 26,
+         "EXPOSE": 23, "FFT": 29, "FL Studio": 36, "FLARE": 25, "FLOAT": 26, "FLOW": 22, "FREEZE": 12, "FREQ": 30, "GAP": 20, "Gear": 11, "GLOW": 21, "Grain": 6, "HALO": 21, "HOLD": 12, "IN": 17, "Init": 32, "Installing": 4, "JITTER": 15, "Keyboard": 7, "LEAN": 25, "LEAPS": 26,
          "LENGTH, FREEZE": 12, "LENGTH, SMEAR": 29, "LFO": 24, "LINGER": 23, "Links": 24, "LOOP BAR": 12, "MATTER": 28, "MEMORY": 16, "MIX": 10, "MONO LOW": 17, "NOTES": 28, "ORBIT": 20, "OUT": 17, "PAN": 17, "PANIC": 10, "PITCH": 9, "PLAY": 20, "POSITION": 9, "Presets": 32,
          "RADIUS": 20, "Random": 32, "RANGE": 16, "RATE, LFO": 25, "REACH": 19, "RECAST": 28, "RESONANCE": 20, "RETURN": 16, "REVERSE": 15, "RING": 30, "ROAM": 16, "Sharing": 33, "SHAPE": 15, "SIFT": 29, "SINK": 31, "SIZE": 9, "SMEAR": 29, "SMOOTH": 25, "SPREAD": 15,
-         "START, FREEZE": 12, "START, LFO": 25, "STRETCH": 16, "SWELL": 22, "SYNC": 13, "TAIL": 31, "Tags": 32, "TEXTURE": 9, "TIDE": 22, "TILT": 29, "TINT": 21, "Typing a value": 7, "Updates": 34, "WANDER": 19, "WAVES": 22, "WIDTH, AURORA": 29, "WIDTH, SPATIAL": 17, "WILD": 25, "Window size": 11,
+         "START, FREEZE": 12, "START, LFO": 25, "STRETCH": 16, "SWELL": 22, "SYNC": 13, "TAIL": 31, "Tags": 32, "TEXTURE": 9, "TIDE": 22, "TILT": 29, "TINT": 21, "Typing a value": 7, "Updates": 34, "WANDER": 19, "WAVES": 22, "WIDTH, AURORA": 29, "WIDTH, SPATIAL": 17, "Window size": 11,
          "October": 11, "Patience": 11, "Sleep": 11, "Weight": 9}
 french_words = table(Path(__file__).with_name("fr.txt"))
 def index_of(words):

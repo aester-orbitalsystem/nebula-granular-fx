@@ -87,7 +87,7 @@ const std::map<juce::String, const char*> controls
     { "lfoBank", "The shapes after the first five" },
     { "lfoLean", "Leans the shape to one side" },
     { "lfoSmooth", "Rounds off the corners and the jumps" },
-    { "lfoWild", "From almost calm to completely wild" },
+    { "lfoWild", "How far and how often it moves, from a calm star to a solar flare" },
 
     { "width", "From mono to extra wide, without touching the dry sound" },
     { "pan", "Leans the processed sound to one side without losing the other" },

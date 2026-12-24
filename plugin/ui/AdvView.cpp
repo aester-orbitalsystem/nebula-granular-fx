@@ -371,7 +371,7 @@ void SpatialPanel::paint (juce::Graphics& g)
         const float level = juce::jmin (1.0f, 1.2f * spark.loudness * spark.grain.level);
         if (level < 0.06f)
             continue;
-        const float far = 0.3f + 0.63f * scattered (5 * spark.number + 2), tint = 0.5f + 0.28f * (2.0f * scattered (3 * spark.number + 1) - 1.0f);
+        const float far = 0.3f + 0.63f * scattered (spark.number), tint = 0.5f + 0.28f * (2.0f * scattered (3 * spark.number + 1) - 1.0f);
         const float fade = spark.age < 0.03f ? spark.age / 0.03f : std::pow (1.0f - (spark.age - 0.03f) / 0.92f, 1.7f);
         const float back = juce::jmin (far - 0.06f, 0.8f * spark.age);
         light.addThread (10, { 1.0f, 2.4f, 5.0f }, [&] (int i)

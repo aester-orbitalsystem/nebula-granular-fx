@@ -7,6 +7,7 @@
 #include "algorithms/Tide.h"
 #include "core/FreezeRecorder.h"
 #include "core/Grain.h"
+#include "core/GrainsAhead.h"
 #include "fx/BandMeter.h"
 #include "fx/FxChain.h"
 #include "fx/LateGrains.h"
@@ -20,6 +21,7 @@
 #include "scheduler/GrainScheduler.h"
 #include "scheduler/GridClock.h"
 #include "scheduler/NoteDivision.h"
+#include "spectrum/LikenessSearch.h"
 #include "telemetry/VisualFeed.h"
 
 #include <array>
@@ -260,9 +262,10 @@ private:
         float alike = 0.0f, unmoved = 0.0f;   // how well it goes on from there, and from where it was wanted
         bool found = false;                   // false if there was nothing to go on from
     };
-    Continuation continuation (std::int64_t wanted, std::int64_t earliest, std::int64_t latest, int length, int satellite, double spanSeconds) const;
-    std::int64_t alignedStart (Lane&, std::int64_t wanted, int length, int satellite) const;
-    std::int64_t alignedFrozenStart (Lane&, std::int64_t wanted, int length, int satellite) const;
+    Continuation continuation (std::int64_t wanted, std::int64_t earliest, std::int64_t latest, int length, int satellite, double spanSeconds);
+    void prepareSearch();
+    std::int64_t alignedStart (Lane&, std::int64_t wanted, int length, int satellite);
+    std::int64_t alignedFrozenStart (Lane&, std::int64_t wanted, int length, int satellite);
     void alignSatellite (Lane&, std::int64_t inner, std::int64_t wanted) const;
     void reportGrain (double delay, float pan, int length, float level, bool backwards, bool isPlain = true);
     void reportValues();
@@ -311,6 +314,10 @@ private:
     Modulation modulation;
     int untilModulation = 0;
     FreezeRecorder recorder;
+    LikenessSearch likenessSearch;
+    GrainsAhead grainsAhead;
+    std::int64_t lastSearch = -1;   // when a grain last looked for its start
+    bool isTick = false;
     GrainScheduler scheduler;
     GridClock clock;
     GlobalTranspose transpose;

@@ -97,7 +97,7 @@
 <div data-c="size"><dt>SIZE</dt><dd>How long each grain lasts, from 5 ms to 2 s. Short grains chop and buzz. Long ones keep the melody and blur it.</dd></div>
 <div data-c="density"><dt>DENSITY</dt><dd>How many grains sound at once, on average, from ×&nbsp;0.5 to ×&nbsp;64. Below 1 there are holes between them. Near the top so much matter gathers that it starts to weigh something.</dd></div>
 <div data-c="position"><dt>POSITION</dt><dd>How far back in the recording the grains are taken, up to 4 s. At 0 they stick to what you play. Further back they answer like an echo.</dd></div>
-<div data-c="pitch"><dt>PITCH</dt><dd>Moves the whole processed sound by up to 12 semitones each way. The dry sound under MIX never moves. Away from 0 it needs about 125 ms, so the sound comes at least that late.</dd></div>
+<div data-c="pitch"><dt>PITCH</dt><dd>Moves the whole processed sound by up to 12 semitones each way. The dry sound under MIX never moves. Away from 0 it needs about 92 ms, so the sound comes at least that late.</dd></div>
 <div data-c="texture"><dt>TEXTURE</dt><dd>Disorder, all in one knob. It spreads the grains from left to right, makes them uneven and lets them reach further back. It has a colour of its own, gold, and you will find that gold again on three knobs in ADV: SPREAD, JITTER and RANGE. The arc shows how much TEXTURE adds to each of them. Set those three as you like, then play TEXTURE on top.</dd></div>
 <div data-c="mix"><dt>MIX</dt><dd>From the dry sound to the processed sound. Halfway is as loud as the ends.</dd></div>
 </dl>
@@ -172,7 +172,7 @@
 <li>With the song stopped the grid goes on at the last tempo.</li>
 <li>TEXTURE and RANGE jump back by whole steps of DENSITY, so the rhythm holds however wild they get. ROAM does the same and comes round every 8 bars.</li>
 <li>A SIZE or POSITION too long for the recording is halved until it fits.</li>
-<li>With PITCH away from 0, the very first grain after you press play can be late, by up to 125 ms.</li>
+<li>With PITCH away from 0, the very first grain after you press play can be late, by up to 92 ms.</li>
 </ul>
 </section>
 
@@ -498,7 +498,7 @@
 </ol></details>
 <details><summary>I hear nothing</summary><p>Look at BYPASS, IN and OUT first. If FREEZE is on, it may have frozen a silence: release it. With SIFT on, a high AMOUNT lets very little through. Init brings a sound back for sure.</p></details>
 <details><summary>It got loud, or it won't stop</summary><p>PANIC, at the bottom left. Then lower MEMORY.</p></details>
-<details><summary>The sound comes late</summary><p>POSITION is a delay: bring it to 0. PITCH away from 0 adds up to 125 ms, and TIDE up to 96 ms when POSITION is lower than that.</p></details>
+<details><summary>The sound comes late</summary><p>POSITION is a delay: bring it to 0. PITCH away from 0 adds up to 92 ms, and TIDE up to 96 ms when POSITION is lower than that.</p></details>
 <details><summary>A knob does nothing</summary><p>LENGTH only works with LOOP BAR, PLAY only in SYNC, RETURN only with STRETCH above 0. An effect's knobs wait for its switch.</p></details>
 <details><summary>The space where the nebula should be is empty</summary><p>Nebula needs a graphics card with OpenGL 3.2. Check that the gear's menu is not on Off, and update your graphics driver. The sound works without it.</p></details>
 <details><summary>My computer struggles</summary><p>If it is the picture, choose Light in the gear's menu. If it is the sound, lower DENSITY, or use larger audio buffers in your DAW.</p></details>

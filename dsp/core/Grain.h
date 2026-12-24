@@ -84,6 +84,30 @@ struct Grain
             renderPart (source, left + done, right + done, std::min ({ numSamples - done, length - age, most }));
     }
 
+    // Adds what the grain will play from "later" samples on, one sample out of step, without its gain. envelope gets
+    // its window.
+    void addAhead (const CaptureBuffer& source, int later, int step, int n, float* left, float* right, float* envelope) const
+    {
+        const double p = static_cast<double> (peak);
+        for (int done = 0; done < n; done += most)
+        {
+            const int together = std::min (most, n - done);
+            const int from = age + later + done * step;
+            std::array<double, static_cast<std::size_t> (most)> place;
+            for (int i = 0; i < together; ++i)
+                place[static_cast<std::size_t> (i)] = static_cast<double> (from + i * step) / length;
+            Part level, l, r;
+            shapeWindow (place, together, p, level);
+            source.readEvery (startTime + from, step, together, l.data(), r.data());
+            for (std::size_t i = 0; i < static_cast<std::size_t> (together); ++i)
+            {
+                left[static_cast<std::size_t> (done) + i] += level[i] * l[i];
+                right[static_cast<std::size_t> (done) + i] += level[i] * r[i];
+                envelope[static_cast<std::size_t> (done) + i] += level[i];
+            }
+        }
+    }
+
 private:
     static constexpr int most = 32;
     using Part = std::array<float, static_cast<std::size_t> (most)>;
@@ -120,7 +144,18 @@ private:
         std::array<double, static_cast<std::size_t> (most)> place;
         for (int i = 0; i < n; ++i)
             place[static_cast<std::size_t> (i)] = (age + i) * step;
+        shapeWindow (place, n, p, level);
+    }
+
+    // The same as window (place) for each of the first n places, which rise.
+    static void shapeWindow (std::array<double, static_cast<std::size_t> (most)>& place, int n, double p, Part& level)
+    {
         const auto end = place.begin() + n;
+        if (p == 0.5)   // both halves are the window as it is
+        {
+            std::transform (place.begin(), end, level.begin(), [] (double x) { return hannWindow.at (x); });
+            return;
+        }
         const auto falling = place.front() >= p ? place.begin() : *(end - 1) < p ? end : std::find_if (place.begin(), end, [p] (double x) { return x >= p; });
         std::transform (place.begin(), falling, place.begin(), [p] (double x) { return 0.5 * x / p; });
         std::transform (falling, end, falling, [p] (double x) { return 0.5 + 0.5 * (x - p) / (1.0 - p); });

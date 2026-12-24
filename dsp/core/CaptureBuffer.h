@@ -64,6 +64,18 @@ public:
         }
     }
 
+    // Reads n samples, one out of every step.
+    void readEvery (std::int64_t from, int step, int n, float* l, float* r) const
+    {
+        const auto first = index (from), last = first + static_cast<std::size_t> (n - 1) * static_cast<std::size_t> (step);
+        for (int i = 0; i < n; ++i)
+        {
+            const auto k = last < left.size() ? first + static_cast<std::size_t> (i) * static_cast<std::size_t> (step) : index (from + i * step);
+            l[i] = left[k];
+            r[i] = right[k];
+        }
+    }
+
     // Copies the times from "from" up to, but not including, "to". Both buffers must be the same size.
     void copyFrom (const CaptureBuffer& source, std::int64_t from, std::int64_t to)
     {

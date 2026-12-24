@@ -75,7 +75,7 @@ for (const b of all('.play')) {
 player.ontimeupdate = () => playing?.style.setProperty('--p', 100 * player.currentTime / (player.duration || 1e9))
 player.onended = stop
 
-// The sketch of grains. Each grain is a piece of the trumpet with a fade at both ends.
+// The sketch of grains. Each grain is a piece of the phrase with a fade at both ends.
 const sketch = (() => {
   const box = one('#sketch'), canvas = one('canvas', box), g = canvas.getContext('2d'), button = one('#sketch-play')
   const knobs = {}, grains = []
@@ -106,7 +106,7 @@ const sketch = (() => {
   const W = canvas.width, H = canvas.height, base = H * .62
   function draw() {
     g.clearRect(0, 0, W, H)
-    const now = context && running ? context.currentTime : 0, length = sound ? sound.duration : 5.33
+    const now = context && running ? context.currentTime : 0, length = sound ? sound.duration : 4.8
     const head = running ? ((now - from) % length) / length : .5
     const bars = 200
     for (let i = 0; i < bars; i++) {
@@ -165,7 +165,7 @@ const sketch = (() => {
     context ||= new (window.AudioContext || window.webkitAudioContext)()
     await context.resume()
     if (!sound) {
-      sound = await context.decodeAudioData(Uint8Array.from(atob(window.trumpet), c => c.charCodeAt(0)).buffer)
+      sound = await context.decodeAudioData(Uint8Array.from(atob(window.piano), c => c.charCodeAt(0)).buffer)
       const data = sound.getChannelData(0), step = Math.floor(data.length / 200)
       wave = Array.from({ length: 200 }, (_, i) => { let m = 0; for (let k = 0; k < step; k += 4) m = Math.max(m, Math.abs(data[i * step + k])); return m })
       const top = Math.max(...wave); wave = wave.map(v => Math.max(.02, v / top))
@@ -174,7 +174,7 @@ const sketch = (() => {
     grains.length = 0; from = context.currentTime + .05; next = from; running = true
     button.textContent = 'Stop'; plan()
   }
-  function halt() { if (!running) return; running = false; out.gain.setTargetAtTime(0, context.currentTime, .03); button.textContent = 'Break the trumpet'; draw() }
+  function halt() { if (!running) return; running = false; out.gain.setTargetAtTime(0, context.currentTime, .03); button.textContent = 'Break the phrase'; draw() }
   button.onclick = () => { if (running) halt(); else { stop(); start().catch(() => { button.textContent = 'This browser cannot play it' }) } }
   document.addEventListener('visibilitychange', () => { if (document.hidden) halt() })
   for (const k of Object.values(knobs)) k.show()

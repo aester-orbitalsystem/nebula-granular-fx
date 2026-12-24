@@ -284,7 +284,7 @@ The links are saved in the project and in presets (`connections`, in percent), a
 
 - `tools/manual/settings.py` writes the list of settings, the shapes, the Factory presets and the sizes of the pictures, from what the plugin tests print. A test fails when a setting is missing from the page.
 - `tools/manual/pictures.py` takes the pictures from the plugin's own window, and crops them.
-- `tools/manual/sounds.py` plays the trumpet of `tests/audio` through the plugin.
+- `tools/manual/sounds.py` synthesises a phrase of electric piano and plays it through the plugin.
 
 GitHub Pages serves `docs/` of the main branch at `https://aester-orbitalsystem.github.io/nebula-granular-fx/`. The plugin's button opens `manual/` there, so that folder must keep its name. `installer/draft.sh` refuses to prepare a release while that address does not answer with the manual. `docs/index.html` leads there from the root of the site.
 

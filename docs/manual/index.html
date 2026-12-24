@@ -45,7 +45,7 @@
 <section class="hero">
 <img src="img/sky-hero.webp" width="2160" height="516" alt="">
 <div><h1>The Nebula manual</h1>
-<p>Nebula takes the sound of a track, breaks it into grains and lets them drift. Here is every control it has, in pictures taken from the plugin and with a trumpet you can hear go through it.</p>
+<p>Nebula takes the sound of a track, breaks it into grains and lets them drift. Here is every control it has, in pictures taken from the plugin and with an electric piano you can hear go through it.</p>
 <p class="go"><a class="button strong" href="#start">Start with five minutes</a><a class="button" href="#settings">Look up a setting</a></p></div>
 </section>
 
@@ -68,13 +68,13 @@
 <p class="lead">A grain is a very short piece of your sound, cut out and faded at both ends. Nebula keeps recording the track, and starts new grains from that recording all the time.</p>
 <p>Play with the four rings below. They behave like the ones in the plugin: drag up or down, hold Shift to go slower, double-click to reset.</p>
 <div class="sketch" id="sketch">
-<canvas width="1200" height="380" role="img" aria-label="The recording of a trumpet, with a light for each grain that starts"></canvas>
+<canvas width="1200" height="380" role="img" aria-label="The recording of an electric piano, with a light for each grain that starts"></canvas>
 <div class="rings">
 <div class="ring" data-name="SIZE" data-min="15" data-max="900" data-start="160" data-curve="2.4" data-unit="ms"></div>
 <div class="ring" data-name="DENSITY" data-min="0.4" data-max="24" data-start="4" data-curve="2.4" data-unit="x"></div>
 <div class="ring" data-name="POSITION" data-min="0" data-max="2000" data-start="200" data-curve="2" data-unit="ms"></div>
 <div class="ring gold" data-name="TEXTURE" data-min="0" data-max="100" data-start="0" data-curve="1" data-unit="%"></div>
-<button type="button" class="button strong" id="sketch-play">Break the trumpet</button>
+<button type="button" class="button strong" id="sketch-play">Break the phrase</button>
 </div>
 <p class="note">A sketch of the idea, made for this page. Nebula itself is far smoother, and does much more.</p>
 </div>
@@ -82,7 +82,7 @@
 <div><h3>Few grains, short</h3><p>You hear each one. The sound becomes dots, dust, a stutter.</p><button type="button" class="play" data-sound="dots">Nebula, SIZE 45 ms, DENSITY ×&nbsp;0.8</button></div>
 <div><h3>Many grains, long</h3><p>They overlap until none can be told from the next. The sound becomes a cloud.</p><button type="button" class="play" data-sound="cloud">Nebula, SIZE 420 ms, DENSITY ×&nbsp;26</button></div>
 </div>
-<p><button type="button" class="play" data-sound="dry">The trumpet alone</button></p>
+<p><button type="button" class="play" data-sound="dry">The piano alone</button></p>
 </section>
 
 <section id="main">
@@ -217,8 +217,8 @@
 <section id="algorithms">
 <h2>The five algorithms</h2>
 <p class="lead">Without one, the granulator plays alone. With one, the grains get a behaviour. Choose it in ADV, in the ALGORITHM panel. Only one works at a time, and each keeps its settings while you try the others.</p>
-<p>Listen to the trumpet first, then to what they make of it.</p>
-<p><button type="button" class="play" data-sound="dry">The trumpet alone</button></p>
+<p>Listen to the electric piano first, then to what they make of it.</p>
+<p><button type="button" class="play" data-sound="dry">The piano alone</button></p>
 
 <article id="drift"><figure><img src="img/drift.webp" width="614" height="493" alt="DRIFT's panel: four currents of light" loading="lazy"></figure><div>
 <h3>DRIFT</h3><p class="line">Time stretches and tightens, while the pitch stays still.</p>
@@ -339,7 +339,7 @@
 <p class="lead">Six effects that come after the grains, the algorithm and PITCH, from left to right. Each has its own switch, and all are off in a new Nebula. The dry sound never goes through them.</p>
 <figure class="wide"><img src="img/fx.webp" width="2160" height="1080" alt="The FX view" loading="lazy"><figcaption>SPECTRAL is always open. Of the others, one is open and the rest wait as narrow panels: click one to open it.</figcaption></figure>
 <p>A violet dot beside FX, seen from the other views, means that at least one effect is on. In this view the LFOs are at the top right.</p>
-<p><button type="button" class="play" data-sound="dry">The trumpet alone</button></p>
+<p><button type="button" class="play" data-sound="dry">The piano alone</button></p>
 
 <article id="recast"><figure><img src="img/recast.webp" width="444" height="493" alt="The RECAST panel" loading="lazy"></figure><div>
 <h3>RECAST</h3><p class="line">Plays the notes of the sound again, in another matter.</p>
@@ -618,8 +618,8 @@
 </div>
 
 <footer><p>Made by ORBITAL SYSTEM. Nebula is free software under the GNU AGPLv3. <a href="https://github.com/aester-orbitalsystem/nebula-granular-fx">Source code</a> <a href="https://aester-orbitalsystem.github.io/nebula-feedback/">Feedback</a></p>
-<p>Trumpet from "Jazz Trumpet Loops Pack in F 90 bpm" by <a href="https://freesound.org/s/77711/">Mihai Sorohan</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, sped up a little and played through Nebula. Fonts: Inter and Gilda Display, SIL Open Font License.</p></footer>
-<script src="sound/trumpet.js"></script>
+<p>The electric piano was synthesised for this page and played through Nebula. Fonts: Inter and Gilda Display, SIL Open Font License.</p></footer>
+<script src="sound/piano.js"></script>
 <script src="manual.js"></script>
 </body>
 </html>

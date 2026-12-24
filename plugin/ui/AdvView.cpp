@@ -157,7 +157,7 @@ void GrainPanel::paint (juce::Graphics& g)
     light.draw (g, area);
 }
 
-PositionPanel::PositionPanel (NebulaProcessor& p, MenuLook& menuLook, const Reading& reading)
+PositionPanel::PositionPanel (NebulaProcessor& p, const Reading& reading)
     : now (reading), scale (p.parameter (id::position)),
       position ("POSITION", p.parameter (id::position), inMs, panelKnob),
       range ("RANGE", p.parameter (id::range), inMs, panelKnob),
@@ -165,9 +165,9 @@ PositionPanel::PositionPanel (NebulaProcessor& p, MenuLook& menuLook, const Read
       stretch ("STRETCH", p.parameter (id::stretch), inPercent, panelKnob),
       stretchTime ("RETURN", p.parameter (id::stretchTime), inMs, panelKnob),
       memory ("MEMORY", p.parameter (id::memory), inPercent, panelKnob),
-      freeze ("FREEZE", p.parameter (id::freezeMode), menuLook),
-      freezeStart ("START", p.parameter (id::freezeStart), menuLook),
-      freezeLength ("LENGTH", p.parameter (id::freezeLength), menuLook)
+      freeze ("FREEZE", p.parameter (id::freezeMode)),
+      freezeStart ("START", p.parameter (id::freezeStart)),
+      freezeLength ("LENGTH", p.parameter (id::freezeLength))
 {
     setTitle ("POSITION");
     position.setSyncedParameter (p.parameter (id::positionNote));
@@ -432,9 +432,9 @@ void SpatialPanel::paint (juce::Graphics& g)
     light.draw (g, spatialPicture);
 }
 
-AdvView::AdvView (NebulaProcessor& p, MenuLook& menuLook, LfoLinks& links)
-    : processor (p), grain (p, reading), position (p, menuLook, reading),
-      algorithm (p, menuLook, reading), modulation (p, menuLook, links), spatial (p, reading)
+AdvView::AdvView (NebulaProcessor& p, LfoLinks& links)
+    : processor (p), grain (p, reading), position (p, reading),
+      algorithm (p, reading), modulation (p, links), spatial (p, reading)
 {
     for (auto* c : std::initializer_list<juce::Component*> { &grain, &position, &algorithm, &modulation, &spatial })
         addAndMakeVisible (c);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LfoLinks.h"
+#include "Menu.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 

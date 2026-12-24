@@ -13,7 +13,7 @@ namespace nebula::ui
 {
 
 // The plugin's window. Everything inside is laid out at 1440 x 720 and scaled to the window.
-class NebulaEditor final : public juce::AudioProcessorEditor, public KeyboardUser, private juce::Timer, private juce::ChangeListener
+class NebulaEditor final : public juce::AudioProcessorEditor, public KeyboardUser, public MenuWindow, private juce::Timer, private juce::ChangeListener
 {
 public:
     explicit NebulaEditor (NebulaProcessor&, const juce::File& presetsFolder = PresetLibrary::defaultFolder());
@@ -50,11 +50,11 @@ private:
     struct HoverListener final : juce::MouseListener
     {
         explicit HoverListener (NebulaEditor& e) : editor (e) {}
-        void mouseEnter (const juce::MouseEvent& e) override { editor.showHintOf (controlAt (*e.eventComponent, e.getPosition())); }
+        void mouseEnter (const juce::MouseEvent& e) override { editor.pointAt (controlAt (*e.eventComponent, e.getPosition())); }
         void mouseMove (const juce::MouseEvent& e) override { mouseEnter (e); }
         void mouseDrag (const juce::MouseEvent& e) override { if (! editor.links.carry.has_value()) mouseEnter (e); }
         void mouseUp (const juce::MouseEvent& e) override { mouseDrag (e); }
-        void mouseExit (const juce::MouseEvent&) override { editor.showHintOf (nullptr); }
+        void mouseExit (const juce::MouseEvent&) override { editor.pointAt (nullptr); }
         NebulaEditor& editor;
     };
 
@@ -75,13 +75,13 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override { showUpdates(); }
     void showSettings();
     void updateHint();
+    void pointAt (const juce::Component*);   // the mouse is on this control, or beside them all
     void applyFade();
     void timerCallback() override;
 
     NebulaProcessor& processor;
     juce::SharedResourcePointer<Typefaces> typefaces;
-    MenuLook menuLook;
-    LfoLinks links { processor, menuLook };
+    LfoLinks links { processor };
     NebulaView nebula;         // not scaled, because it draws at the screen's own resolution. Everything lies on it.
     Header header;
     MainView main;
@@ -100,6 +100,7 @@ private:
     const juce::Component* held = nullptr;  // the view or the waiting effect that an LFO is being held over, and since when
     double heldSince = 0.0;
     HoverListener hover { *this };
+    double leftControl = 0.0;   // when the mouse left the control whose hint is shown; 0 while it is there
     juce::String carryHint, hoverHint, menuHint;
     juce::ParameterAttachment sync;
     View view = View::main;

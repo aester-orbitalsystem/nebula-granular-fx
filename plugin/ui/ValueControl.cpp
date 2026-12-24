@@ -47,12 +47,42 @@ static std::unique_ptr<juce::HostProvidedContextMenu> hostMenuFor (juce::Compone
     return host != nullptr ? host->getContextMenuForParameter (&parameter) : nullptr;
 }
 
+static MenuItems itemsOf (const juce::PopupMenu& menu)
+{
+    MenuItems items;
+    for (juce::PopupMenu::MenuItemIterator i { menu }; i.next();)
+    {
+        const auto& item = i.getItem();
+        if (item.isSeparator)
+            items.push_back (MenuItem::line());
+        else if (item.isSectionHeader)
+            items.push_back (MenuItem::header (item.text));
+        else
+            items.push_back ({ .text = item.text, .action = item.action, .ticked = item.isTicked, .enabled = item.isEnabled,
+                               .more = item.subMenu != nullptr ? itemsOf (*item.subMenu) : MenuItems {} });
+    }
+    return items;
+}
+
+// What the host offers for a parameter, or one item that opens the host's own menu when it does not say what is in it.
+static MenuItems hostItems (juce::Component& component, juce::RangedAudioParameter& parameter)
+{
+    const std::shared_ptr<juce::HostProvidedContextMenu> host = hostMenuFor (component, parameter);
+    if (host == nullptr)
+        return {};
+    auto items = itemsOf (host->getEquivalentPopupMenu());
+    if (std::none_of (items.begin(), items.end(), [] (const MenuItem& item) { return item.kind == MenuItem::Kind::choice; }))
+        items = { { .text = "DAW menu", .action = [host, place = component.findParentComponentOfClass<juce::AudioProcessorEditor>()->getMouseXYRelative()] { host->showNativeMenu (place); } } };
+    return items;
+}
+
 bool showHostMenu (juce::Component& component, juce::RangedAudioParameter& parameter)
 {
-    const auto menu = hostMenuFor (component, parameter);
-    if (menu == nullptr)
+    auto* menu = Menu::of (component);
+    auto items = hostItems (component, parameter);
+    if (menu == nullptr || items.empty())
         return false;
-    menu->showNativeMenu (component.findParentComponentOfClass<juce::AudioProcessorEditor>()->getMouseXYRelative());
+    menu->openAtMouse (component, std::move (items));
     return true;
 }
 
@@ -284,30 +314,29 @@ void ValueControl::showMenu()
         showHostMenu (*this, parameter());
         return;
     }
-    juce::PopupMenu menu;
-    menu.setLookAndFeel (&links->menuLook);
+    auto* menu = Menu::of (*this);
+    if (menu == nullptr)
+        return;
+    MenuItems items;
     for (int lfo = 0; lfo < numLfos; ++lfo)
     {
         const LfoLinks::Link l { lfo, target };
         const auto amount = links->amount (l);
         const auto name = " LFO " + juce::String (lfo + 1);
-        juce::PopupMenu::Item item { amount.has_value() ? "Remove" + name + " (" + shownAmount (*amount) + ")" : "Move with" + name };
-        item.setColour (link::colourOf (lfo));
-        item.action = [safe = juce::Component::SafePointer<ValueControl> { this }, l, isLinked = amount.has_value()]
-        {
-            if (safe != nullptr)
-                isLinked ? safe->links->remove (l) : safe->links->drop (l);
-        };
-        menu.addItem (std::move (item));
+        items.push_back ({ .text = amount.has_value() ? "Remove" + name + " (" + shownAmount (*amount) + ")" : "Move with" + name,
+                           .action = [safe = juce::Component::SafePointer<ValueControl> { this }, l, isLinked = amount.has_value()]
+                           {
+                               if (safe != nullptr)
+                                   isLinked ? safe->links->remove (l) : safe->links->drop (l);
+                           },
+                           .colour = link::colourOf (lfo) });
     }
-    if (const auto host = hostMenuFor (*this, parameter()))
+    if (auto theirs = hostItems (*this, parameter()); ! theirs.empty())
     {
-        const auto theirs = host->getEquivalentPopupMenu();
-        menu.addSeparator();
-        for (juce::PopupMenu::MenuItemIterator i { theirs }; i.next();)
-            menu.addItem (i.getItem());
+        items.push_back (MenuItem::line());
+        items.insert (items.end(), theirs.begin(), theirs.end());
     }
-    menu.showMenuAsync (juce::PopupMenu::Options {}.withMousePosition());
+    menu->openAtMouse (*this, std::move (items));
 }
 
 // The end of the arc follows the mouse. The dot counts how far the mouse goes.
@@ -422,7 +451,6 @@ void ValueControl::startTyping (bool withKeys)
         field->setTitle (getTitle());
         field->setComponentID ("typed");
         field->setInputRestrictions (16);
-        field->setPopupMenuEnabled (false);
         // These come a moment after the key or the click, when the field may be closed already.
         field->onReturnKey = [this] { takeTyped(); };
         field->onEscapeKey = [this] { stopTyping(); };

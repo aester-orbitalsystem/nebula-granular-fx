@@ -5,14 +5,14 @@
 namespace nebula::ui
 {
 
-AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, MenuLook& menuLook, const Reading& reading)
-    : type ("TYPE", p.parameter (id::algorithm), menuLook),
+AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, const Reading& reading)
+    : type ("TYPE", p.parameter (id::algorithm)),
       reverse ("REVERSE", p.parameter (id::driftReverse)),
       reach ("REACH", p.parameter (id::driftReach), inMs, panelKnob),
       rate ("RATE", p.parameter (id::driftRate), inHz, panelKnob),
       wander ("WANDER", p.parameter (id::driftWander), inPercent, panelKnob),
-      resonance ("RESONANCE", p.parameter (id::orbitResonance), menuLook),
-      play ("PLAY", p.parameter (id::orbitPlay), menuLook),
+      resonance ("RESONANCE", p.parameter (id::orbitResonance)),
+      play ("PLAY", p.parameter (id::orbitPlay)),
       radius ("RADIUS", p.parameter (id::orbitRadius), inPercent, panelKnob),
       orbitRate ("RATE", p.parameter (id::orbitRate), inHz, panelKnob),
       gap ("GAP", p.parameter (id::orbitGap), inMs, panelKnob),

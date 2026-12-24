@@ -19,7 +19,7 @@ ModulationPanel::Lfo::Lfo (NebulaProcessor& p, int number, LfoLinks& links, bool
     depth.setResetValue (1.0f);
 }
 
-ModulationPanel::ModulationPanel (NebulaProcessor& p, MenuLook&, LfoLinks& l, bool isWide)
+ModulationPanel::ModulationPanel (NebulaProcessor& p, LfoLinks& l, bool isWide)
     : tabs (l), processor (p), links (l), wide (isWide), lfos { Lfo { p, 1, l, isWide }, Lfo { p, 2, l, isWide } }, list (l, isWide)
 {
     setTitle ("MODULATION");

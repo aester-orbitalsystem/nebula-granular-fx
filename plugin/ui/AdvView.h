@@ -55,7 +55,7 @@ private:
 class PositionPanel final : public juce::Component
 {
 public:
-    PositionPanel (NebulaProcessor&, MenuLook& menuLook, const Reading&);
+    PositionPanel (NebulaProcessor&, const Reading&);
     void setSynced (bool);
     void showTexture (double range, double added, double secondsPerQuarter);   // what it adds to RANGE, in seconds
     void showModulation (const Modulation&, const MovedTargets&);
@@ -101,7 +101,7 @@ private:
 class AdvView final : public juce::Component
 {
 public:
-    AdvView (NebulaProcessor&, MenuLook& menuLook, LfoLinks&);
+    AdvView (NebulaProcessor&, LfoLinks&);
     ~AdvView() override;
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);

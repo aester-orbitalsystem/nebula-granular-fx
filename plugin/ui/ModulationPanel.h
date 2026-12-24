@@ -13,7 +13,7 @@ namespace nebula::ui
 class ModulationPanel final : public juce::Component
 {
 public:
-    ModulationPanel (NebulaProcessor&, MenuLook& menuLook, LfoLinks&, bool isWide = false);
+    ModulationPanel (NebulaProcessor&, LfoLinks&, bool isWide = false);
     void setSynced (bool);
     void showLinks();
     void showList (bool);

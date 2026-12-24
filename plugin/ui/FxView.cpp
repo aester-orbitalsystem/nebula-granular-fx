@@ -55,8 +55,8 @@ void Effect::placeKnobs (float left, float cell)
     }
 }
 
-SpectralPanel::SpectralPanel (NebulaProcessor& p, MenuLook& menuLook)
-    : size ("FFT", p.parameter (id::siftSize), menuLook),
+SpectralPanel::SpectralPanel (NebulaProcessor& p)
+    : size ("FFT", p.parameter (id::siftSize)),
       siftAmount ("AMOUNT", p.parameter (id::siftAmount), inPercent, panelKnob),
       siftTilt ("TILT", p.parameter (id::siftTilt), inSignedPercent, centred (panelKnob)),
       smearAmount ("AMOUNT", p.parameter (id::smearAmount), inPercent, panelKnob),
@@ -257,9 +257,9 @@ void EffectPanel::Tile::paintButton (juce::Graphics& g, bool highlighted, bool)
     drawFocus (g, *this, area.reduced (2.0f), panelCorner);
 }
 
-RecastPanel::RecastPanel (NebulaProcessor& p, const LfoLinks& l, MenuLook& menuLook)
+RecastPanel::RecastPanel (NebulaProcessor& p, const LfoLinks& l)
     : EffectPanel (p, l, "RECAST", id::recastOn),
-      matter ("MATTER", p.parameter (id::recastMatter), menuLook),
+      matter ("MATTER", p.parameter (id::recastMatter)),
       amount ("AMOUNT", p.parameter (id::recastAmount), inPercent, panelKnob),
       notes ("NOTES", p.parameter (id::recastNotes), inWhole, panelKnob),
       bright ("BRIGHT", p.parameter (id::recastBright), inPercent, panelKnob)
@@ -450,8 +450,8 @@ void SinkPanel::drawPicture (juce::Graphics& g, juce::Rectangle<float> area, Loo
     g.fillEllipse (juce::Rectangle<float> { 9.0f, 9.0f }.withCentre ({ area.getX() + place * area.getWidth(), heightOf (pathAt (place)) }));
 }
 
-FxView::FxView (NebulaProcessor& p, MenuLook& menuLook, LfoLinks& links)
-    : processor (p), recast (p, links, menuLook), spectral (p, menuLook), comb (p, links), sink (p, links), modulation (p, menuLook, links, true)
+FxView::FxView (NebulaProcessor& p, LfoLinks& links)
+    : processor (p), recast (p, links), spectral (p), comb (p, links), sink (p, links), modulation (p, links, true)
 {
     addAndMakeVisible (spectral);
     for (auto* effect : effects)

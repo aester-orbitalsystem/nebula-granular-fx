@@ -286,10 +286,8 @@ void LevelBar::paint (juce::Graphics& g)
     drawFocus (g, *this, juce::Rectangle<float> { 24.0f, travel + 20.0f }.withCentre ({ centre, 0.5f * (top + bottom) }), 6.0f);
 }
 
-static juce::Font choiceFont() { return textFont (16.0f, 0.05f); }
-
-ChoiceBox::ChoiceBox (const juce::String& title, juce::RangedAudioParameter& p, MenuLook& menuLook)
-    : Button (title), parameter (p), look (menuLook), attachment (p, [this] (float)
+ChoiceBox::ChoiceBox (const juce::String& title, juce::RangedAudioParameter& p)
+    : Button (title), parameter (p), attachment (p, [this] (float)
       {
           repaint();
           setDescription (parameter.getCurrentValueAsText());
@@ -313,43 +311,37 @@ void ChoiceBox::mouseDown (const juce::MouseEvent& e)
 
 void ChoiceBox::clicked (const juce::ModifierKeys&)
 {
-    juce::PopupMenu menu;
-    menu.setLookAndFeel (&look);
+    auto* menu = Menu::of (*this);
+    if (menu == nullptr)
+        return;
     const auto names = parameter.getAllValueStrings();
     const int current = juce::roundToInt (value());
+    MenuItems items;
     for (int i = 0; i < names.size(); ++i)
-    {
-        juce::PopupMenu::Item item { names[i] };
-        item.setID (i + 1).setTicked (i == current);
-        item.customCallback = new MenuLook::ItemHint { hintForChoice (parameter.getParameterID(), i) };
-        menu.addItem (std::move (item));
-    }
-    menu.showMenuAsync (juce::PopupMenu::Options {}.withTargetComponent (this).withMinimumWidth (getScreenBounds().getWidth()),
-                        [safe = juce::Component::SafePointer<ChoiceBox> { this }] (int result)
-                        {
-                            if (safe == nullptr)
-                                return;
-                            juce::NullCheckedInvocation::invoke (safe->look.onHint, juce::String {});
-                            if (result > 0)
-                                safe->attachment.setValueAsCompleteGesture (static_cast<float> (result - 1));
-                        });
+        items.push_back ({ .text = names[i].toUpperCase(),
+                           .action = [safe = SafePointer<ChoiceBox> { this }, i] { if (safe != nullptr) safe->attachment.setValueAsCompleteGesture (static_cast<float> (i)); },
+                           .hint = hintForChoice (parameter.getParameterID(), i),
+                           .ticked = i == current });
+    menu->openUnder (*this, std::move (items));
 }
 
-juce::Rectangle<float> ChoiceBox::textArea() const { return getLocalBounds().toFloat().withTrimmedLeft (13.0f).withTrimmedRight (24.0f); }
+juce::Rectangle<float> ChoiceBox::textArea() const { return getLocalBounds().toFloat().withTrimmedLeft (static_cast<float> (Menu::textInset)).withTrimmedRight (24.0f); }
 
 bool ChoiceBox::fits (const juce::String& choice) const
 {
-    return juce::GlyphArrangement::getStringWidth (choiceFont(), choice.toUpperCase()) <= textArea().getWidth();
+    return juce::GlyphArrangement::getStringWidth (Menu::font(), choice.toUpperCase()) <= textArea().getWidth();
 }
 
 void ChoiceBox::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
     const auto area = getLocalBounds().toFloat();
+    const auto* menu = Menu::of (*this);
+    const bool isOpen = menu != nullptr && menu->isOpenFor (*this);
     g.setColour (colour::field);
     g.fillRoundedRectangle (area, 6.0f);
-    g.setColour (highlighted ? colour::muted : colour::line);
+    g.setColour (isOpen ? colour::accent : highlighted ? colour::muted : colour::line);
     g.drawRoundedRectangle (area.reduced (0.5f), 6.0f, 1.0f);
-    drawText (g, parameter.getCurrentValueAsText().toUpperCase(), choiceFont(), colour::ink, textArea(), juce::Justification::centredLeft);
+    drawText (g, parameter.getCurrentValueAsText().toUpperCase(), Menu::font(), colour::ink, textArea(), juce::Justification::centredLeft);
     juce::Path arrow;
     arrow.startNewSubPath (area.getRight() - 22.0f, area.getCentreY() - 2.0f);
     arrow.lineTo (area.getRight() - 17.5f, area.getCentreY() + 2.5f);
@@ -391,6 +383,15 @@ int NavButton::bestWidth() const
     return juce::roundToInt (juce::GlyphArrangement::getStringWidth (textFont (16.0f, 0.09f), getName())) + 40;
 }
 
+void NavButton::joinTo (NavButton& right)
+{
+    const int middle = (getRight() + right.getX()) / 2;
+    joinedRight = middle - getRight();
+    right.joinedLeft = right.getX() - middle;
+    setBounds (getBounds().withRight (middle));
+    right.setBounds (right.getBounds().withLeft (middle));
+}
+
 void NavButton::setMark (bool isMarked)
 {
     if (std::exchange (marked, isMarked) != isMarked)
@@ -406,12 +407,12 @@ void NavButton::setHeld (float amount, juce::Colour c)
 
 void NavButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
-    const auto area = getLocalBounds().toFloat();
+    const auto area = getLocalBounds().withTrimmedLeft (joinedLeft).withTrimmedRight (joinedRight).toFloat();
     const bool on = getToggleState();
     drawText (g, getName(), textFont (16.0f, 0.09f), on ? juce::Colour { 0xfff4effc } : brighterWhen (highlighted, colour::muted), area);
     if (marked)
     {
-        const float right = 0.5f * (area.getWidth() + juce::GlyphArrangement::getStringWidth (textFont (16.0f, 0.09f), getName()));
+        const float right = area.getCentreX() + 0.5f * juce::GlyphArrangement::getStringWidth (textFont (16.0f, 0.09f), getName());
         g.setColour (colour::accent);
         g.fillEllipse (juce::Rectangle<float> { 6.0f, 6.0f }.withCentre ({ right + 6.0f, area.getCentreY() - 8.0f }));
     }
@@ -791,21 +792,43 @@ void EffectSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
 
 SettingsButton::SettingsButton() : PushButton ("Settings") {}
 
+bool SettingsButton::isOpen() const
+{
+    const auto* menu = Menu::of (*this);
+    return menu != nullptr && menu->isOpenFor (*this);
+}
+
+void SettingsButton::advance (float seconds)
+{
+    constexpr float eighth = juce::MathConstants<float>::pi / 4.0f;   // from one tooth to the next
+    const float wanted = isOpen() ? 2.0f * eighth : isOver() ? 0.5f * eighth : 0.0f;
+    const float step = (wanted - turned) * (1.0f - std::exp (-seconds / 0.07f));
+    if (std::abs (wanted - turned) < 0.002f)
+        turned = wanted;
+    else
+        turned += step;
+    if (std::abs (step) > 0.0f)
+        repaint();
+}
+
 void SettingsButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
     const auto area = getLocalBounds().toFloat();
     const auto icon = area.withSizeKeepingCentre (25.0f, 25.0f);
-    g.setColour (brighterWhen (highlighted, colour::ink));
+    const bool open = isOpen();
+    g.setColour (open ? colour::accent : highlighted ? colour::ink : colour::muted);
     const float unit = icon.getWidth() / 24.0f;
     g.drawEllipse (juce::Rectangle<float> { 13.6f * unit, 13.6f * unit }.withCentre (icon.getCentre()), 1.7f * unit);
     juce::Path teeth;
     for (int i = 0; i < 8; ++i)
     {
-        const float angle = static_cast<float> (i) * juce::MathConstants<float>::pi / 4.0f;
+        const float angle = static_cast<float> (i) * juce::MathConstants<float>::pi / 4.0f + turned;
         teeth.startNewSubPath (icon.getCentre().getPointOnCircumference (7.4f * unit, angle));
         teeth.lineTo (icon.getCentre().getPointOnCircumference (10.6f * unit, angle));
     }
     g.strokePath (teeth, juce::PathStrokeType { 2.6f * unit });
+    if (open)   // as under the open tab
+        g.fillRect (area.reduced (4.0f, 0.0f).withTop (area.getBottom() - 4.0f).withHeight (3.0f));
     drawFocus (g, *this, area, 6.0f);
 }
 

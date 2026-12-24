@@ -68,8 +68,8 @@ private:
     float solid = 0.0f;
     Setup setup;
     int framesPerSecond = 0;
-    BoxButton report { "REPORT A PROBLEM", true }, idea { "SHARE AN IDEA" }, copyDetails { "COPY THESE DETAILS" };
-    Link project { "GITHUB" }, manual { "MANUAL" }, licences { "LICENCES" };
+    BoxButton manual { "OPEN THE MANUAL", true }, report { "REPORT A PROBLEM" }, idea { "SHARE AN IDEA" }, copyDetails { "COPY THESE DETAILS" };
+    Link project { "GITHUB" }, licences { "LICENCES" };
     Notice notice;
     juce::String newVersion;
     Check versions { "LOOK FOR NEW VERSIONS" };

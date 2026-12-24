@@ -1,5 +1,5 @@
 ; The Windows installer. See installer/build.sh.
-; Needs: VERSION (0.1.0-alpha.1), VERSION_NUMBER (0.1.0.1), PLUGIN (the Nebula.vst3 folder), LICENCES, OUTPUT.
+; Needs: VERSION (0.1.0-alpha.1), VERSION_NUMBER (0.1.0.1), PLUGIN (the Nebula.vst3 folder), LICENCES, MANUAL (its folder), OUTPUT.
 Unicode true
 Target amd64-unicode
 SetCompressor /SOLID lzma
@@ -50,8 +50,8 @@ VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
 
 LangString WelcomeText ${LANG_ENGLISH} "This installs Nebula, a granular audio effect, as a 64-bit VST3 plugin.$\r$\n$\r$\nClose your DAW first.$\r$\n$\r$\nThis is an alpha version. Its sound and settings can still change, so keep a copy of the projects that matter to you."
 LangString WelcomeText ${LANG_FRENCH} "Ce programme installe Nebula, un effet audio granulaire, en plugin VST3 64 bits.$\r$\n$\r$\nFermez d'abord votre DAW.$\r$\n$\r$\nCeci est une version alpha. Le son et les réglages peuvent encore changer : gardez une copie des projets qui comptent pour vous."
-LangString FinishText ${LANG_ENGLISH} "Nebula is installed. Open your DAW and rescan your plugins. Nebula is listed as an effect by ${PUBLISHER}."
-LangString FinishText ${LANG_FRENCH} "Nebula est installé. Ouvrez votre DAW et relancez la recherche de plugins. Nebula y figure parmi les effets, sous ${PUBLISHER}."
+LangString FinishText ${LANG_ENGLISH} "Nebula is installed. Open your DAW and rescan your plugins. Nebula is listed as an effect by ${PUBLISHER}.$\r$\n$\r$\nIts manual is in the Start menu, under Nebula manual, and behind the logo in the plugin."
+LangString FinishText ${LANG_FRENCH} "Nebula est installé. Ouvrez votre DAW et relancez la recherche de plugins. Nebula y figure parmi les effets, sous ${PUBLISHER}.$\r$\n$\r$\nSon manuel, en anglais, est dans le menu Démarrer, sous Nebula manual, et derrière le logo du plugin."
 LangString NeedsWindows10 ${LANG_ENGLISH} "Nebula needs 64-bit Windows 10 or later."
 LangString NeedsWindows10 ${LANG_FRENCH} "Nebula demande Windows 10 64 bits ou plus récent."
 LangString InUse ${LANG_ENGLISH} "Nebula is in use. Close your DAW, then try again."
@@ -102,6 +102,11 @@ Section "Nebula"
   SetOutPath "$INSTDIR"
   File "${LICENCES}/LICENSE.txt"
   File "${LICENCES}/THIRD-PARTY-NOTICES.txt"
+  RMDir /r "$INSTDIR\Manual"   ; an older one
+  SetOutPath "$INSTDIR\Manual"
+  File /r "${MANUAL}/*"
+  SetOutPath "$INSTDIR"
+  CreateShortcut "$SMPROGRAMS\Nebula manual.lnk" "$INSTDIR\Manual\index.html"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "Nebula"
@@ -128,6 +133,8 @@ Section "Uninstall"
   RMDir "$COMMONFILES64\VST3\Nebula.vst3"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
+  RMDir /r "$INSTDIR\Manual"
+  Delete "$SMPROGRAMS\Nebula manual.lnk"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   RMDir "$PROGRAMFILES64\${PUBLISHER}"

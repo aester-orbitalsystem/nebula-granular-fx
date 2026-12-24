@@ -134,12 +134,13 @@ jobs:
           $setup = Start-Process (Get-Item release\*-Setup.exe) /S -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "The installer ended with $($setup.ExitCode)" }
           if ((Get-FileHash "$installed\$binary").Hash -ne (Get-FileHash "plugin-built\Nebula.vst3\$binary").Hash) { throw "The installed plugin is not the one that was built" }
+          if (-not (Test-Path "$folder\Manual\index.html")) { throw "The manual is missing" }
           if (-not (Test-Path $key)) { throw "Nebula is missing from the installed apps" }
 
           # _?= keeps the uninstaller in place, so that Windows can wait for it. It then cannot delete itself.
           $remove = Start-Process "$folder\Uninstall.exe" "/S _?=$folder" -Wait -PassThru
           if ($remove.ExitCode -ne 0) { throw "The uninstaller ended with $($remove.ExitCode)" }
-          if ((Test-Path $installed) -or (Test-Path $key)) { throw "The uninstaller left something behind" }
+          if ((Test-Path $installed) -or (Test-Path $key) -or (Test-Path "$folder\Manual")) { throw "The uninstaller left something behind" }
 
   draft:
     name: Prepare the draft release

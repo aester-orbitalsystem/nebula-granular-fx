@@ -70,9 +70,10 @@ int main (int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::puts ("nebula-preview sound.wav [seconds] [adv|fx|presets|save] [silent] [reopen=seconds] [software] [parameter=value ...]\n"
+        std::puts ("nebula-preview sound.wav [seconds] [adv|fx|presets|save] [silent] [reopen=seconds] [software] [scale=percent] [about] [parameter=value ...]\n"
                    "presets and save open the list of presets and the form that saves one.\n"
                    "silent never starts the sound, as in a host that waits. reopen makes the window's content again after that time.\n"
+                   "scale sets the size of the window, up to 200, for pictures. about opens the panel behind the logo.\n"
                    "software draws the controls without Direct2D, which Wine needs.\n"
                    "Values are as shown in a DAW, for example size=500 freeze=On lfo1Target=Mix, or \"preset=Three Moons\".");
         return 1;
@@ -85,9 +86,9 @@ int main (int argc, char** argv)
         std::printf ("Cannot play %s\n", argv[1]);
         return 1;
     }
-    int seconds = 0, reopen = 0;
+    int seconds = 0, reopen = 0, scale = 0;
     auto view = nebula::ui::View::main;
-    bool silent = false, software = false, presets = false, saving = false;
+    bool silent = false, software = false, presets = false, saving = false, about = false;
     for (int i = 2; i < argc; ++i)
     {
         const auto argument = juce::String::fromUTF8 (argv[i]);
@@ -103,6 +104,10 @@ int main (int argc, char** argv)
             silent = true;
         else if (argument.startsWith ("reopen="))
             reopen = argument.fromFirstOccurrenceOf ("=", false, false).getIntValue();
+        else if (argument.startsWith ("scale="))
+            scale = argument.fromFirstOccurrenceOf ("=", false, false).getIntValue();
+        else if (argument == "about")
+            about = true;
         else if (argument == "software")
             software = true;
         else if (argument.startsWith ("preset="))
@@ -124,7 +129,11 @@ int main (int argc, char** argv)
     }
     Preview window (processor);
     auto& editor = *dynamic_cast<nebula::ui::NebulaEditor*> (window.getContentComponent());
+    if (scale > 0)
+        editor.setWindowPercent (scale);
     editor.showView (view);
+    if (about)
+        editor.showAbout (true);
     if (presets)
         editor.showBrowser (true, saving);
     if (auto* peer = window.getPeer(); software && peer != nullptr)

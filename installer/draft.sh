@@ -6,6 +6,14 @@
 # version of the notes: when someone has edited it on GitHub, it stays.
 set -eu
 tag="v$1"
+
+# The plugin's button opens this page, in this version and in every later one. No release without it.
+manual=https://aester-orbitalsystem.github.io/nebula-granular-fx/manual/
+if ! curl -fsSL --retry 5 --retry-delay 20 --retry-all-errors "$manual" | grep -q '<title>The Nebula manual</title>'; then
+    echo "$manual does not show the manual. In the repository's settings, under Pages, choose the branch main and the folder /docs, wait for the page, then run this job again." >&2
+    exit 1
+fi
+
 notes="$(dirname "$0")/../docs/release-notes-$1.md"
 
 if draft="$(gh release view "$tag" --json isDraft --jq .isDraft 2> /dev/null)"; then

@@ -1370,12 +1370,13 @@ TEST_CASE ("the version panel copies what it shows, and opens the pages")
     press ("copy these details");
     CHECK (copied.contains ("Audio: 48 kHz, 480 samples"));
     CHECK (dynamic_cast<juce::Button&> (w.control ("copy these details")).getButtonText() == "COPIED");
-    for (const char* id : { "report a problem", "share an idea", "github", "manual", "licences" })
+    for (const char* id : { "open the manual", "report a problem", "share an idea", "github", "licences" })
         press (id);
     REQUIRE (opened.size() == 5);
-    CHECK (opened[0].contains ("/nebula-feedback/#problem"));
-    CHECK (opened[1].contains ("/nebula-feedback/#idea"));
-    for (int i = 2; i < 5; ++i)
+    CHECK (opened[0] == "https://aester-orbitalsystem.github.io/nebula-granular-fx/manual/");
+    CHECK (opened[1].contains ("/nebula-feedback/#problem"));
+    CHECK (opened[2].contains ("/nebula-feedback/#idea"));
+    for (int i = 3; i < 5; ++i)
         CHECK (opened[i].startsWith ("https://github.com/aester-orbitalsystem/nebula-granular-fx"));
     CHECK (panel.isVisible());
 }

@@ -56,7 +56,7 @@ juce::URL problemForm (const Setup& setup)
 
 juce::URL ideaForm() { return feedbackPage ("idea", { { "version", pluginVersion() } }); }
 juce::URL projectPage() { return juce::URL { project }; }
-juce::URL manualPage() { return juce::URL { juce::String { project } + "/blob/main/docs/manual.md" }; }
+juce::URL manualPage() { return juce::URL { "https://aester-orbitalsystem.github.io/nebula-granular-fx/manual/" }; }
 juce::URL licencesPage() { return juce::URL { juce::String { project } + "#licence" }; }   // the README's list, with every link
 
 juce::URL releasePage (const juce::String& version) { return juce::URL { juce::String { project } + "/releases/tag/v" + version }; }

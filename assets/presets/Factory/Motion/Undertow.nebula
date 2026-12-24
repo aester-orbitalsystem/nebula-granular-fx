@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "Undertow",
+  "tags": ["PADS", "TEXTURES"],
+  "description": "Deep and heavy, one octave down",
   "values": {
     "size": 500,
     "density": 18,

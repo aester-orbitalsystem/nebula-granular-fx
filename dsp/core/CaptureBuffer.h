@@ -27,6 +27,19 @@ public:
         std::fill (right.begin(), right.end(), 0.0f);
     }
 
+    // Clears the times from "from" up to, but not including, "to".
+    void clear (std::int64_t from, std::int64_t to)
+    {
+        while (from < to)
+        {
+            const auto i = index (from);
+            const auto n = std::min (static_cast<std::size_t> (to - from), left.size() - i);
+            std::fill_n (left.data() + i, n, 0.0f);
+            std::fill_n (right.data() + i, n, 0.0f);
+            from += static_cast<std::int64_t> (n);
+        }
+    }
+
     std::int64_t capacity() const { return mask + 1; }
 
     void write (std::int64_t time, float l, float r)

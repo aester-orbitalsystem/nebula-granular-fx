@@ -25,6 +25,7 @@ inline const juce::Colour accentFill { 0xff33214f };
 inline const juce::Colour ring { 0xff2a2536 };        // of a knob and of MIX
 inline const juce::Colour ringLow { 0xfff4eeff };     // their value near zero, which turns into accent
 inline const juce::Colour focus { 0xffd9bdff };
+inline const juce::Colour texture { 0xffe9b872 };     // TEXTURE, and what it adds to other knobs. Nothing else has it.
 }
 
 // The fonts are built into the plugin. Each window holds a SharedResourcePointer to them, so they load once.

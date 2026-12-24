@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "Thin Air",
+  "tags": ["DRUMS", "GUITAR", "VOCALS"],
+  "description": "Light air around the dry sound",
   "values": {
     "size": 80,
     "density": 10,

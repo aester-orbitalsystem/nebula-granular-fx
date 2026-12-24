@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Ion Storm",
+  "tags": ["DRUMS"],
+  "description": "Electric dust from sharp attacks",
   "values": {
+    "monoLow": 40,
     "lfo1Target": "Size",
     "lfo1Shape": "Triangle",
     "lfo1Depth": 70,

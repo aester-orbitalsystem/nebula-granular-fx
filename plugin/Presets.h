@@ -22,15 +22,31 @@ struct Preset
     juce::NamedValueSet values;          // by parameter ID
     juce::File file;                     // only for a preset in the presets folder
     std::optional<LfoAmounts> connections = {};   // absent from the presets of alpha 1
+    juce::StringArray tags = {};         // what it works best on, from presetTags and in that order
+    juce::String description = {};       // one line, or nothing
+
+    static constexpr int longestDescription = 58;
 
     bool isFactory() const { return artist.isEmpty(); }
+    bool isInit() const { return isFactory() && name == "Init"; }
     bool isSameAs (const Preset& other) const { return name.equalsIgnoreCase (other.name) && artist.equalsIgnoreCase (other.artist); }
 
     juce::String toJson() const;
     static std::optional<Preset> fromJson (const juce::String&);
 };
 
-// Every parameter of MAIN and ADV except the FREEZE button, which is played by hand. Its mode is included.
+// The tags that a preset can have. Files store them by name, so never rename one.
+const juce::StringArray& presetTags();
+
+// Where a new Nebula starts: every setting at its default. It is not in the library.
+const Preset& initPreset();
+
+// TEXTURE started at 25 % and MONO LOW at OFF until 0.1.0-alpha.3. Presets and projects from then that do not name them
+// still count on it. This adds them to a project's state.
+void keepOldDefaults (juce::ValueTree& state);
+
+// Every parameter of MAIN, ADV and FX except the FREEZE button, which is played by hand, and BYPASS. FREEZE's mode is
+// included.
 bool belongsToPresets (const juce::RangedAudioParameter&);
 juce::var presetValue (const juce::RangedAudioParameter&);
 // All that the LFOs move in a preset, the old Target parameters included.

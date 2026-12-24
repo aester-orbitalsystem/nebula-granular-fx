@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Call and Orbit",
+  "tags": ["GUITAR", "VOCALS"],
+  "description": "Short phrases answered in time",
   "values": {
+    "monoLow": 40,
     "sync": true,
     "sizeNote": "1/4",
     "densityNote": "1/4",

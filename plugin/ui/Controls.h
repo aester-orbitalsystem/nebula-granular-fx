@@ -14,6 +14,7 @@ public:
         float diameter = 104.0f, valueSize = 17.0f, gap = 22.0f, nameSize = 16.0f;
         bool valueAlwaysVisible = false;
         bool fromCentre = false;   // the arc starts at the middle, for values below and above zero
+        bool isTexture = false;    // the arc has TEXTURE's own colour
     };
 
     Knob (const juce::String& title, juce::RangedAudioParameter&, Format, Style);
@@ -73,7 +74,7 @@ public:
     void paint (juce::Graphics&) override;
     juce::Rectangle<float> numberArea() const override;
 
-    static constexpr int width = 72, height = 610;
+    static constexpr int width = 72, height = 520;
 
 protected:
     float dragged (juce::Point<float> distance) const override;
@@ -220,6 +221,22 @@ class FreezeButton final : public PushButton
 public:
     explicit FreezeButton (juce::RangedAudioParameter&);
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+};
+
+// PANIC and BYPASS, in the lower corners of every view: a box with a sign, and the name below.
+class CornerButton final : public PushButton
+{
+public:
+    static constexpr int width = 80, height = 84;
+
+    CornerButton (const juce::String& name, const char* sign, float thickness, juce::RangedAudioParameter* = nullptr);
+    void setLight (float);   // of the box while it is not on, from 0 to 1
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    const char* const sign;
+    const float thickness;
+    float light = 0.0f;
 };
 
 // An on/off parameter as a box, to stand beside a ChoiceBox.

@@ -45,6 +45,7 @@ class GrainPanel final : public juce::Component
 public:
     explicit GrainPanel (NebulaProcessor&);
     void setSynced (bool);
+    void showTexture (float amount);   // what it adds to SPREAD and JITTER
     void showModulation (const Modulation&, const MovedTargets&);
     void advance (const Reading&);
     void resized() override;
@@ -66,6 +67,7 @@ class PositionPanel final : public juce::Component
 public:
     PositionPanel (NebulaProcessor&, MenuLook& menuLook);
     void setSynced (bool);
+    void showTexture (double range, double added, double secondsPerQuarter);   // what it adds to RANGE, in seconds
     void showModulation (const Modulation&, const MovedTargets&);
     void advance (const Reading&, bool rangeIsMoved);
     void resized() override;

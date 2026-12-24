@@ -77,6 +77,7 @@ TEST_CASE ("dragging a ring up moves its parameter in one gesture, and Shift is 
 {
     Window w;
     auto& p = w.processor.parameter (nebula::id::texture);
+    p.setValueNotifyingHost (p.getValueForText ("25"));
     Gestures gestures;
     p.addListener (&gestures);
     Window::drag (w.control ("texture"), { 70, 50 }, { 0, -300 });
@@ -500,10 +501,37 @@ TEST_CASE ("TEXTURE marks what it adds to SPREAD, JITTER and RANGE")
     set (w, nebula::id::spread, "20");
     set (w, nebula::id::range, "100");
     playSound (w, 0.1, 0.1f);
-    CHECK (w.value ("spread").live() == doctest::Approx (0.7));
-    CHECK (w.value ("jitter").live() == doctest::Approx (0.5));
+    w.editor->showModulation();
+    CHECK (w.value ("spread").added() == doctest::Approx (0.7));
+    CHECK (w.value ("jitter").added() == doctest::Approx (0.5));
     const auto& range = w.processor.parameter (nebula::id::range);
-    CHECK (range.convertFrom0to1 (w.value ("range").live()) == doctest::Approx (550).epsilon (0.01));   // 450 ms from TEXTURE
+    CHECK (range.convertFrom0to1 (w.value ("range").added()) == doctest::Approx (550).epsilon (0.01));   // 450 ms from TEXTURE
+    for (const char* id : { "spread", "jitter", "range" })
+        CHECK (w.value (id).live() < 0.0f);   // the violet mark is for LFOs
+    CHECK (w.control ("spread").getHelpText() == "Scatters the grains from left to right. TEXTURE adds 50 %");
+    CHECK (w.control ("jitter").getHelpText() == "Makes the grains uneven. TEXTURE adds 50 %");
+    CHECK (w.control ("range").getHelpText() == "Picks from a wider stretch of the past. TEXTURE adds 450 ms");
+    w.editor->showHintOf (&w.control ("range"));
+    const auto& header = dynamic_cast<Header&> (*w.control ("sync").getParentComponent());
+    CHECK (juce::GlyphArrangement::getStringWidth (Header::hintFont(), header.shownHint()) < header.hintArea().getWidth());
+
+    // An LFO's mark still shows the sum.
+    w.editor->lfoLinks().set ({ 0, nebula::ModTarget::spread }, 0.01f);
+    w.editor->showModulation();
+    CHECK (w.value ("spread").live() == doctest::Approx (0.7).epsilon (0.03));
+
+    // In SYNC it goes back by whole notes of DENSITY: two of 1/8, after the 1/4 of RANGE.
+    set (w, nebula::id::sync, "On");
+    set (w, nebula::id::rangeNote, "1/4");
+    set (w, nebula::id::densityNote, "1/8");
+    w.editor->showModulation();
+    const auto& notes = w.processor.parameter (nebula::id::rangeNote);
+    CHECK (w.value ("range").added() == doctest::Approx (notes.convertTo0to1 (notes.convertFrom0to1 (notes.getValueForText ("1/2")))).epsilon (0.01));
+
+    set (w, nebula::id::texture, "0");
+    w.editor->showModulation();
+    CHECK (w.value ("spread").added() < 0.0f);
+    CHECK (w.control ("spread").getHelpText() == hintFor ("spread"));
 }
 
 TEST_CASE ("the LFO tabs show one LFO at a time")
@@ -736,8 +764,11 @@ TEST_CASE ("the new settings are neutral in a new project, and SYNC gives RANGE 
     Window w;
     const auto s = w.processor.settings();
     CHECK ((s.spread == 0.0f && s.jitter == 0.0f && s.rangeMs == 0.0f && s.rangeNote.inQuarters (4.0) == 0.0 && s.roam == 0.0f));
-    CHECK ((s.width == 1.0f && s.pan == 0.0f && s.monoLowHz == 0.0f && s.inGain == 1.0f && s.outGain == 1.0f));
+    CHECK ((s.width == 1.0f && s.pan == 0.0f && s.monoLowHz == 40.0f && s.texture == 0.0f && s.inGain == 1.0f && s.outGain == 1.0f));
+    CHECK (w.value ("monoLow").text() == "40 Hz");
+    set (w, nebula::id::monoLow, "20");
     CHECK (w.value ("monoLow").text() == "OFF");
+    CHECK (w.processor.settings().monoLowHz == 0.0f);
     CHECK (w.value ("pan").text() == "C");
     set (w, nebula::id::pan, "-30");
     CHECK (w.value ("pan").text() == "L 30");
@@ -745,6 +776,44 @@ TEST_CASE ("the new settings are neutral in a new project, and SYNC gives RANGE 
     CHECK (w.value ("range").text() == "0");
     set (w, nebula::id::rangeNote, "1/4");
     CHECK (w.processor.settings().rangeNote.inQuarters (4.0) == doctest::Approx (1.0));
+}
+
+TEST_CASE ("PANIC and BYPASS stay in the lower corners of every view")
+{
+    Window w;
+    w.editor->setNebulaMode (NebulaMode::off);
+    w.editor->setWindowPercent (100);
+    w.editor->setVisible (true);
+    auto& panic = dynamic_cast<juce::Button&> (w.control ("panic"));
+    auto& bypass = dynamic_cast<juce::Button&> (w.control ("bypass"));
+    for (const auto view : { View::main, View::adv, View::fx })
+    {
+        w.editor->showView (view);
+        for (auto* button : { &panic, &bypass })
+            CHECK (w.editor->getComponentAt (w.editor->getLocalArea (button, button->getLocalBounds()).getCentre()) == button);
+    }
+    set (w, nebula::id::freeze, "On");
+    set (w, nebula::id::size, "432");
+    panic.onClick();
+    CHECK (w.shown (nebula::id::freeze) == "Off");
+    CHECK (w.shown (nebula::id::size) == "432");
+
+    // The button, the host's switch and the window agree.
+    CHECK (w.processor.getBypassParameter() == &w.processor.parameter (nebula::id::bypass));
+    bypass.setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.processor.isBypassed());
+    CHECK (bypass.getHelpText().startsWith ("Bypassed"));
+    auto& main = *w.control ("size").getParentComponent();
+    w.editor->showView (View::main);
+    for (int i = 0; i < 60; ++i)
+        w.editor->followSwitches (0.016f);
+    CHECK (main.getAlpha() == doctest::Approx (0.28f).epsilon (0.02));
+    CHECK (bypass.getParentComponent()->getAlpha() == 1.0f);
+    w.processor.getBypassParameter()->setValueNotifyingHost (0.0f);
+    CHECK_FALSE (bypass.getToggleState());
+    for (int i = 0; i < 60; ++i)
+        w.editor->followSwitches (0.016f);
+    CHECK (main.getAlpha() == 1.0f);
 }
 
 TEST_CASE ("both views lie on the nebula, which keeps its place")
@@ -1316,6 +1385,15 @@ TEST_CASE ("the views draw")
     };
     w.editor->setWindowPercent (100);
     save ("main");
+    for (const char* id : { "presets", "tag:PADS", "save" })
+    {
+        auto& button = dynamic_cast<juce::Button&> (w.control (id));
+        if (button.getClickingTogglesState())
+            button.setToggleState (true, juce::dontSendNotification);
+        juce::NullCheckedInvocation::invoke (button.onClick);
+        save ("presets-" + juce::String (id).fromLastOccurrenceOf (":", false, false));
+    }
+    dynamic_cast<juce::Button&> (w.control ("presets")).onClick();
     w.processor.parameter (nebula::id::lfo (1, "Target")).setValueNotifyingHost (0.4f);
     w.processor.parameter (nebula::id::lfo (2, "Shape")).setValueNotifyingHost (0.5f);
     w.editor->showView (View::adv);
@@ -1325,6 +1403,7 @@ TEST_CASE ("the views draw")
     set (w, nebula::id::range, "340");
     set (w, nebula::id::reverse, "20");
     set (w, nebula::id::lfo (2, "Target"), "Size");
+    set (w, nebula::id::texture, "40");
     playSound (w, 5.0, 0.3f);
     choose (w, "Drift");
     save ("adv-drift");
@@ -1361,6 +1440,13 @@ TEST_CASE ("the views draw")
         w.processor.parameter (*id).setValueNotifyingHost (place);
     w.editor->setWindowPercent (100);
     save ("main-range");
+    w.processor.getBypassParameter()->setValueNotifyingHost (1.0f);
+    for (int i = 0; i < 60; ++i)
+        w.editor->followSwitches (0.016f);
+    save ("main-bypassed");
+    w.processor.getBypassParameter()->setValueNotifyingHost (0.0f);
+    for (int i = 0; i < 60; ++i)
+        w.editor->followSwitches (0.016f);
     w.processor.setPlayConfigDetails (2, 2, 44100, 512);
     dynamic_cast<juce::Button&> (w.control ("about nebula")).onClick();
     save ("about");

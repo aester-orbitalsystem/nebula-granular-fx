@@ -31,11 +31,30 @@ public:
     {
         live.clear();
         held.clear();
-        state = State::following;
-        time = frozenAt = heldAt = missingFrom = missingTo = 0;
-        looping = false;
-        tail = tailLength = 0;
+        start();
     }
+
+    // The same, but the recording is cleared little by little, because all of it at once would take too long for the
+    // audio thread. Nothing may be read until clearMore() has returned false.
+    void startToClear()
+    {
+        start();
+        oldTo = 0;
+    }
+
+    // Call after writing numSamples. Returns whether something of the old recording is left.
+    bool clearMore (int numSamples)
+    {
+        const auto oldest = time - live.capacity();   // new sound has replaced what came before
+        const auto from = std::max (oldest, oldTo - static_cast<std::int64_t> (numSamples) * clearSpeed);
+        live.clear (from, oldTo);
+        held.clear (from, oldTo);
+        oldTo = from;
+        return oldTo > oldest;
+    }
+
+    // Samples until then, at least 1.
+    std::int64_t untilClear() const { return std::max<std::int64_t> (1, (oldTo - time + live.capacity() + clearSpeed) / (clearSpeed + 1)); }
 
     void write (float l, float r)
     {
@@ -166,6 +185,15 @@ public:
 
 private:
     static constexpr int catchUpSpeed = 128;
+    static constexpr int clearSpeed = 256;
+
+    void start()
+    {
+        state = State::following;
+        time = frozenAt = heldAt = missingFrom = missingTo = 0;
+        looping = false;
+        tail = tailLength = 0;
+    }
 
     // One frame of the repeated part. A pass begins with a crossfade from what followed the part.
     void repeat (float l, float r)
@@ -214,6 +242,7 @@ private:
     int tail = 0;                // those still to write
     bool tailRepeats = false;
     std::int64_t missingFrom = 0, missingTo = 0;
+    std::int64_t oldTo = 0;      // what clearMore() still has to clear ends here
 };
 
 } // namespace nebula

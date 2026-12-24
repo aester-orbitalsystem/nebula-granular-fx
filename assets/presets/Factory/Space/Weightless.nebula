@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Weightless",
+  "tags": ["VOCALS", "PADS", "TEXTURES"],
+  "description": "Floating pad with no attack left",
   "values": {
+    "monoLow": 40,
     "lfo1Target": "Pan",
     "lfo1Shape": "Sine",
     "lfo1Depth": 25,

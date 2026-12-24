@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Echo of a Bar",
+  "tags": ["DRUMS", "GUITAR"],
+  "description": "The last bar, fading behind the new one",
   "values": {
+    "monoLow": 40,
     "sync": true,
     "sizeNote": "1/4D",
     "densityNote": "1/8",

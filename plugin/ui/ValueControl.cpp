@@ -243,11 +243,21 @@ void ValueControl::endDrag()
         std::exchange (dragging, nullptr)->attachment.endGesture();
 }
 
+juce::String ValueControl::restingHint() const { return addedHint.isNotEmpty() ? addedHint : hintFor (first->parameter.getParameterID()); }
+
+void ValueControl::showAdded (float place, const juce::String& hint)
+{
+    if (std::abs (std::exchange (addedTo, place) - place) > 0.0f)
+        repaint();
+    if (std::exchange (addedHint, hint) != hint && ! hovered.has_value())
+        setHelpText (restingHint());
+}
+
 void ValueControl::setHovered (std::optional<Grip> grip)
 {
     if (std::exchange (hovered, grip) == grip)
         return;
-    setHelpText (grip.has_value() ? LfoLinks::hintFor ({ grip->lfo, target }, grip->isArc ? "Pull the arc" : "Drag up or down") : hintFor (first->parameter.getParameterID()));
+    setHelpText (grip.has_value() ? LfoLinks::hintFor ({ grip->lfo, target }, grip->isArc ? "Pull the arc" : "Drag up or down") : restingHint());
     setMouseCursor (! grip.has_value() ? juce::MouseCursor::NormalCursor : grip->isArc ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::UpDownResizeCursor);
     changed();
 }

@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "Slow Shutter",
+  "tags": ["KEYS", "VOCALS"],
+  "description": "One image per beat, slowly dissolving",
   "values": {
     "sync": true,
     "sizeNote": "1/4",

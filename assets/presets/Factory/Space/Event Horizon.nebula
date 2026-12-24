@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "Event Horizon",
+  "tags": ["GUITAR", "PADS", "TEXTURES"],
+  "description": "Long dark halo that swallows single notes",
   "values": {
     "lfo1Target": "Tint",
     "lfo1Shape": "Sine",

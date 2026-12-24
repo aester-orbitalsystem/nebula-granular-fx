@@ -102,11 +102,13 @@ void Knob::paint (juce::Graphics& g)
     g.fillEllipse (area);
     g.setColour (colour::ring);
     g.drawEllipse (juce::Rectangle<float> { 2.0f * radius, 2.0f * radius }.withCentre (centre), stroke);
+    if (added() > value + 0.002f)
+        arc (value, added(), colour::texture);
     const float origin = style.fromCentre ? 0.5f : 0.0f;
     if (std::abs (value - origin) > 0.002f)
     {
         const float travelled = std::abs (value - origin) / (style.fromCentre ? 0.5f : 1.0f);
-        arc (juce::jmin (origin, value), juce::jmax (origin, value), valueColour (travelled));
+        arc (juce::jmin (origin, value), juce::jmax (origin, value), style.isTexture ? colour::texture : valueColour (travelled));
     }
 
     const auto inUse = lfoInUse();
@@ -583,7 +585,7 @@ void PresetNameButton::setPreset (const juce::String& newName, const juce::Strin
     name = newName;
     line = newLine;
     changed = isChanged;
-    setDescription (name.isEmpty() ? juce::String { "No preset" } : name + ", " + line + (changed ? ", changed" : ""));
+    setDescription (name.isEmpty() ? juce::String { "No preset" } : name + (line.isEmpty() ? "" : ", " + line) + (changed ? ", changed" : ""));
     repaint();
 }
 
@@ -647,6 +649,28 @@ void BoxButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     g.drawRoundedRectangle (area.reduced (0.5f), 6.0f, 1.0f);
     drawText (g, getButtonText(), textFont (15.0f, 0.06f), brighterWhen (highlighted, colour::ink).withMultipliedAlpha (alpha), area);
     drawFocus (g, *this, area, 6.0f);
+}
+
+CornerButton::CornerButton (const juce::String& name, const char* s, float t, juce::RangedAudioParameter* p) : PushButton (name, p), sign (s), thickness (t) {}
+
+void CornerButton::setLight (float amount)
+{
+    if (std::abs (std::exchange (light, amount) - amount) > 0.0f)
+        repaint();
+}
+
+void CornerButton::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const bool on = getToggleState();
+    const juce::Rectangle<float> box { 0.5f * static_cast<float> (getWidth()) - 23.5f, 6.0f, 47.0f, 47.0f };
+    g.setColour (colour::accentFill.withAlpha (on ? 1.0f : light));
+    g.fillRoundedRectangle (box, 9.0f);
+    g.setColour (on || light > 0.05f ? colour::accent : highlighted ? colour::muted : colour::strongLine);
+    g.drawRoundedRectangle (box.reduced (0.5f), 9.0f, 1.0f);
+    g.setColour (colour::ink);
+    strokeIcon (g, sign, box.withSizeKeepingCentre (24.0f, 24.0f), thickness, juce::PathStrokeType::rounded);
+    drawText (g, getName(), textFont (15.0f, 0.06f), on || highlighted ? colour::ink : colour::muted, getLocalBounds().toFloat().withTop (58.0f).withHeight (20.0f));
+    drawFocus (g, *this, box, 9.0f);
 }
 
 FreezeButton::FreezeButton (juce::RangedAudioParameter& p) : PushButton ("FREEZE", &p) {}

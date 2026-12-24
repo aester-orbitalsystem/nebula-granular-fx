@@ -59,7 +59,7 @@ void Header::showPresets (bool shouldShow)
 
 void Header::setPreset (const juce::String& name, const juce::String& artist, bool changed)
 {
-    preset.setPreset (name, name.isEmpty() ? juce::String {} : artist.isEmpty() ? juce::String { "FACTORY" } : artist, changed);
+    preset.setPreset (name, name.isEmpty() || (artist.isEmpty() && name == initPreset().name) ? juce::String {} : artist.isEmpty() ? juce::String { "FACTORY" } : artist, changed);
     save.setChanged (changed);
 }
 
@@ -117,11 +117,25 @@ void SideLevels::resized()
     out.setBounds (1384 - LevelBar::width / 2, 88, LevelBar::width, LevelBar::height);
 }
 
+Corners::Corners (NebulaProcessor& p)
+    : panic ("PANIC", "M12 2.5V14.5M12 20.6v.2", 2.8f), bypass ("BYPASS", "M12 1.5V10.5M6 5.4a8.8 8.8 0 1 0 12 0", 1.9f, &p.parameter (id::bypass))
+{
+    panic.setHelpText ("Stops all sound at once and lets go of FREEZE. Your settings stay");
+    addAndMakeVisible (panic);
+    addAndMakeVisible (bypass);
+}
+
+void Corners::resized()
+{
+    panic.setBounds (56 - CornerButton::width / 2, 612, CornerButton::width, CornerButton::height);
+    bypass.setBounds (1384 - CornerButton::width / 2, 612, CornerButton::width, CornerButton::height);
+}
+
 MainView::MainView (NebulaProcessor& p) : freeze (p.parameter (id::freeze)), mix (p.parameter (id::mix))
 {
-    const auto add = [&] (const char* name, const juce::ParameterID& parameter, ValueControl::Format format, ModTarget target = ModTarget::off)
+    const auto add = [&] (const char* name, const juce::ParameterID& parameter, ValueControl::Format format, ModTarget target = ModTarget::off, Knob::Style style = {})
     {
-        auto* knob = knobs.add (new Knob (name, p.parameter (parameter), std::move (format), {}));
+        auto* knob = knobs.add (new Knob (name, p.parameter (parameter), std::move (format), style));
         knob->setModTarget (target);
         addAndMakeVisible (knob);
         return knob;
@@ -130,7 +144,7 @@ MainView::MainView (NebulaProcessor& p) : freeze (p.parameter (id::freeze)), mix
     add ("DENSITY", id::density, asOverlap, ModTarget::density)->setSyncedParameter (p.parameter (id::densityNote));
     add ("POSITION", id::position, inMs, ModTarget::position)->setSyncedParameter (p.parameter (id::positionNote));
     add ("PITCH", id::pitch, inSemitones);
-    add ("TEXTURE", id::texture, inPercent, ModTarget::texture);
+    add ("TEXTURE", id::texture, inPercent, ModTarget::texture, { .isTexture = true });
     mix.setModTarget (ModTarget::mix);
     addAndMakeVisible (freeze);
     addAndMakeVisible (mix);

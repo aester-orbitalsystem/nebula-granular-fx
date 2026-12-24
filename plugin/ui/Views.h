@@ -55,6 +55,16 @@ private:
     LevelBar in, out;
 };
 
+// PANIC and BYPASS, in the same place in every view.
+class Corners final : public juce::Component
+{
+public:
+    explicit Corners (NebulaProcessor&);
+    void resized() override;
+
+    CornerButton panic, bypass;
+};
+
 class MainView final : public juce::Component
 {
 public:

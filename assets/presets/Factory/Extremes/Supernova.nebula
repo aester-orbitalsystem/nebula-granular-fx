@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "Supernova",
+  "tags": ["VOCALS", "PADS", "TEXTURES"],
+  "description": "Everything at once, very dense",
   "values": {
     "lfo1Target": "Expose",
     "lfo1Shape": "Sine",

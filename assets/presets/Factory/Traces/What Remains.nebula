@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "What Remains",
+  "tags": ["KEYS", "PADS", "TEXTURES"],
+  "description": "The sound wears away as it repeats",
   "values": {
     "size": 350,
     "density": 12,

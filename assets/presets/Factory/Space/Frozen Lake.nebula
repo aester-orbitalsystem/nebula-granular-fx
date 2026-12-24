@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "Frozen Lake",
+  "tags": ["GUITAR", "KEYS"],
+  "description": "Cold and wide, for slow chords",
   "values": {
     "size": 350,
     "density": 24,

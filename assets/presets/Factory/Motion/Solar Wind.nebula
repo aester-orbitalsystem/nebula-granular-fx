@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Solar Wind",
+  "tags": ["GUITAR", "KEYS", "PADS"],
+  "description": "A wave that sweeps from lows to highs",
   "values": {
+    "monoLow": 40,
     "lfo1Target": "Waves",
     "lfo1Shape": "Sine",
     "lfo1Depth": 40,

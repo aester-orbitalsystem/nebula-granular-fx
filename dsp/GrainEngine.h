@@ -22,11 +22,22 @@
 #include "telemetry/VisualFeed.h"
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
 namespace nebula
 {
+
+// How far back TEXTURE spreads the grains: gently at first, then up to 1.5 seconds. In SYNC it goes back by whole steps
+// of DENSITY instead.
+inline double textureSeconds (float texture)
+{
+    const double t = static_cast<double> (texture);
+    return t * (0.3 + 1.2 * t);
+}
+inline constexpr double textureSteps = 4.0;
+inline double textureStepsBack (float texture) { return std::floor (textureSteps * static_cast<double> (texture)); }
 
 // The ORBITAL algorithms. Projects store the index, so add new ones at the end.
 enum class Algorithm { off, drift, orbit, halo, tide, afterimage };
@@ -124,6 +135,11 @@ public:
     // Call when the host starts Nebula again after a pause, with the last latency() samples of the input. The dry
     // sound goes on from there, instead of from before the pause.
     void resume (const float* left, const float* right);
+
+    // Ends all processed sound: grains, recording, MEMORY, and the tails of the algorithm and the effects. It fades out in
+    // a few milliseconds, then nothing is heard until the recording is empty, about 0.2 s. The dry sound goes on
+    // untouched, and no setting changes. FREEZE goes on only if it is still asked for, with the sound to come.
+    void panic();
 
     // One or two channels in, one or two out. Input and output may be the same memory.
     void process (const float* const* input, int numInputs,
@@ -249,6 +265,7 @@ private:
     void reportAlgorithm();
     double lfoCycles (std::size_t lfo, double samplesAhead) const;   // since the start, without PHASE
     void reportRecorded (int numSamples);
+    void emptyAll();
     void processSegment (const float* const* input, int numInputs,
                          float* const* output, int numOutputs, int offset, int numSamples);
 
@@ -327,6 +344,9 @@ private:
     int untilPeak = 0;
     double stretchTime = 0.0;       // samples since the reading point last returned, in FREE
     std::array<Lane, orbit::numSatellites> lanes {};
+    enum class Panic { none, fading, emptying };
+    Panic panicking = Panic::none;
+    int fadeLength = 1, fadeLeft = 0;   // samples of the fade
     VisualFeed* feed = nullptr;
 };
 

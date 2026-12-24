@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "Dark Matter",
+  "tags": ["PADS", "TEXTURES"],
+  "description": "Huge and low, best on sparse notes",
   "values": {
     "size": 1200,
     "density": 40,

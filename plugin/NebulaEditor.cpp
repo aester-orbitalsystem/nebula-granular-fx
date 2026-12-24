@@ -1,5 +1,7 @@
 #include "NebulaEditor.h"
 
+#include "ui/Hints.h"
+
 namespace nebula::ui
 {
 
@@ -21,7 +23,7 @@ int firstWidth()
 }
 
 NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
-    : AudioProcessorEditor (p), processor (p), nebula (p.visualFeed(), p.nebulaOpening), header (p), main (p), library (presetsFolder), browser (p, library), adv (p, menuLook, links), fx (p, menuLook, links), levels (p),
+    : AudioProcessorEditor (p), processor (p), nebula (p.visualFeed(), p.nebulaOpening), header (p), main (p), library (presetsFolder), browser (p, library), adv (p, menuLook, links), fx (p, menuLook, links), levels (p), corners (p),
       sync (p.parameter (id::sync), [this] (float on)
       {
           main.setSynced (on >= 0.5f);
@@ -38,14 +40,15 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
     nebula.addChildComponent (levels);
     nebula.addChildComponent (adv);
     nebula.addChildComponent (fx);
+    nebula.addAndMakeVisible (corners);
     nebula.addAndMakeVisible (header);
     nebula.addChildComponent (about);
     nebula.addAndMakeVisible (carried);
     nebula.addChildComponent (veil);
     const juce::Rectangle<int> whole { designWidth, designHeight };
-    for (auto* layer : std::initializer_list<juce::Component*> { &main, &browser, &levels, &adv, &fx, &about, &carried, &veil })
+    for (auto* layer : std::initializer_list<juce::Component*> { &main, &browser, &levels, &adv, &fx, &corners, &about, &carried, &veil })
         layer->setBounds (whole);
-    for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &levels, &adv, &fx })
+    for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &levels, &adv, &fx, &corners })
         view->setInterceptsMouseClicks (false, true);
     header.setBounds (whole.withHeight (76));
     about.onClose = [this] { showAbout (false); };
@@ -80,7 +83,7 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
     header.fx.onClick = [this] { showView (View::fx); };
     fx.onFade = [this] { applyFade(); };
     fx.onMove = [this] { placeGlass(); };
-    for (auto* part : std::initializer_list<juce::Component*> { &main, &levels, &adv, &fx })
+    for (auto* part : std::initializer_list<juce::Component*> { &main, &levels, &adv, &fx, &corners })
         part->addMouseListener (&hover, true);
     const std::function<void (juce::Component&)> findControls = [&] (juce::Component& in)
     {
@@ -109,6 +112,19 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
         updateHint();
     };
     header.settings.onClick = [this] { showSettings(); };
+    corners.panic.onClick = [this]
+    {
+        processor.panic();
+        sincePanic = 0.0f;
+    };
+    corners.bypass.onStateChange = [this]
+    {
+        corners.bypass.setHelpText (corners.bypass.getToggleState() ? juce::String { "Bypassed: the sound goes through untouched. Click to come back" } : hintFor ("bypass"));
+        if (corners.bypass.isOver())
+            showHintOf (&corners.bypass);
+    };
+    corners.bypass.onStateChange();
+    bypassed = processor.isBypassed() ? 1.0f : 0.0f;
     showView (View::main);
     fade.finish();
     nebula.setMode (static_cast<NebulaMode> (processor.nebulaMode.load()));
@@ -215,9 +231,9 @@ const juce::Component* NebulaEditor::controlAt (const juce::Component& under, ju
 
 void NebulaEditor::showHintOf (const juce::Component* control)
 {
-    // In MAIN, only the LFOs' dots and arcs need a word.
+    // In MAIN, only the LFOs' dots and arcs need a word, and TEXTURE, which moves more than itself.
     const auto* value = dynamic_cast<const ValueControl*> (control);
-    const bool isQuiet = control != nullptr && main.isParentOf (control) && (value == nullptr || ! value->isOnLink());
+    const bool isQuiet = control != nullptr && main.isParentOf (control) && (value == nullptr || ! (value->isOnLink() || value->modTarget() == ModTarget::texture));
     hoverHint = control != nullptr && ! isQuiet ? control->getHelpText() : juce::String {};
     updateHint();
 }
@@ -272,6 +288,7 @@ void NebulaEditor::timerCallback()
         showHeld (0.0f, {});
     followLogo (nebula.isDrawn());
     showStage (nebula.stage());
+    followSwitches (juce::jmin (0.25f, passed));
     if (processor.nebulaOpening.star)
     {
         const bool isMain = view == View::main && ! fade.isMoving() && ! browser.isOpen() && ! about.isOpen();
@@ -305,7 +322,7 @@ void NebulaEditor::timerCallback()
 void NebulaEditor::resized()
 {
     const float scale = static_cast<float> (getWidth()) / static_cast<float> (designWidth);
-    for (auto* layer : std::initializer_list<juce::Component*> { &header, &main, &browser, &levels, &adv, &fx, &about, &carried, &veil })
+    for (auto* layer : std::initializer_list<juce::Component*> { &header, &main, &browser, &levels, &adv, &fx, &corners, &about, &carried, &veil })
         layer->setTransform (juce::AffineTransform::scale (scale));
     nebula.setBounds (getLocalBounds());
     placeGlass();
@@ -435,6 +452,26 @@ void NebulaEditor::showStage (const visual::Stage& now)
     applyFade();
 }
 
+void NebulaEditor::followSwitches (float seconds)
+{
+    const auto glide = [seconds] (float& value, float goal, float time)
+    {
+        const float before = value;
+        value += (goal - value) * (1.0f - std::exp (-seconds / time));
+        if (std::abs (goal - value) < 0.002f)
+            value = goal;
+        return std::abs (value - before) > 0.0f;
+    };
+    if (glide (bypassed, processor.isBypassed() ? 1.0f : 0.0f, 0.06f))
+        applyFade();
+    sincePanic = juce::jmin (10.0f, sincePanic + seconds);
+    corners.panic.setLight (juce::jmax (0.0f, 1.0f - sincePanic / 0.8f));
+    // Out within a quarter of a second, and back in 1.6 s.
+    const float back = 0.08f + 0.92f * smoothFade ((sincePanic - 0.25f) / 1.6f);
+    glide (nebulaLight, sincePanic < 0.25f ? 0.05f : back, 0.04f);
+    nebula.setLight (nebulaLight * (1.0f - 0.8f * bypassed), 0.75f * bypassed);
+}
+
 NebulaEditor::~NebulaEditor()
 {
     if (updates != nullptr)
@@ -465,11 +502,11 @@ void NebulaEditor::showSetup() { about.setSetup (setupOf (processor, nebula.grap
 void NebulaEditor::stepPreset (int step)
 {
     library.refresh();
-    const auto& all = library.presets();
+    const auto all = browser.steps();
     const auto current = processor.preset();
-    const auto* found = library.find (current);
+    const auto found = std::find_if (all.begin(), all.end(), [&] (const Preset& p) { return p.isSameAs (current); });
     const int count = static_cast<int> (all.size());
-    const int from = found != nullptr ? static_cast<int> (found - all.data()) : step > 0 ? -1 : 0;
+    const int from = found != all.end() ? static_cast<int> (found - all.begin()) : 0;   // Init, when it is not among them
     processor.loadPreset (all[static_cast<std::size_t> ((from + step + count) % count)]);
     showPreset();
     browser.follow();
@@ -488,21 +525,22 @@ void NebulaEditor::applyFade()
         view.setVisible (amount > 0.0f);
         view.setAlpha (amount);
     };
-    const float all = stage.controls;
+    const float glassShown = stage.controls, all = glassShown * (1.0f - 0.72f * bypassed);   // the panels stay, what they show steps back
+    show (corners, glassShown);
     show (main, all * fade.of (View::main) * browserFade.under());
     show (browser, all * fade.of (View::main) * browserFade.instead());
     browser.setInterceptsMouseClicks (browser.isOpen(), true);
     show (levels, all * fade.besideMain());
     show (adv, all * fade.of (View::adv));
     show (fx, all * fade.of (View::fx));
-    std::vector<float> glass (adv.panels().size(), all * fade.of (View::adv));
-    glass.insert (glass.end(), fx.panels().size(), all * fade.of (View::fx));
+    std::vector<float> glass (adv.panels().size(), glassShown * fade.of (View::adv));
+    glass.insert (glass.end(), fx.panels().size(), glassShown * fade.of (View::fx));
     glass.back() *= fx.modulationShown();
-    nebula.setGlass (glass, all * fade.of (View::adv));
-    show (about, all * aboutFade.over());
+    nebula.setGlass (glass, glassShown * fade.of (View::adv));
+    show (about, glassShown * aboutFade.over());
     about.setInterceptsMouseClicks (about.isOpen(), about.isOpen());   // not while it goes out
     about.setSolid (nebula.isDrawn() ? juce::jmax (fade.of (View::adv), fade.of (View::fx)) : 1.0f);
-    nebula.setCover (all * aboutFade.over());
+    nebula.setCover (glassShown * aboutFade.over());
 }
 
 void NebulaEditor::setWindowPercent (int percent)

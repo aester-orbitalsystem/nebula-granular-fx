@@ -34,7 +34,7 @@ const Preset* find (const PresetLibrary& library, const juce::String& name)
 }
 }
 
-TEST_CASE ("a preset brings back every parameter of MAIN and ADV, except the FREEZE button")
+TEST_CASE ("a preset brings back every parameter of MAIN and ADV, except the FREEZE button and BYPASS")
 {
     NebulaProcessor from;
     juce::Random random { 7 };
@@ -43,7 +43,7 @@ TEST_CASE ("a preset brings back every parameter of MAIN and ADV, except the FRE
     set (from, nebula::id::freeze, "On");
     const auto read = Preset::fromJson (from.capturePreset ("Test", "Zoe").toJson());
     REQUIRE (read.has_value());
-    CHECK (read->values.size() == from.getParameters().size() - 1);
+    CHECK (read->values.size() == from.getParameters().size() - 2);
 
     NebulaProcessor to;
     CHECK (to.differsFrom (*read));
@@ -54,7 +54,7 @@ TEST_CASE ("a preset brings back every parameter of MAIN and ADV, except the FRE
         const auto& a = *dynamic_cast<juce::RangedAudioParameter*> (from.getParameters()[i]);
         const auto& b = *dynamic_cast<juce::RangedAudioParameter*> (to.getParameters()[i]);
         CAPTURE (a.getParameterID().toStdString());
-        if (a.getParameterID() == "freeze")
+        if (a.getParameterID() == "freeze" || a.getParameterID() == "bypass")
             CHECK (b.getValue() == 0.0f);
         else
             CHECK (b.getValue() == doctest::Approx (a.getValue()).epsilon (0.0005));
@@ -242,7 +242,7 @@ TEST_CASE ("the project remembers its preset, and tells whether it was changed")
     juce::MemoryBlock project;
     {
         NebulaProcessor p;
-        CHECK (p.preset().name.isEmpty());
+        CHECK (p.preset().isInit());
         auto preset = p.capturePreset ("Mine", "Zoe");
         preset.values.set ("size", 300.0);
         p.loadPreset (preset);
@@ -380,7 +380,7 @@ TEST_CASE ("a click beside the presets closes them, but keeps a form that is bei
         under->mouseDown ({ juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, under, under, now, at, now, 1, false });
     };
 
-    for (const auto place : { juce::Point { 720, 250 }, juce::Point { 40, 690 }, juce::Point { 720, 708 } })
+    for (const auto place : { juce::Point { 720, 250 }, juce::Point { 80, 600 }, juce::Point { 720, 708 } })
     {
         w.click ("presets");
         REQUIRE (w.browser().isOpen());
@@ -428,7 +428,7 @@ TEST_CASE ("the arrows go through every preset and around")
         CHECK (w.processor.preset().isSameAs (preset));
     }
     w.click ("next preset");
-    CHECK (w.processor.preset().isSameAs (library.presets().front()));
+    CHECK (w.processor.preset().isInit());
     w.click ("previous preset");
     CHECK (w.processor.preset().isSameAs (library.presets().back()));
 }
@@ -481,6 +481,146 @@ TEST_CASE ("SAVE writes what is heard, warns before it replaces, and shows the f
     w.click ("save");
     CHECK (name.getText().isEmpty());
     CHECK (artist.getText() == "oka");
+}
+
+TEST_CASE ("a new Nebula is on Init, and a project keeps its own settings and name")
+{
+    PresetWindow w;
+    CHECK (w.processor.preset().isInit());
+    CHECK_FALSE (w.processor.differsFrom (w.processor.preset()));
+    CHECK (shown (w.processor, nebula::id::texture) == "0");
+    CHECK (shown (w.processor, nebula::id::monoLow) == "40");
+
+    // Init brings all of it back, from any preset.
+    NebulaProcessor untouched;
+    w.click ("presets");
+    w.click ("preset:Supernova");
+    w.click ("preset:Init");
+    CHECK (w.processor.preset().isInit());
+    for (int i = 0; i < untouched.getParameters().size(); ++i)
+        CHECK (w.processor.getParameters()[i]->getValue() == doctest::Approx (untouched.getParameters()[i]->getValue()).epsilon (0.0005));
+
+    // A copy in the DAW.
+    set (w.processor, nebula::id::size, "432");
+    juce::MemoryBlock project;
+    w.processor.getStateInformation (project);
+    NebulaProcessor copy;
+    copy.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
+    CHECK (copy.preset().isInit());
+    CHECK (shown (copy, nebula::id::size) == "432");
+    CHECK (copy.differsFrom (copy.preset()));
+}
+
+TEST_CASE ("projects and presets from before Init keep TEXTURE at 25 % and MONO LOW off")
+{
+    NebulaProcessor p;
+    p.loadPreset (*Preset::fromJson (R"({ "nebulaPreset": 1, "name": "Old", "artist": "Zoe", "values": { "size": 300 } })"));
+    CHECK (shown (p, nebula::id::texture) == "25");
+    CHECK (shown (p, nebula::id::monoLow) == "Off");
+    CHECK_FALSE (p.differsFrom (p.preset()));
+
+    // A project as alpha 3 saved it, without a preset: named Init only if it is the same.
+    const auto open = [] (const char* texture, const char* monoLow)
+    {
+        NebulaProcessor from;
+        juce::MemoryBlock data;
+        from.getStateInformation (data);
+        auto xml = juce::AudioProcessor::getXmlFromBinary (data.getData(), static_cast<int> (data.getSize()));
+        xml->setAttribute ("preset", "");
+        xml->removeChildElement (xml->getChildByAttribute ("id", "bypass"), true);
+        for (const auto& [name, value] : { std::pair { "texture", texture }, std::pair { "monoLow", monoLow } })
+            if (auto* child = xml->getChildByAttribute ("id", name); juce::String (value).isEmpty())
+                xml->removeChildElement (child, true);
+            else
+                child->setAttribute ("value", value);
+        juce::AudioProcessor::copyXmlToBinary (*xml, data);
+        auto to = std::make_unique<NebulaProcessor>();
+        to->getBypassParameter()->setValueNotifyingHost (1.0f);
+        to->setStateInformation (data.getData(), static_cast<int> (data.getSize()));
+        CHECK_FALSE (to->isBypassed());
+        return to;
+    };
+    for (const char* missingOrNot : { "25", "" })
+    {
+        const auto old = open (missingOrNot, juce::String (missingOrNot).isEmpty() ? "" : "20");
+        CHECK (shown (*old, nebula::id::texture) == "25");
+        CHECK (shown (*old, nebula::id::monoLow) == "Off");
+        CHECK (old->preset().name.isEmpty());
+    }
+    CHECK (open ("0", "40")->preset().isInit());
+}
+
+TEST_CASE ("every Factory preset has tags, a description and a MONO LOW that is on")
+{
+    const TemporaryFolder temporary;
+    const PresetLibrary library { temporary.presets };
+    for (const auto& preset : library.presets())
+    {
+        CAPTURE (preset.name.toStdString());
+        CHECK_FALSE (preset.tags.isEmpty());
+        CHECK (preset.description.isNotEmpty());
+        CHECK (static_cast<double> (preset.values["monoLow"]) >= 40.0);
+    }
+}
+
+TEST_CASE ("tags and a description are optional, and what is unknown is left out")
+{
+    const auto read = Preset::fromJson (R"({ "nebulaPreset": 1, "name": "x", "values": {}, "tags": ["pads", "Whales", 3, "DRUMS", "PADS"], "description": " One\nline " })");
+    REQUIRE (read.has_value());
+    CHECK (read->tags == juce::StringArray { "DRUMS", "PADS" });
+    CHECK (read->description == "Oneline");
+    const auto again = Preset::fromJson (read->toJson());
+    CHECK (again->tags == read->tags);
+    CHECK (again->description == read->description);
+    CHECK (Preset::fromJson (R"({ "nebulaPreset": 1, "name": "x", "values": {}, "tags": "DRUMS", "description": 4 })")->tags.isEmpty());
+    CHECK (Preset::fromJson (R"({ "nebulaPreset": 1, "name": "x", "values": {}, "description": ")" + juce::String::repeatedString ("a", 90) + "\" }")->description.length() == 58);
+}
+
+TEST_CASE ("a tag filters the presets and the arrows, and the form saves tags and a description")
+{
+    PresetWindow w;
+    const auto toggle = [&] (const juce::String& id)
+    {
+        auto& button = w.get<juce::Button> (id);
+        button.setToggleState (! button.getToggleState(), juce::dontSendNotification);
+        juce::NullCheckedInvocation::invoke (button.onClick);
+        w.browser().handleUpdateNowIfNeeded();
+    };
+    w.click ("presets");
+    toggle ("tag:PADS");
+    CHECK (w.isVisible ("preset:Weightless"));
+    CHECK (PresetWindow::search (w.editor, "preset:Pulsar") == nullptr);
+    CHECK (w.isVisible ("preset:Init"));
+    for (int i = 0; i < 5; ++i)
+    {
+        w.click ("next preset");
+        CHECK (w.processor.preset().tags.contains ("PADS"));
+    }
+    toggle ("tag:DRUMS");
+    CHECK (PresetWindow::search (w.editor, "preset:Weightless") == nullptr);
+    CHECK (w.isVisible ("preset:Pulsar"));
+
+    w.click ("save");
+    CHECK_FALSE (w.isVisible ("tag:DRUMS"));
+    w.get<juce::TextEditor> ("presetName").setText ("Brume");
+    w.get<juce::TextEditor> ("presetArtist").setText ("oka");
+    w.get<juce::TextEditor> ("presetName").onTextChange();
+    toggle ("mark:KEYS");
+    w.get<juce::TextEditor> ("presetDescription").setText ("Soft fog");
+    w.click ("confirmSave");
+    CHECK (w.isVisible ("preset:Brume"));   // the filter is off again
+    const auto saved = Preset::fromJson (w.temporary.presets.getChildFile ("Artist/oka/Brume.nebula").loadFileAsString());
+    REQUIRE (saved.has_value());
+    CHECK (saved->tags == juce::StringArray { "KEYS" });
+    CHECK (saved->description == "Soft fog");
+
+    // Saving it again starts from what it has.
+    w.click ("save");
+    CHECK (w.get<juce::TextEditor> ("presetDescription").getText() == "Soft fog");
+    CHECK (w.get<juce::Button> ("mark:KEYS").getToggleState());
+    w.click ("preset:Init");   // leaves the form
+    CHECK_FALSE (w.browser().isSaving());
+    CHECK (w.processor.preset().isInit());
 }
 
 TEST_CASE ("Factory comes first, from Space to Extremes")

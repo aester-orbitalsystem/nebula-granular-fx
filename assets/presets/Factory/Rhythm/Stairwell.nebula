@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Stairwell",
+  "tags": ["DRUMS", "KEYS"],
+  "description": "Echoes that step down in time",
   "values": {
+    "monoLow": 40,
     "sync": true,
     "sizeNote": "1/16",
     "densityNote": "1/16",

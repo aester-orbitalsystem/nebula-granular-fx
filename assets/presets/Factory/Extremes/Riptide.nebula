@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "Riptide",
+  "tags": ["GUITAR", "PADS"],
+  "description": "Pulled backwards by a strong wave",
   "values": {
     "size": 240,
     "density": 20,

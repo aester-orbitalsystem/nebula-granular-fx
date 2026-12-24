@@ -32,6 +32,7 @@ public:
     // How much of each panel is there, from 0 to 1, and how dark it is around them.
     void setGlass (const std::vector<float>& shown, float dark);
     void setCover (float amount);   // the same for the panel over MAIN
+    void setLight (float amount, float greyness);   // 1 and 0 = the nebula as it is
     bool isDrawn() const { return context.isAttached() && problem.isEmpty(); }
     juce::String graphicsCard() const;   // empty until OpenGL has started
     void parentHierarchyChanged() override;
@@ -51,7 +52,7 @@ private:
     void attach();
 
     juce::Rectangle<int> strip;   // in this component
-    std::atomic<float> coverAmount { 0.0f };
+    std::atomic<float> coverAmount { 0.0f }, light { 1.0f }, grey { 0.0f };
     juce::SpinLock layoutLock;
     Glass::Layout layout;                     // in this component's own units
     juce::CriticalSection cardLock;

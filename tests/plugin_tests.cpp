@@ -145,9 +145,12 @@ TEST_CASE ("a project from before FX opens with every effect off, and the old pa
                                  "combRing", "combRingNote", "combAmount", "sinkOn", "sinkCycle", "sinkDepth", "sinkTail", "sinkTailNote",
                                  "recastOn", "recastMatter", "recastAmount", "recastNotes", "recastBright", "auroraOn", "auroraWidth", "auroraRate" };
     const auto& all = a.getParameters();
-    REQUIRE (all.size() > fx.size());
-    for (int i = 0; i < fx.size(); ++i)
-        CHECK (dynamic_cast<juce::AudioProcessorParameterWithID*> (all[all.size() - fx.size() + i])->paramID == fx[i]);
+    // Every new parameter goes after the older ones.
+    auto added = fx;
+    added.add ("bypass");
+    REQUIRE (all.size() > added.size());
+    for (int i = 0; i < added.size(); ++i)
+        CHECK (dynamic_cast<juce::AudioProcessorParameterWithID*> (all[all.size() - added.size() + i])->paramID == added[i]);
 
     for (const char* id : { "siftOn", "smearOn", "combOn", "sinkOn", "recastOn", "auroraOn" })
         set (b, id, "On");
@@ -345,6 +348,63 @@ TEST_CASE ("a plugin switched off in the host stays in time with the other track
         }
         CHECK (worst < 1.0e-4f);
     }
+}
+
+TEST_CASE ("BYPASS lets the dry sound through as late as before, and comes and goes without a click")
+{
+    for (int channels : { 1, 2 })
+        for (int block : { 64, 1500 })   // longer than what it fades at once
+        {
+            CAPTURE (channels);
+            CAPTURE (block);
+            NebulaProcessor p;
+            set (p, "mix", "100");
+            set (p, "outLevel", "-inf");   // on, it is silent. IN and OUT do not count while it is bypassed.
+            p.setPlayConfigDetails (channels, 2, 48000, block);
+            p.prepareToPlay (48000, block);
+            const int late = p.getLatencySamples();
+            const auto in = [] (int at) { return at < 0 ? 0.0f : 0.5f * std::sin (0.05f * static_cast<float> (at)); };
+            juce::MidiBuffer midi;
+            float worst = 0.0f, loudest = 0.0f, step = 0.0f, last = 0.0f;
+            for (int pos = 0; pos < 48000; pos += block)
+            {
+                const bool on = pos >= 12000 && pos < 36000;
+                p.getBypassParameter()->setValueNotifyingHost (on ? 1.0f : 0.0f);
+                juce::AudioBuffer<float> audio (2, block);
+                audio.clear();
+                for (int c = 0; c < channels; ++c)
+                    for (int i = 0; i < block; ++i)
+                        audio.setSample (c, i, in (pos + i));
+                p.processBlock (audio, midi);
+                for (int i = 0; i < block; ++i)
+                {
+                    const float now = audio.getSample (1, i);
+                    step = std::max (step, std::abs (now - std::exchange (last, now)));
+                    if (pos >= 12000 + block + 960 && on)
+                        worst = std::max (worst, std::abs (now - in (pos + i - late)));
+                    if (pos < 12000 || pos >= 36000 + block + 960)
+                        loudest = std::max (loudest, std::abs (now));
+                }
+            }
+            CHECK (worst == 0.0f);
+            CHECK (loudest < 1.0e-6f);
+            CHECK (step < 0.03f);   // the sine itself makes steps of 0.025
+        }
+}
+
+TEST_CASE ("BYPASS is saved in the project, and not in presets")
+{
+    NebulaProcessor from;
+    from.getBypassParameter()->setValueNotifyingHost (1.0f);
+    juce::MemoryBlock project;
+    from.getStateInformation (project);
+    NebulaProcessor to;
+    to.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
+    CHECK (to.isBypassed());
+    CHECK_FALSE (to.differsFrom (to.preset()));
+    to.loadPreset (nebula::initPreset());
+    CHECK (to.isBypassed());
+    CHECK_FALSE (to.capturePreset ("a", "b").values.contains ("bypass"));
 }
 
 // A project can come from a stranger, or from a disk that lost part of it.

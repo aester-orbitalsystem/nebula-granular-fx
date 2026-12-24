@@ -92,6 +92,8 @@ const std::map<juce::String, const char*> controls
     { "width", "From mono to extra wide, without touching the dry sound" },
     { "pan", "Leans the processed sound to one side without losing the other" },
     { "monoLow", "Keeps everything below this frequency in the centre" },
+    { "cleanLowOn", "Leaves the lows as they came in. The grains only work above them" },
+    { "cleanLow", "Where the clean lows end. Drag, or click to type" },
     { "inLevel", "Level of the sound going into Nebula" },
     { "outLevel", "Level of the sound leaving Nebula, dry sound included" },
 };

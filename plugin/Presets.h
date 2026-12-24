@@ -45,8 +45,8 @@ const Preset& initPreset();
 // still count on it. This adds them to a project's state.
 void keepOldDefaults (juce::ValueTree& state);
 
-// Every parameter of MAIN, ADV and FX except the FREEZE button, which is played by hand, and BYPASS. FREEZE's mode is
-// included.
+// Every parameter except the FREEZE button, which is played by hand (its mode is included), BYPASS, and CLEAN LOW, which
+// belongs to the track and not to the sound: no preset stores them or changes them.
 bool belongsToPresets (const juce::RangedAudioParameter&);
 juce::var presetValue (const juce::RangedAudioParameter&);
 // All that the LFOs move in a preset, the old Target parameters included.

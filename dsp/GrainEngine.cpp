@@ -118,6 +118,7 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     outLimiter.prepare (config.sampleRate);
     waiting.assign (static_cast<std::size_t> (limiter.latency()), {});
     field.prepare (config.sampleRate);
+    cleanLow.prepare (config.sampleRate);
     roamPhase.setCyclesPerSample (roamHz / config.sampleRate);
     fadeLength = std::max (1, static_cast<int> (panicFadeSeconds * config.sampleRate));
     peakDecay = static_cast<float> (std::exp (-1.0 / (peakFallSeconds * config.sampleRate)));
@@ -168,10 +169,11 @@ void GrainEngine::reset()
     isHearing = false;
     limiter.reset();
     outLimiter.reset();
-    std::fill (waiting.begin(), waiting.end(), Waiting { 0.0f, 0.0f, mixGains (wetAmount), params.outGain });
+    std::fill (waiting.begin(), waiting.end(), Waiting { {}, {}, mixGains (wetAmount), params.outGain });
     nextWaiting = 0;
     boostLeft = 0;
     field.reset();
+    cleanLow.reset();
     roamPhase.reset();
     peak = wetPeak = 0.0f;
     untilPeak = 0;
@@ -216,6 +218,7 @@ void GrainEngine::emptyAll()
     updateFx();
     lateGrains.reset (effects.latency());
     field.reset();
+    cleanLow.emptyProcessed();
     updateLookahead();
 }
 
@@ -235,6 +238,8 @@ void GrainEngine::setParams (const EngineParams& p)
     params.width = limit (p.width, 0.0f, 2.0f, defaults.width);
     params.pan = limit (p.pan, -1.0f, 1.0f, defaults.pan);
     params.monoLowHz = limit (p.monoLowHz, 0.0f, StereoField::highestHz, defaults.monoLowHz);
+    params.cleanLowHz = limit (p.cleanLowHz, 0.0f, CleanLow::highestHz, defaults.cleanLowHz);
+    cleanLow.set (params.cleanLowHz);
     params.inGain = limit (p.inGain, 0.0f, 4.0f, defaults.inGain);
     params.outGain = limit (p.outGain, 0.0f, 4.0f, defaults.outGain);
     inGain.setTarget (params.inGain);
@@ -1394,17 +1399,20 @@ void GrainEngine::resume (const float* left, const float* right)
     const auto read = [this] (const float* samples, int i) { return std::isfinite (samples[i]) ? params.inGain * samples[i] : 0.0f; };
     const int leaving = outLimiter.latency();   // the older part has already passed MIX and OUT
     const auto gains = mixGains (wetAmount);
-    const float gain = gains.dry * params.outGain;
+    // CLEAN LOW goes on from before the pause too.
+    cleanLow.begin();
+    const auto split = [&] (int i) { return cleanLow.isWorking() ? cleanLow.split (0, read (left, i), read (right, i)) : CleanLow::Parts { {}, { read (left, i), read (right, i) }, {} }; };
     for (int i = 0; i < leaving; ++i)
     {
-        float l = gain * read (left, i), r = gain * read (right, i);
-        outLimiter.process (l, r, params.inGain > 1.0f || params.outGain > 1.0f || mixesBoth (wetAmount));
+        const auto parts = split (i);
+        float l = params.outGain * (gains.dry * parts.dry.left + parts.low.left), r = params.outGain * (gains.dry * parts.dry.right + parts.low.right);
+        outLimiter.process (l, r, params.inGain > 1.0f || params.outGain > 1.0f || mixesBoth (wetAmount) || cleanLow.isWorking());
     }
     nextWaiting = 0;
     for (std::size_t i = 0; i < waiting.size(); ++i)
     {
-        const int at = leaving + static_cast<int> (i);
-        waiting[i] = { read (left, at), read (right, at), gains, params.outGain };
+        const auto parts = split (leaving + static_cast<int> (i));
+        waiting[i] = { parts.dry, parts.low, gains, params.outGain };
     }
 }
 
@@ -1490,15 +1498,24 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
 {
     const float* rawLeft = input[0] + offset;
     const float* rawRight = input[numInputs > 1 ? 1 : 0] + offset;
-    float inLeft[maxSegment], inRight[maxSegment];
+    CleanLow::Pair dry[maxSegment], low[maxSegment];
+    cleanLow.begin();
+    const bool keepsLows = cleanLow.isWorking();
     for (int i = 0; i < numSamples; ++i)
     {
         float returnedLeft = 0.0f, returnedRight = 0.0f;
         memory.read (i, returnedLeft, returnedRight);
         const float gain = inGain.next();
-        inLeft[i] = std::isfinite (rawLeft[i]) ? gain * rawLeft[i] : 0.0f;
-        inRight[i] = std::isfinite (rawRight[i]) ? gain * rawRight[i] : 0.0f;
-        recorder.write (inLeft[i] + returnedLeft, inRight[i] + returnedRight);
+        dry[i] = { std::isfinite (rawLeft[i]) ? gain * rawLeft[i] : 0.0f, std::isfinite (rawRight[i]) ? gain * rawRight[i] : 0.0f };
+        auto grainsHear = dry[i];
+        if (keepsLows)
+        {
+            const auto parts = cleanLow.split (i, dry[i].left, dry[i].right);
+            grainsHear = parts.grains;
+            dry[i] = parts.dry;
+            low[i] = parts.low;
+        }
+        recorder.write (grainsHear.left + returnedLeft, grainsHear.right + returnedRight);
     }
     recorder.catchUp (numSamples);
     if (panicking == Panic::emptying && ! recorder.clearMore (numSamples))
@@ -1561,6 +1578,9 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
     transpose.process (wetLeft, wetRight, numSamples);
     effects.process (wetLeft, wetRight, numSamples, feed != nullptr && feed->wantsFx() ? &meter : nullptr);
     field.process (wetLeft, wetRight, numSamples);
+    if (keepsLows)
+        for (int i = 0; i < numSamples; ++i)
+            cleanLow.cut (i, wetLeft[i], wetRight[i]);
     if (panicking == Panic::fading)
         for (int i = 0; i < numSamples; ++i)
         {
@@ -1580,14 +1600,14 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
         // The dry sound waits for the limiter of the processed one, and MIX and OUT wait with it, so they stay in
         // time with the song.
         const float wetNow = mix.next();
-        if (mixesBoth (wetNow))
+        if (mixesBoth (wetNow) || keepsLows)
             boostLeft = std::max (boostLeft, 1 + limiter.latency());
         if (std::exchange (lastMix, wetNow) != wetNow)
             lastGains = mixGains (wetNow);
-        const auto now = std::exchange (waiting[nextWaiting], { inLeft[i], inRight[i], lastGains, outGain.next() });
+        const auto now = std::exchange (waiting[nextWaiting], { dry[i], low[i], lastGains, outGain.next() });
         nextWaiting = nextWaiting + 1 == waiting.size() ? 0 : nextWaiting + 1;
-        float left = now.gain * (now.mix.dry * now.left + now.mix.wet * wetLeft[i]);
-        float right = now.gain * (now.mix.dry * now.right + now.mix.wet * wetRight[i]);
+        float left = now.gain * (now.mix.dry * now.dry.left + now.low.left + now.mix.wet * wetLeft[i]);
+        float right = now.gain * (now.mix.dry * now.dry.right + now.low.right + now.mix.wet * wetRight[i]);
         outLimiter.process (left, right, boosts);
         mono[i] = 0.5f * (left + right);
         if (numOutputs > 1)

@@ -47,9 +47,12 @@ TEST_CASE ("PANIC ends every tail at once, whatever is on")
     auto in = tone (110, 5);
     std::fill (in.begin() + 2 * rate, in.end(), 0.0f);
     for (auto algorithm : { Algorithm::off, Algorithm::drift, Algorithm::orbit, Algorithm::halo, Algorithm::tide, Algorithm::afterimage })
+    for (float cleanLowHz : { 0.0f, 150.0f })
     {
         CAPTURE (static_cast<int> (algorithm));
-        const auto p = everythingOn (algorithm);
+        CAPTURE (cleanLowHz);
+        auto p = everythingOn (algorithm);
+        p.cleanLowHz = cleanLowHz;
         const auto without = play (p, in, in.size(), 480), with = play (p, in, 2 * rate + 4800, 480);
         CHECK (peakBetween (without.left, 2.2, 5.0) > 0.01f);
         CHECK (peakBetween (with.left, 2.12, 5.0) < 1.0e-6f);
@@ -74,8 +77,11 @@ TEST_CASE ("after PANIC the sound comes back with what plays now, and nothing fr
 TEST_CASE ("PANIC leaves the dry sound alone")
 {
     const auto in = tone (110, 2);
-    const EngineParams p { .mix = 0 };
-    CHECK (play (p, in, rate, 480).left == play (p, in, in.size(), 480).left);
+    for (float cleanLowHz : { 0.0f, 150.0f })
+    {
+        const EngineParams p { .mix = 0, .cleanLowHz = cleanLowHz };
+        CHECK (play (p, in, rate, 480).left == play (p, in, in.size(), 480).left);
+    }
 }
 
 TEST_CASE ("PANIC lets go of a FREEZE that waits for its line, and a FREEZE still asked for holds the new sound")

@@ -136,7 +136,11 @@ std::optional<Preset> Preset::fromJson (const juce::String& text)
     return preset;
 }
 
-bool belongsToPresets (const juce::RangedAudioParameter& p) { return p.getParameterID() != id::freeze.getParamID() && p.getParameterID() != id::bypass.getParamID(); }
+bool belongsToPresets (const juce::RangedAudioParameter& p)
+{
+    const auto parameter = p.getParameterID();
+    return parameter != id::freeze.getParamID() && parameter != id::bypass.getParamID() && parameter != id::cleanLowOn.getParamID() && parameter != id::cleanLow.getParamID();
+}
 
 juce::var presetValue (const juce::RangedAudioParameter& p)
 {

@@ -89,8 +89,11 @@ public:
 
 private:
     Knob width, pan, monoLow;
+    NameSwitch cleanLow;
+    NumberText cleanLowHz;
     const Reading& now;
-    SoftControl softWidth { width }, softPan { pan }, softMono { monoLow };
+    SoftControl softWidth { width }, softPan { pan }, softMono { monoLow }, softClean { cleanLowHz };
+    SoftValue cleanIsOn;
     Sparks sparks { 30.0f, 0.95f };
     Light light;
 };

@@ -145,9 +145,9 @@ TEST_CASE ("a project from before FX opens with every effect off, and the old pa
                                  "combRing", "combRingNote", "combAmount", "sinkOn", "sinkCycle", "sinkDepth", "sinkTail", "sinkTailNote",
                                  "recastOn", "recastMatter", "recastAmount", "recastNotes", "recastBright", "auroraOn", "auroraWidth", "auroraRate" };
     const auto& all = a.getParameters();
-    // Every new parameter goes after the older ones: first FX, then the bank of the LFOs, then BYPASS.
+    // Every new parameter goes after the older ones: first FX, then the bank of the LFOs, then CLEAN LOW, then BYPASS.
     auto added = fx;
-    for (const char* id : { "lfo1Bank", "lfo1Lean", "lfo1Smooth", "lfo1Wild", "lfo2Bank", "lfo2Lean", "lfo2Smooth", "lfo2Wild" })
+    for (const char* id : { "lfo1Bank", "lfo1Lean", "lfo1Smooth", "lfo1Wild", "lfo2Bank", "lfo2Lean", "lfo2Smooth", "lfo2Wild", "cleanLowOn", "cleanLow" })
         added.add (id);
     added.add ("bypass");
     REQUIRE (all.size() > added.size());

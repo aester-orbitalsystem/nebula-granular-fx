@@ -306,11 +306,14 @@ void PositionPanel::showTexture (double own, double seconds, double secondsPerQu
 }
 
 SpatialPanel::SpatialPanel (NebulaProcessor& p, const Reading& reading)
-    : now (reading), width ("WIDTH", p.parameter (id::width), inPercent, panelKnob),
+    : width ("WIDTH", p.parameter (id::width), inPercent, panelKnob),
       pan ("PAN", p.parameter (id::pan), asPan, centred (panelKnob)),
-      monoLow ("MONO LOW", p.parameter (id::monoLow), asCutoff, panelKnob)
+      monoLow ("MONO LOW", p.parameter (id::monoLow), asCutoff, panelKnob),
+      cleanLow ("CLEAN LOW", p.parameter (id::cleanLowOn)), cleanLowHz ("CLEAN LOW FREQUENCY", p.parameter (id::cleanLow), asFrequency), now (reading)
 {
     setTitle ("SPATIAL");
+    for (auto* c : std::initializer_list<juce::Component*> { &cleanLow, &cleanLowHz })
+        addAndMakeVisible (c);
     width.setModTarget (ModTarget::width);
     pan.setModTarget (ModTarget::pan);
     monoLow.setModTarget (ModTarget::monoLow);
@@ -325,13 +328,21 @@ void SpatialPanel::showModulation (const Modulation& modulation, const MovedTarg
     monoLow.showModulation (modulation, moved);
 }
 
-void SpatialPanel::resized() { placeKnobs (*this, { &width, &pan, &monoLow }); }
+void SpatialPanel::resized()
+{
+    placeKnobs (*this, { &width, &pan, &monoLow });
+    // On the line of the title.
+    cleanLow.setBounds (192, 20, 128, 26);
+    cleanLowHz.setBounds (324, 20, 60, 26);
+}
 
 void SpatialPanel::advance()
 {
     sparks.advance (now);
-    for (auto* control : { &softWidth, &softPan, &softMono })
+    for (auto* control : { &softWidth, &softPan, &softMono, &softClean })
         control->advance (now.seconds);
+    cleanIsOn.advance (cleanLow.getToggleState() ? 1.0f : 0.0f, now.seconds, SoftControl::usual);
+    cleanLowHz.setAlpha (cleanLow.getToggleState() ? 1.0f : 0.5f);
     repaint (spatialPicture.expanded (Light::room).getSmallestIntegerContainer());
 }
 
@@ -371,6 +382,19 @@ void SpatialPanel::paint (juce::Graphics& g)
                                  0.45f, 0.1f, 0.8f * dim * juce::jmin (1.0f, 3.0f * far) * (1.0f - far));
         });
 
+    // The lows that CLEAN LOW leaves alone: still water at the listener's feet. The grains and MONO LOW begin above it.
+    const float clean = cleanIsOn.now(), shore = clean * (0.1f + 0.3f * softClean.now());
+    if (clean > 0.01f)
+        for (int k = 0; k < 8; ++k)
+        {
+            const float up = shore * number (k) / 7.0f, reach = 0.5f * w - 10.0f - 5.0f * number (k);
+            light.addThread (pieces, Light::usualWidths, [&] (int i)
+            {
+                const float side = 2.0f * number (i) / pieces - 1.0f;
+                return Light::point ({ listener.x + reach * side, listener.y + 3.0f - deep * up }, 0.0f, 0.25f + 0.1f * number (k), clean * (k == 7 ? 0.5f : 0.3f) * (1.0f - side * side));
+            });
+        }
+
     // The lows that MONO LOW keeps in the middle.
     if (const float beam = juce::jmin (1.0f, 12.0f * mono); beam > 0.01f)
         for (int k = 0; k < 7; ++k)
@@ -381,7 +405,7 @@ void SpatialPanel::paint (juce::Graphics& g)
                 const float far = number (i) / pieces;
                 return Light::point (placeAt (axis + off * (0.015f + 0.075f * mono) * (1.0f + 0.3f * std::sin (5.0f * far - 0.8f * now.time + number (k))), far * (0.42f + 0.5f * mono)), 0.0f,
                                      juce::jmin (1.0f, 0.2f + 0.75f * now.bands.softly (k % 6, 2.0f + 20.0f * far, 6.0f)),
-                                     beam * (0.46f + 0.34f * mono) * juce::jmin (1.0f, 6.0f * far) * std::pow (1.0f - far, 0.8f) * (1.0f - 0.5f * std::abs (off)));
+                                     beam * (0.46f + 0.34f * mono) * (shore > 0.0f ? juce::jlimit (0.0f, 1.0f, 12.0f * (far - shore)) : juce::jmin (1.0f, 6.0f * far)) * std::pow (1.0f - juce::jmax (0.0f, far - shore) / (1.0f - shore), 0.8f) * (1.0f - 0.5f * std::abs (off)));
             });
         }
 
@@ -391,9 +415,9 @@ void SpatialPanel::paint (juce::Graphics& g)
         const float level = juce::jmin (1.0f, 1.2f * spark.loudness * spark.grain.level);
         if (level < 0.06f)
             continue;
-        const float far = 0.3f + 0.63f * scattered (spark.number), tint = 0.5f + 0.28f * (2.0f * scattered (3 * spark.number + 1) - 1.0f);
+        const float lowest = juce::jmax (0.3f, shore + 0.08f), far = lowest + (0.93f - lowest) * scattered (spark.number), tint = 0.5f + 0.28f * (2.0f * scattered (3 * spark.number + 1) - 1.0f);
         const float fade = spark.age < 0.03f ? spark.age / 0.03f : std::pow (1.0f - (spark.age - 0.03f) / 0.92f, 1.7f);
-        const float back = juce::jmin (far - 0.06f, 0.8f * spark.age);
+        const float back = juce::jmin (far - juce::jmax (0.06f, shore), 0.8f * spark.age);
         light.addThread (10, { 1.0f, 2.4f, 5.0f }, [&] (int i)
         {
             const float e = number (i) / 10.0f;

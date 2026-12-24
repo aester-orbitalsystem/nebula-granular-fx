@@ -111,6 +111,8 @@ inline const juce::ParameterID recastBright { "recastBright", 1 };
 
 inline const juce::ParameterID auroraOn { "auroraOn", 1 };
 inline const juce::ParameterID auroraWidth { "auroraWidth", 1 };
+inline const juce::ParameterID cleanLowOn { "cleanLowOn", 1 };
+inline const juce::ParameterID cleanLow { "cleanLow", 1 };
 inline const juce::ParameterID auroraRate { "auroraRate", 1 };
 
 
@@ -252,6 +254,8 @@ private:
     const std::atomic<float>& auroraOn;
     const std::atomic<float>& auroraWidth;
     const std::atomic<float>& auroraRate;
+    const std::atomic<float>& cleanLowOn;
+    const std::atomic<float>& cleanLow;
     std::array<LfoReader, 2> lfos;
 };
 

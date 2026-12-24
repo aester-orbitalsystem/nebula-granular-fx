@@ -1,0 +1,129 @@
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <numbers>
+
+namespace nebula
+{
+
+// CLEAN LOW: leaves the lows of the input as they are, at any MIX, and lets the grains work only above them.
+//
+// The two sides of a Linkwitz-Riley crossover, 24 dB per octave, add up to the same level at every frequency. The
+// upper side is made of two equal filters. The dry sound goes through both. The processed sound takes the first before
+// the grains, so that no low is transposed or smeared upwards, and the second after the effects, so that nothing they
+// make lands on the clean lows, and so that what FREEZE holds follows at once. Off, everything passes unchanged.
+class CleanLow
+{
+public:
+    static constexpr float lowestHz = 20.0f, highestHz = 500.0f;
+    static constexpr int maxBlock = 64;
+
+    struct Pair { float left = 0.0f, right = 0.0f; };
+    struct Parts
+    {
+        Pair grains;   // what is recorded
+        Pair dry;      // what MIX turns down
+        Pair low;      // what always passes
+    };
+
+    void prepare (double newSampleRate)
+    {
+        sampleRate = newSampleRate;
+        glide = static_cast<float> (1.0 - std::exp (-1.0 / (0.02 * sampleRate)));
+        reset();
+    }
+
+    // Jumps to the current settings.
+    void reset()
+    {
+        now = target;
+        clear();
+    }
+
+    void set (float hz)   // off below lowestHz
+    {
+        const bool on = hz >= lowestHz;
+        target = { on ? 1.0f : 0.0f, on ? std::min (hz, highestHz) : target.hz };   // it fades out where it was
+    }
+
+    bool isWorking() const { return now.amount != 0.0f || target.amount != 0.0f; }
+
+    // Forgets the processed sound. The input goes on as it was.
+    void emptyProcessed() { after = {}; }
+
+    // Call it at the start of every block, then split() and cut() once for each of its samples.
+    void begin()
+    {
+        if (! isWorking())
+        {
+            now.hz = target.hz;
+            clear();
+        }
+    }
+
+    Parts split (int i, float left, float right)
+    {
+        follow (now.amount, target.amount);
+        follow (now.hz, target.hz);
+        const float x = std::numbers::pi_v<float> * now.hz / static_cast<float> (sampleRate);
+        const float g = x * (1.0f + x * x / 3.0f);   // close to tan (x) this low
+        steps[static_cast<std::size_t> (i)] = { now.amount, g };
+        Parts parts;
+        channel (0, g, left, parts.grains.left, parts.dry.left, parts.low.left);
+        channel (1, g, right, parts.grains.right, parts.dry.right, parts.low.right);
+        return parts;
+    }
+
+    void cut (int i, float& left, float& right)
+    {
+        const auto step = steps[static_cast<std::size_t> (i)];
+        left += step.amount * (after[0].process (left, step.g).high - left);
+        right += step.amount * (after[1].process (right, step.g).high - right);
+    }
+
+private:
+    struct Settings { float amount = 0.0f, hz = 120.0f; };
+    struct Step { float amount = 0.0f, g = 0.0f; };
+
+    // Butterworth, 12 dB per octave, both sides at once.
+    struct Filter
+    {
+        struct Sides { float low, high; };
+        Sides process (float in, float g)
+        {
+            constexpr float k = std::numbers::sqrt2_v<float>;
+            const float high = (in - (k + g) * first - second) / (1.0f + g * (g + k));
+            const float band = g * high + first;
+            const float low = g * band + second;
+            first = g * high + band;
+            second = g * band + low;
+            return { low, high };
+        }
+        float first = 0.0f, second = 0.0f;
+    };
+
+    void channel (std::size_t c, float g, float in, float& grains, float& dry, float& low)
+    {
+        const auto sides = before[c].process (in, g);
+        grains = in + now.amount * (sides.high - in);
+        dry = in + now.amount * (upper[c].process (sides.high, g).high - in);
+        low = now.amount * lower[c].process (sides.low, g).low;
+    }
+
+    void clear() { before = upper = lower = after = {}; }
+
+    void follow (float& value, float wanted) const
+    {
+        value = std::abs (wanted - value) < 1.0e-4f * std::max (1.0f, wanted) ? wanted : value + glide * (wanted - value);
+    }
+
+    double sampleRate = 48000.0;
+    float glide = 1.0f;
+    Settings now, target;
+    std::array<Filter, 2> before, upper, lower, after;
+    std::array<Step, maxBlock> steps {};
+};
+
+} // namespace nebula

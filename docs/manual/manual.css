@@ -30,7 +30,7 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:20px;
 .brand svg{width:66px;overflow:visible}
 header p{margin:0;color:var(--muted);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #open-list{display:none;margin-left:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 14px;font-size:15px}
-#list{position:sticky;z-index:1;top:92px;align-self:start;margin-top:28px;max-height:calc(100vh - 110px);overflow-y:auto;font-size:15px}
+#list{position:sticky;z-index:1;top:92px;align-self:start;margin-top:28px;max-height:calc(100vh - 110px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3a3150 transparent;font-size:15px}
 #list ol{list-style:none;margin:0;padding:0;max-width:none}
 #list li{margin:0}
 #list a{display:block;padding:6px 0 6px 14px;border-left:2px solid var(--line);color:var(--muted);text-decoration:none}

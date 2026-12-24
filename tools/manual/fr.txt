@@ -582,6 +582,5 @@ Typing a value => Taper une valeur
 Updates => Mises à jour
 Window size => Taille de la fenêtre
 Patience => Patience
-October => Octobre
 Sleep => Sommeil
 Weight => Poids

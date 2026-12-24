@@ -489,6 +489,22 @@ TEST_CASE ("SINK: echoes sink in the first half of the cycle and rise in the sec
     CHECK (glide (0.5) < 400.0);
 }
 
+TEST_CASE ("SINK: DEPTH says how deep a sound is at the end of the fall")
+{
+    for (float depth : { 1.0f, 3.0f, 9.0f })
+    {
+        CAPTURE (depth);
+        // Its middle enters as the fall starts.
+        Mono x (static_cast<std::size_t> (8.2 * rate));
+        const auto note = sine (880, 0.4);
+        for (std::size_t i = 0; i < note.size(); ++i) x[i] = note[i] * static_cast<float> (std::sin (std::numbers::pi * static_cast<double> (i) / static_cast<double> (note.size())));
+        const auto out = play (sinking (depth, 16, 20), both (x), 64, song (16));
+        const auto fell = [&] (const Mono& side) { return cents (880, pitchOf (part (side, 7.7, 0.4))) / 100.0; };
+        CHECK (0.5 * (fell (out.left) + fell (out.right)) == doctest::Approx (fx::Sink::sunk (depth)).epsilon (0.07));
+        CHECK (fx::Sink::depthThatSinks (fx::Sink::sunk (depth)) == doctest::Approx (depth));
+    }
+}
+
 TEST_CASE ("SINK: with DEPTH at 0 the echoes stay in tune")
 {
     Mono x (5 * 48000);

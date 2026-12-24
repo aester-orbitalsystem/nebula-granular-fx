@@ -22,6 +22,7 @@ def shown(s, v):
     if s["id"] in ("inLevel", "outLevel"): return "silence" if v <= -60 else f"{'+' if v > 0 else ''}{number(v)} dB"
     if s["id"] == "monoLow" and v <= s["low"]: return "OFF"
     if s["id"] == "pan": return "C" if v == 0 else f"{'L' if v < 0 else 'R'} {abs(round(v))}"
+    if s["id"] == "sinkDepth": v = 12 * sum(math.log2((m + .0621 + v * g) / (m + .0621 - v * g)) for m, g in ((.34, .044 / 3), (.3502, .044 / 3 * 1.15))) / 2   # Sink::sunk
     if s["id"] == "density": return "× " + number(v)
     if unit == "ms": return f"{number(v / 1000, 2)} s" if v >= 1000 else f"{number(v)} ms"
     if unit == "Hz": return f"{number(v / 1000, 2)} kHz" if v >= 1000 else f"{number(v, 2)} Hz"

@@ -19,6 +19,13 @@ constexpr double swingGlide = 0.25;                  // seconds
 constexpr double dryShare = 0.45;
 constexpr float mostBack = 0.95f;
 
+double roundSeconds (double loopLength)
+{
+    for (const double seconds : diffuserSeconds)
+        loopLength += seconds;
+    return loopLength;
+}
+
 double wrapped (double cycles) { return cycles - std::floor (cycles); }
 }
 
@@ -28,6 +35,22 @@ float Sink::Diffuser::run (std::size_t c, float x)
     const float out = slot - diffusion * x;
     slot = x + diffusion * out;
     return out;
+}
+
+double Sink::sunk (double semitones)
+{
+    // At each round the pitch falls by as much as the loop grew meanwhile, so all of them together make this ratio.
+    const auto side = [] (double middle, double grown) { return 12.0 * std::log2 ((roundSeconds (middle) + grown) / (roundSeconds (middle) - grown)); };
+    const double grown = std::clamp (semitones * swingSeconds, 0.0, mostSwing * loopSeconds);
+    return 0.5 * (side (loopSeconds, grown) + side (rightLoop * loopSeconds, rightSwing * grown));
+}
+
+double Sink::depthThatSinks (double wanted)
+{
+    double low = 0.0, high = mostSwing * loopSeconds / swingSeconds;
+    for (int i = 0; i < 40; ++i)
+        (sunk (0.5 * (low + high)) < wanted ? low : high) = 0.5 * (low + high);
+    return high;
 }
 
 void Sink::prepare (double sampleRate)
@@ -135,9 +158,7 @@ void Sink::advance (const FxValues::Sink& v)
     for (std::size_t c = 0; c < 2; ++c)
         reachStep[c] = (next[c] - reach[c]) / interval;
 
-    double round = loopSeconds;
-    for (const double seconds : diffuserSeconds)
-        round += seconds;
+    const double round = roundSeconds (loopSeconds);
     const double returned = std::min (static_cast<double> (mostBack), std::pow (10.0, -3.0 * round / std::max (0.01, v.seconds)));
     // All echoes together, for a sound whose echoes are unrelated. So TAIL does not change the level.
     const double level = 1.0 / std::sqrt (dryShare * dryShare + returned * returned / (1.0 - returned * returned));

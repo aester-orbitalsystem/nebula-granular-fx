@@ -148,6 +148,8 @@ std::optional<float> typedValue (const juce::String& typed, const juce::RangedAu
             if (! onlyFitsOwn)
                 scale = other;
         }
+    if (p.getParameterID() == id::sinkDepth.getParamID())
+        return sinkDepthFor (static_cast<float> (side * quantity->number * *scale));
     return static_cast<float> (juce::jlimit<double> (limits.getStart(), limits.getEnd(), side * quantity->number * *scale));
 }
 

@@ -126,6 +126,11 @@ TEST_CASE ("typed values are read in every usual way, and kept inside the limits
         check (id::outLevel, "+0.0 dB", typed, -60.0f);
     check (id::lfo (1, "Phase"), "0\xc2\xb0", "90\xc2\xb0", 90.0f);
     check (id::tideWaves, "1.0", "1.5", 1.5f);
+    check (id::sinkDepth, "4.0 st", "0", 0.0f);
+    check (id::sinkDepth, "4.0 st", "30 st", 12.0f);
+    // What is stored is not what is written, and typing a value shows that value.
+    for (float typed : { 1.0f, 4.0f, 12.0f, 17.0f })
+        CHECK (sunkBy (*typedValue (juce::String (typed), processor.parameter (id::sinkDepth), "4.0 st")) == doctest::Approx (typed).epsilon (0.002));
 }
 
 TEST_CASE ("typed notes find their place in the control's list")

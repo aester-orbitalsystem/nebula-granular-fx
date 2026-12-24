@@ -1,5 +1,7 @@
 #include "Parameters.h"
 
+#include "fx/Sink.h"
+
 namespace nebula
 {
 
@@ -114,6 +116,17 @@ NoteLength chosen (const std::array<NoteDivision, size>& options, float index)
     return options[static_cast<std::size_t> (juce::jlimit (0, static_cast<int> (size) - 1, juce::roundToInt (index)))].length;
 }
 
+constexpr float deepestSink = 12.0f;   // as stored
+
+// DEPTH of SINK keeps the value that projects and presets have always stored, and is written as what one hears.
+std::unique_ptr<juce::AudioParameterFloat> sinkDepthParameter()
+{
+    return std::make_unique<juce::AudioParameterFloat> (
+        id::sinkDepth, "Sink Depth", juce::NormalisableRange<float> { 0.0f, deepestSink, 0.01f }, 3.0f,
+        juce::AudioParameterFloatAttributes().withLabel ("st").withStringFromValueFunction ([] (float value, int) { return juce::String (sunkBy (value), 1); })
+            .withValueFromStringFunction ([] (const juce::String& text) { return sinkDepthFor (text.getFloatValue()); }));
+}
+
 // LINGER, and TAIL of SINK, go one step further than the note divisions, from 1/4 to 8 BARS.
 std::unique_ptr<juce::AudioParameterChoice> lingerNotes (const juce::ParameterID& parameter, const juce::String& name, const juce::String& initial)
 {
@@ -178,6 +191,9 @@ void addLfoBank (juce::AudioProcessorValueTreeState::ParameterLayout& layout, in
                 number (id::lfo (index, "Wild"), name + "Flare", { 0.0f, 100.0f, 0.1f }, 75.0f, "%"));   // called WILD at first: its id stays
 }
 }
+
+float sunkBy (float sinkDepth) { return static_cast<float> (fx::Sink::sunk (sinkDepth)); }
+float sinkDepthFor (float sunk) { return juce::jmin (deepestSink, static_cast<float> (fx::Sink::depthThatSinks (sunk))); }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
@@ -269,7 +285,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                 number (id::combAmount, "Comb Amount", { 0.0f, 100.0f, 0.1f }, 60.0f, "%"),
                 std::make_unique<SwitchParameter> (id::sinkOn, "Sink"),
                 choice (id::sinkCycle, "Sink Cycle", sinkCycles, "8 BARS"),
-                number (id::sinkDepth, "Sink Depth", { 0.0f, 12.0f, 0.01f }, 3.0f, "st", 1),
+                sinkDepthParameter(),
                 number (id::sinkTail, "Sink Tail", range (200.0f, 20000.0f, 4000.0f, 1.0f), 13000.0f, "ms"),
                 lingerNotes (id::sinkTailNote, "Sink Tail (Sync)", "4 BARS"),
                 std::make_unique<SwitchParameter> (id::recastOn, "Recast"),

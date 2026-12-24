@@ -83,7 +83,7 @@ protected:
 class ChoiceBox final : public juce::Button
 {
 public:
-    ChoiceBox (const juce::String& title, juce::RangedAudioParameter&, MenuLook& menuLook);
+    ChoiceBox (const juce::String& title, juce::RangedAudioParameter&);
 
     std::function<void()> onChange;
     float value() const { return parameter.convertFrom0to1 (parameter.getValue()); }
@@ -98,7 +98,6 @@ private:
     juce::Rectangle<float> textArea() const;
 
     juce::RangedAudioParameter& parameter;
-    MenuLook& look;
     juce::ParameterAttachment attachment;
 };
 
@@ -123,11 +122,13 @@ class NavButton final : public PushButton
 public:
     using PushButton::PushButton;
     int bestWidth() const;
+    void joinTo (NavButton& right);   // the mouse goes from one to the other with nothing between them; they look the same
     void setMark (bool);   // a dot beside the name: something in that view is on
     void setHeld (float amount, juce::Colour);   // how long an LFO has been held over it, from 0 to 1 when it opens
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
 private:
+    int joinedLeft = 0, joinedRight = 0;   // the parts of its bounds outside what is drawn
     bool marked = false;
     float held = 0.0f;
     juce::Colour heldColour;
@@ -256,6 +257,11 @@ class SettingsButton final : public PushButton
 public:
     SettingsButton();
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+    void advance (float seconds);   // the gear turns a little under the mouse, and more while the menu is open
+
+private:
+    bool isOpen() const;
+    float turned = 0.0f;
 };
 
 } // namespace nebula::ui

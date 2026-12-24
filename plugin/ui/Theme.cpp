@@ -57,32 +57,13 @@ void dressField (juce::TextEditor& field, const juce::Font& font)
     field.setFont (font);
     field.setBorder ({});
     field.setSelectAllWhenFocused (true);
+    field.setPopupMenuEnabled (false);   // JUCE's own. TextField has Nebula's
     for (const int id : { juce::TextEditor::backgroundColourId, juce::TextEditor::outlineColourId, juce::TextEditor::focusedOutlineColourId, juce::TextEditor::shadowColourId })
         field.setColour (id, juce::Colours::transparentBlack);
     field.setColour (juce::TextEditor::textColourId, colour::ink);
     field.setColour (juce::TextEditor::highlightedTextColourId, colour::ink);
     field.setColour (juce::TextEditor::highlightColourId, colour::accent.withAlpha (0.4f));
     field.setColour (juce::CaretComponent::caretColourId, colour::ink);
-}
-
-MenuLook::MenuLook()
-{
-    setColour (juce::PopupMenu::backgroundColourId, juce::Colour { 0xff1a1428 });
-    setColour (juce::PopupMenu::textColourId, colour::ink);
-    setColour (juce::PopupMenu::headerTextColourId, colour::muted);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, colour::accentFill);
-    setColour (juce::PopupMenu::highlightedTextColourId, colour::ink);
-}
-
-juce::Font MenuLook::getPopupMenuFont() { return textFont (17.0f); }
-
-// A menu tells nobody which item is highlighted, except by drawing it.
-void MenuLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area, bool highlighted, const juce::PopupMenu::Item& item,
-                                             const juce::PopupMenu::Options& options)
-{
-    LookAndFeel_V4::drawPopupMenuItemWithOptions (g, area, highlighted, item, options);
-    if (const auto* hint = dynamic_cast<const ItemHint*> (item.customCallback.get()); hint != nullptr && highlighted)
-        juce::NullCheckedInvocation::invoke (onHint, hint->text);
 }
 
 } // namespace nebula::ui

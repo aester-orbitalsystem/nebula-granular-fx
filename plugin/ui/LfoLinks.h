@@ -57,7 +57,7 @@ public:
         View startedIn;
     };
 
-    LfoLinks (NebulaProcessor&, MenuLook&);
+    LfoLinks (NebulaProcessor&);
 
     void refresh();   // from the plugin; call before the controls look
     std::optional<float> amount (Link l) const { return amounts.get (l.lfo, l.target); }
@@ -81,7 +81,6 @@ public:
     juce::String note() const;       // what just happened, for the line beside SYNC
     static juce::String hintFor (Link, const char* gesture);
 
-    MenuLook& menuLook;
     std::function<void (int)> onChoose;   // an LFO was dropped, so its settings should show
     std::function<void()> onCarry;        // it began, moved or ended
     std::function<void()> onDrop;

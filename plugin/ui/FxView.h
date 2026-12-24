@@ -30,7 +30,7 @@ class SpectralPanel final : public juce::Component
 public:
     static constexpr float width = 636.0f;
 
-    SpectralPanel (NebulaProcessor&, MenuLook& menuLook);
+    SpectralPanel (NebulaProcessor&);
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);
     void advance (const FxNow&, float seconds);
@@ -108,7 +108,7 @@ private:
 class RecastPanel final : public EffectPanel
 {
 public:
-    RecastPanel (NebulaProcessor&, const LfoLinks&, MenuLook&);
+    RecastPanel (NebulaProcessor&, const LfoLinks&);
     void advance (const FxNow&, float seconds) override;
 
 private:
@@ -158,7 +158,7 @@ private:
 class FxView final : public juce::Component
 {
 public:
-    FxView (NebulaProcessor&, MenuLook& menuLook, LfoLinks&);
+    FxView (NebulaProcessor&, LfoLinks&);
     ~FxView() override;
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);

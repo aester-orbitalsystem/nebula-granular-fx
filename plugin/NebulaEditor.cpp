@@ -9,7 +9,6 @@ constexpr int smallestWidth = designWidth / 2;
 constexpr int largestWidth = designWidth * 2;
 constexpr int fullWidth = 1080;   // the window at 100 %
 constexpr int windowPercents[] { 75, 100, 125, 150 };
-constexpr int nebulaItems = 1000;   // menu items from here on set the nebula's quality
 
 // The full size, unless the screen is too small for it.
 int firstWidth()
@@ -21,7 +20,7 @@ int firstWidth()
 }
 
 NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
-    : AudioProcessorEditor (p), processor (p), nebula (p.visualFeed(), p.nebulaOpening), header (p), main (p), library (presetsFolder), browser (p, library), adv (p, menuLook, links), fx (p, menuLook, links), levels (p),
+    : AudioProcessorEditor (p), processor (p), nebula (p.visualFeed(), p.nebulaOpening), header (p), main (p), library (presetsFolder), browser (p, library), adv (p, links), fx (p, links), levels (p),
       sync (p.parameter (id::sync), [this] (float on)
       {
           main.setSynced (on >= 0.5f);
@@ -41,9 +40,10 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
     nebula.addAndMakeVisible (header);
     nebula.addChildComponent (about);
     nebula.addAndMakeVisible (carried);
+    nebula.addChildComponent (menu);
     nebula.addChildComponent (veil);
     const juce::Rectangle<int> whole { designWidth, designHeight };
-    for (auto* layer : std::initializer_list<juce::Component*> { &main, &browser, &levels, &adv, &fx, &about, &carried, &veil })
+    for (auto* layer : std::initializer_list<juce::Component*> { &main, &browser, &levels, &adv, &fx, &about, &carried, &menu, &veil })
         layer->setBounds (whole);
     for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &levels, &adv, &fx })
         view->setInterceptsMouseClicks (false, true);
@@ -103,7 +103,7 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
     };
     links.onCarry = [this] { followCarried(); };
     links.onDrop = [this] { dropCarried(); };
-    menuLook.onHint = [this] (const juce::String& hint)
+    menu.onHint = [this] (const juce::String& hint)
     {
         menuHint = hint;
         updateHint();
@@ -222,8 +222,22 @@ void NebulaEditor::showHintOf (const juce::Component* control)
     updateHint();
 }
 
+// Between two controls the first one's hint stays for a moment, so that nothing blinks on the way.
+void NebulaEditor::pointAt (const juce::Component* control)
+{
+    if (control != nullptr)
+    {
+        leftControl = 0.0;
+        showHintOf (control);
+    }
+    else if (leftControl <= 0.0)
+        leftControl = juce::Time::getMillisecondCounterHiRes();
+}
+
 void NebulaEditor::updateHint()
 {
+    if (header.isShowingOwnHint())
+        hoverHint.clear();
     const bool isTyping = std::any_of (controls.begin(), controls.end(), [] (const auto* control) { return control->isTyping(); });
     const juce::String typingHint = isTyping ? "Enter sets the value, Escape keeps the old one" : "";
     for (const auto& hint : { carryHint, links.note(), menuHint, typingHint, hoverHint })
@@ -259,6 +273,11 @@ void NebulaEditor::timerCallback()
     }
     showModulation();
     const double now = juce::Time::getMillisecondCounterHiRes();
+    if (leftControl > 0.0 && now - leftControl > 150.0)
+    {
+        leftControl = 0.0;
+        showHintOf (nullptr);
+    }
     header.about.twinkle (0.001 * now);
     const auto passed = static_cast<float> (0.001 * (now - std::exchange (lastTick, now)));
     if (links.carry.has_value() && juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::escapeKey))
@@ -290,6 +309,8 @@ void NebulaEditor::timerCallback()
         if (starWait.advance (juce::jmin (0.25f, passed), isMain && isWatched && ! isMouseButtonDownAnywhere()))
             nebula.sendStar();
     }
+    menu.advance (juce::jmin (0.05f, passed));
+    header.settings.advance (juce::jmin (0.05f, passed));
     fx.fade (juce::jmin (0.05f, passed));
     if (fade.isMoving() || browserFade.isMoving() || aboutFade.isMoving())
     {
@@ -317,7 +338,7 @@ void NebulaEditor::timerCallback()
 void NebulaEditor::resized()
 {
     const float scale = static_cast<float> (getWidth()) / static_cast<float> (designWidth);
-    for (auto* layer : std::initializer_list<juce::Component*> { &header, &main, &browser, &levels, &adv, &fx, &about, &carried, &veil })
+    for (auto* layer : std::initializer_list<juce::Component*> { &header, &main, &browser, &levels, &adv, &fx, &about, &carried, &menu, &veil })
         layer->setTransform (juce::AffineTransform::scale (scale));
     nebula.setBounds (getLocalBounds());
     placeGlass();
@@ -404,6 +425,8 @@ bool NebulaEditor::keyPressed (const juce::KeyPress& key)
 
 void NebulaEditor::mouseDown (const juce::MouseEvent& e)
 {
+    if (e.originalComponent == &menu)   // nothing under it was clicked
+        return;
     for (auto* control : controls)   // most controls leave the keyboard where it is, so the field would stay open
         if (control->isTyping() && ! control->isTypedIn (*e.originalComponent))
             control->stopTyping();
@@ -533,26 +556,16 @@ void NebulaEditor::setNebulaMode (NebulaMode mode)
 
 void NebulaEditor::showSettings()
 {
-    juce::PopupMenu menu;
-    menu.setLookAndFeel (&menuLook);
-    menu.addSectionHeader ("Window size");
+    MenuItems items { MenuItem::header ("WINDOW SIZE") };
     for (const int percent : windowPercents)
-        menu.addItem (percent, juce::String (percent) + " %", true, getWidth() == fullWidth * percent / 100);
+        items.push_back ({ .text = juce::String (percent) + " %", .action = [this, percent] { setWindowPercent (percent); }, .ticked = getWidth() == fullWidth * percent / 100 });
+    items.push_back (MenuItem::line());
     const int rate = nebula.framesPerSecond();
-    menu.addSectionHeader (rate > 0 ? "Nebula (" + juce::String (rate) + " frames/s)" : juce::String ("Nebula"));
+    items.push_back (MenuItem::header (rate > 0 ? "NEBULA, " + juce::String (rate) + " FRAMES/S" : juce::String ("NEBULA")));
     const char* const modes[] { "Full", "Light", "Off" };
     for (int i = 0; i < 3; ++i)
-        menu.addItem (nebulaItems + i, modes[i], true, processor.nebulaMode == i);
-    menu.showMenuAsync (juce::PopupMenu::Options {}.withTargetComponent (header.settings),
-                        [safe = juce::Component::SafePointer<NebulaEditor> { this }] (int item)
-                        {
-                            if (safe == nullptr || item == 0)
-                                return;
-                            if (item >= nebulaItems)
-                                safe->setNebulaMode (static_cast<NebulaMode> (item - nebulaItems));
-                            else
-                                safe->setWindowPercent (item);
-                        });
+        items.push_back ({ .text = modes[i], .action = [this, i] { setNebulaMode (static_cast<NebulaMode> (i)); }, .ticked = processor.nebulaMode == i });
+    menu.openUnder (header.settings, std::move (items));
 }
 
 int NebulaEditor::getControlParameterIndex (juce::Component& component)

@@ -84,6 +84,8 @@ void Header::resized()
     place (fx, fx.bestWidth(), 1289);
     place (adv, adv.bestWidth(), 1205);
     place (main, main.bestWidth(), 1112);
+    main.joinTo (adv);
+    adv.joinTo (fx);
     place (sync, sync.bestWidth(), 988);
     place (save, 72, 893);
     place (previous, 44, 479);

@@ -72,7 +72,7 @@ public:
     void handleAsyncUpdate() override;   // does what the last click on a name asked for
 
 private:
-    class Field final : public juce::TextEditor
+    class Field final : public TextField
     {
     public:
         explicit Field (const juce::String& title);

@@ -56,7 +56,7 @@ void drawArrows (juce::Graphics& g, juce::Point<float> centre, int lfo, float ra
     g.strokePath (arrows, juce::PathStrokeType { link::arrowWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded });
 }
 
-LfoLinks::LfoLinks (NebulaProcessor& p, MenuLook& look) : menuLook (look), processor (p) { refresh(); }
+LfoLinks::LfoLinks (NebulaProcessor& p) : processor (p) { refresh(); }
 
 void LfoLinks::refresh()
 {

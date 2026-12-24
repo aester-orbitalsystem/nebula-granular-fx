@@ -208,6 +208,12 @@ juce::Point<float> NebulaView::placeOf (juce::Point<float> p) const
     return area.isEmpty() ? juce::Point<float> {} : juce::Point { p.x - area.getCentreX(), area.getCentreY() - p.y } / area.getHeight();
 }
 
+void NebulaView::setVisitors (const visual::Visitors& now)
+{
+    const juce::SpinLock::ScopedLockType lock (stageLock);
+    visitors = now;
+}
+
 visual::Stage NebulaView::stage() const
 {
     const juce::SpinLock::ScopedLockType lock (stageLock);
@@ -385,6 +391,11 @@ void NebulaView::renderOpenGL()
     // Setting it again would undo the nebula's own adjustment to a slow graphics card.
     if (const auto wanted = quality.load(); std::exchange (usedQuality, wanted) != wanted)
         nebula.setQuality (wanted);
+    visual::Visitors sent;
+    {
+        const juce::SpinLock::ScopedLockType lock (stageLock);
+        sent = visitors;
+    }
     nebula.render ({ .seconds = seconds,
                      .expectedSeconds = expected,
                      .sampleRate = values.sampleRate,
@@ -394,12 +405,12 @@ void NebulaView::renderOpenGL()
                      .numGrains = started,
                      .controls = { values.sizeMs, values.overlap, values.texture, values.mix, values.pitchSemitones, values.freeze, values.stretch },
                      .signature = signatureNow(),
-                     .surprises = { .hold = held, .sky = sky, .calm = calm, .hand = handNow, .storm = storm } },
+                     .surprises = { .hold = held, .sky = sky, .calm = calm, .hand = handNow, .storm = storm, .visitors = sent } },
                    framebuffer, stripWidth, stripHeight);
     if (nebula.orbitSeen())
         opening.seen = true;
-    if (starWanted.exchange (false) && opening.star && nebula.shootingStar())
-        opening.star = false;
+    if (starWanted.exchange (false) && opening.stars > 0 && nebula.shootingStar())
+        --opening.stars;
     const auto stage = nebula.stage();
     {
         const juce::SpinLock::ScopedLockType lock (stageLock);

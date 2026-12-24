@@ -46,7 +46,8 @@ public:
     void setStorm (float amount) { storm = amount; }
     bool isCalm() const { return calm; }     // the system asked for less motion when the mouse was last pressed
     void setFeed (VisualFeed&);   // the plugin that it shows
-    void sendStar() { starWanted = true; }   // clears NebulaOpening::star if it passes
+    void setVisitors (const visual::Visitors&);
+    void sendStar() { starWanted = true; }   // takes one from NebulaOpening::stars if it passes
     visual::Stage stage() const;             // the usual one when no picture came for a while, so the controls always come back
 
 private:
@@ -80,6 +81,7 @@ private:
     mutable juce::SpinLock stageLock;
     visual::Stage shownStage;
     double stageTime = 0.0;
+    visual::Visitors visitors;   // under stageLock too
 
     // Used only on the OpenGL thread.
     visual::Nebula nebula;

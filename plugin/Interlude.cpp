@@ -148,7 +148,7 @@ Interlude::Interlude (double sampleRate)
     : Thread ("Nebula stems"), rate (sampleRate), second (std::make_unique<NebulaProcessor>())
 {
     second->setPlayHead (this);
-    second->nebulaOpening.star = false;
+    second->nebulaOpening.stars = 0;
     second->nebulaOpening.seen = true;
     second->setPlayConfigDetails (2, 2, rate, mostSamples);
     follow (-lead);

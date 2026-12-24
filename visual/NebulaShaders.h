@@ -454,9 +454,10 @@ void main()
 // Sixteen slices front to back. Low sound gives mass, mids carve filaments, highs add threads.
 // W and Y are the six formation weights: filament, cloud, vortex, cluster, then branch, wave.
 inline constexpr const char* light = R"glsl(
-uniform vec4 nova,heart;
+uniform vec4 nova,heart,pulse;
 uniform vec2 front;
 uniform vec3 shell;
+uniform vec2 ring;
 uniform float sky;
 uniform vec4 E;
 uniform vec4 I,G;
@@ -603,11 +604,11 @@ void main()
         float hot=exp(-rn*rn/(.022+.30*(1.-nova.z)*(1.-nova.z)))*nova.z+shell.z*exp(-rn*(3.+shell.x*3.));
         lit*=1.+(shell.y>0.?2.6:7.)*hot*hot;
         float t=clamp(.04+.27*log(1.+d*1.5)+.13*near+(a.a-.5)*.9+(n1.a-.5)*.4-z*.05-hue+.16*E.y*crest+.07*rd.x-.13*cold+.10*clamp(sl,-.6,1.4)+ha*(.12+.20*G.z)+(shell.y>0.?.42:.62)*hot+.16*min(1.,sh),0.,1.);
-        if(heart.z>.001||front.y>.001)
+        if(pulse.z>.001||front.y>.001)
         {
             // Light inside the gas, so its edge is the gas's own.
-            float rh=length((p-heart.xy)*vec2(.80,1.))+(a.r+b.g-1.)*.16+(n2.r-.5)*.10,far=(rh-front.x)/(.045+.10*front.x);
-            float glow=heart.z*exp(-max(rh,0.)*max(rh,0.)/(heart.w*heart.w)),ring=front.y*exp(-far*far);
+            float rh=length((p-pulse.xy)*vec2(.80,1.))+(a.r+b.g-1.)*.16+(n2.r-.5)*.10,far=(rh-front.x)/(.045+.10*front.x);
+            float glow=pulse.z*exp(-max(rh,0.)*max(rh,0.)/(pulse.w*pulse.w)),ring=front.y*exp(-far*far);
             lit*=1.+4.*glow+2.6*ring;
             t=clamp(t+.34*min(1.2,glow)+.16*ring,0.,1.);
         }
@@ -624,6 +625,20 @@ void main()
             v=mix(v,vec3(1.16,1.14,1.16),smoothstep(.56,.74,u));
             c=mix(c,v*1.15,sky);
         }
+        if(heart.z>.001)
+        {
+            vec2 hv=(p-heart.xy)*vec2(.8,1.);
+            float hr=dot(hv,hv)*clamp(1.+2.6*(.6-n2.r*.6-n3.r*.5),.35,2.4),born=heart.z*(exp(-hr/.0032)*.55+exp(-hr/.024)*.50+exp(-hr/.12)*.26)*exp(-z*z*1.2);
+            lit*=1.+born*2.3;
+            c=mix(c,vec3(1.,.60,.62),min(.75,born*.85));
+        }
+        if(ring.y>.001)
+        {
+            vec2 rv=mat2(.94,-.34,.34,.94)*(p-heart.xy)*vec2(1.,1.42)+(a.gb-.5)*.10+(n1.ra-.5)*.10*min(1.,ring.x*4.);
+            float rg=(length(rv)-ring.x)/(.012+.050*ring.x),arc=ring.y*exp(-rg*rg)*(.12+1.25*smoothstep(.38,.66,n2.r*.5+n3.r*.5));
+            lit*=1.+arc*2.0;
+            c=mix(c,vec3(1.,.66,.84),min(.65,arc*.6));
+        }
         if(hot>.02)c=mix(c,vec3(1.,.82,1.),min(.7,hot*hot*hot*(shell.y>0.?.16:.45)));
         sum+=tr*c*d*lit*gain*(1.+m.a*.7)*(2.6/float(L));
         tr*=exp(-(d*.20+dust*4.2)*(4./float(L)));
@@ -636,7 +651,7 @@ void main()
 // Tone mapping onto the interface background, #0B0812. It must be the window's own colour, or the edges show.
 inline constexpr const char* show = R"glsl(
 uniform sampler2D F;
-uniform vec4 star,way,go;
+uniform vec4 star,way,go,traveller;
 uniform float sky;
 uniform float gain,soft;
 uniform vec4 G,H;
@@ -682,6 +697,18 @@ void main()
         float trail=behind*(exp(-off*off/(wide*wide*(.4+gas)+px*px))*(.80*exp(-max(old,0.)*3.4)+.34*gas*exp(-max(old,0.)*.85))),glow=exp(-off*off/(.0016+.0040*max(old,0.)))*behind*exp(-max(old,0.)*1.5)+exp(-q/.010)*1.1;
         vec3 cold=mix(vec3(.62,.72,1.),vec3(1.,.84,.92),sky);
         c+=edge*(mix(cold,vec3(1.),exp(-max(old,0.)*5.))*trail+vec3(.95,.97,1.)*(exp(-q/(.000012+px*px*1.4))+.20*exp(-q/.00025))+c*glow*1.15+cold*gas*glow*.10);
+        c=min(c,vec3(1.));
+    }
+    if(traveller.w>.002)
+    {
+        // Its tails point away from the light, which is below the picture. The narrow one is gas, the wide one dust that lags behind.
+        vec2 w=world(uv),z=w-traveller.xy,away=normalize(traveller.xy-vec2(0.,-.75)),side=vec2(-away.y,away.x);
+        float s=dot(z,away),q=dot(z,z),reach=.62*traveller.z,px=length(vec2(dFdx(w.x),dFdy(w.y)))*.62;
+        float far=max(s,0.)/reach,t=dot(z,side),lag=t+.20*s*s/reach,wide=.004+.085*max(s,0.),narrow=.0022+.018*max(s,0.);
+        float on=smoothstep(-.006,.012,s),dust=on*exp(-lag*lag/(wide*wide))*exp(-far*2.6)/(1.+far*2.),gas=on*exp(-t*t/(narrow*narrow+px*px))*exp(-far*3.2);
+        float head=exp(-q/(.000010+px*px*1.6)),coma=.34*exp(-q/.00022)+.09*exp(-q/.0022);
+        float edge=smoothstep(A*.5,A*.40,abs(w.x))*smoothstep(.5,.36,abs(w.y)),behind=1.-.55*min(1.,l*1.2);
+        c+=traveller.w*edge*behind*(vec3(.98,.90,.92)*(dust*.42+coma)+vec3(.55,.72,1.)*gas*.32+vec3(1.)*head*.9);
         c=min(c,vec3(1.));
     }
     vec3 bg=vec3(11.,8.,18.)/255.;

@@ -122,7 +122,7 @@ const std::map<juce::String, std::vector<const char*>> choices
     { "lfoBank", { "One of the five first shapes", "Gathers slowly, then lets go", "Strikes at once and dies away", "In, a pause, out, a pause", "Two beats and a rest",
                    "Falls and bounces lower each time", "A short push at the start of each cycle", "Three uneven hits, as in ORBIT", "Climbs in four steps",
                    "Climbs in steps and comes back", "One long step, two short ones", "Shakes, then calms down", "A slow wave that trembles",
-                   "Turns faster and faster", "One hit and its softer repeats", "Stays high, with one deep dip", "A small hill, then a big one",
+                   "Turns fast, then slower and slower", "One hit and its softer repeats", "Stays high, with one deep dip", "A small hill, then a big one",
                    "Wanders slowly, like a current", "Circles, then swings to the other side without warning", "A new place at every cycle, by chance" } },
 };
 

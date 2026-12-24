@@ -162,6 +162,7 @@ void NebulaRenderer::destroy()
     surprises = {};
     nova.reset();
     comet.reset();
+    guests = {};
     opening = true;
     withOrbit = false;
 }
@@ -532,6 +533,7 @@ void NebulaRenderer::startForm()
     comet.reset();
     hand = {};
     heart.reset();
+    guests = {};
     otherPart = {};
     sky = surprises.sky ? 1.0f : 0.0f;
     learned = 12.0f;
@@ -617,6 +619,7 @@ void NebulaRenderer::live (const Hearing& sound, std::span<const GrainStart> gra
     settle (sound, seconds);
     fly (seconds);
     followHand (sound, seconds);
+    welcome (seconds);
     collapse (hearing, controls, seconds);
     sky += ((surprises.sky ? 1.0f : 0.0f) - sky) * (1.0f - std::exp (-seconds / 0.4f));
     settings = controls;
@@ -1108,7 +1111,7 @@ void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> gra
     gl.Uniform4fv (uniform ("nova"), 1, look.data());
     gl.Uniform3fv (uniform ("shell"), 1, shell.data());
     const float front = heart ? heart->sinceBeat : 0.0f;
-    gl.Uniform4f (uniform ("heart"), heart ? heart->x : hand.x, heart ? heart->y : hand.y,
+    gl.Uniform4f (uniform ("pulse"), heart ? heart->x : hand.x, heart ? heart->y : hand.y,
                   heart ? heart->on * heart->pulse + hand.glow : hand.glow, heart ? 0.13f + 0.10f * heart->charge : 0.15f);
     gl.Uniform2f (uniform ("front"), 0.05f + 0.75f * front, heart ? heart->on * heart->power * smooth (front / 0.10f) * std::exp (-front / 0.32f) : 0.0f);
     gl.Uniform1f (uniform ("sky"), sky);
@@ -1123,7 +1126,9 @@ void NebulaRenderer::draw (const Hearing& sound, std::span<const GrainStart> gra
     gl.Uniform4f (uniform ("Z"), back - usualBack, backBefore - usualBack, moved, std::min (1.0f, settings.mix * 2.0f));
     gl.Uniform2fv (uniform ("R"), (int) columns, zones.data());
     gl.Uniform2fv (uniform ("Y"), 1, formations.data() + 4);
-    gl.Uniform2f (uniform ("eye"), eyeX, eyeY);
+    gl.Uniform2f (uniform ("eye"), eyeX + leaning[0] * guests.leanX, eyeY + leaning[1] * guests.leanY);
+    gl.Uniform4f (uniform ("heart"), guests.x, guests.y, heartNow(), 0.0f);
+    gl.Uniform2f (uniform ("ring"), ringNow()[0], ringNow()[1]);
     gl.Uniform3fv (uniform ("seed"), 1, seed.data());
     end (picture);
 
@@ -1145,6 +1150,8 @@ void NebulaRenderer::showPicture (unsigned framebuffer, int width, int height)
     const auto passing = comet.value_or (Comet {});
     gl.Uniform4fv (uniform ("way"), 1, passing.way.data());
     gl.Uniform4f (uniform ("go"), passing.age, passing.cross, passing.bend, comet ? passing.light : 0.0f);
+    const auto far = cometNow();
+    gl.Uniform4fv (uniform ("traveller"), 1, far.data());
     gl.Uniform1f (uniform ("sky"), sky);
     if (bends)
     {

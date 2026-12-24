@@ -27,6 +27,7 @@ What to know:
   - TIDE: the fraction of its cycle. HALO: only its four values.
   - AFTERIMAGE: the eight images (place, level, blur) and the peak where the grains read. Grains that play an image must have `GrainStart::isImage`, otherwise they fill the picture with new gas.
   - How much shows is `signDose` in `NebulaSignatures.cpp`, 1 as validated by the person. At rest nothing of it shows.
+- **The hidden moments** (`Surprises.h`, `NebulaSurprises.cpp`). `Surprises::visitors` holds what the calendar brings; the plugin works it out in `plugin/ui/SkyDates.cpp`. `heart` is a glow deep in the gas, `ring` a ring of light that opens in 75 s, every 3 minutes, `comet` a comet that crosses in 95 s, every 260 s, `lean` moves the light a little to one side. They light the gas that is there, wait for the opening, leave during a supernova, and change no pixel when they are all 0. They exist only here, not in the web prototype.
 - `NebulaShaders.h` comes from the web prototype (`../prototype/matter.js` and `burst.js`). Change the look there first, then here.
 
 ## Offscreen test (Linux)

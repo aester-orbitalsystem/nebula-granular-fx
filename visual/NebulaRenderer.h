@@ -194,6 +194,11 @@ private:
     void reform (const Controls& controls);
     void endNova();
     void fly (float seconds);
+    void welcome (float seconds);
+    float heartNow() const;
+    std::array<float, 2> ringNow() const;    // its radius, its light
+    std::array<float, 4> cometNow() const;   // its place, how long its tail is, its light
+    static constexpr std::array<float, 2> leaning { 0.60f, 0.36f };   // how far the light leans, in heights of the picture
     void wipe (const Field& field);
     void showHole (unsigned framebuffer, int width, int height);
     void addDrop (std::array<float, 4> spot, std::array<float, 4> colour, std::array<float, 4> direction);
@@ -250,6 +255,9 @@ private:
     Hand hand;
     std::optional<Heart> heart;
     float stormTime = 0.0f;
+    // The visitors as shown: how much of each, how long the ring and the comet have been coming, and where the light leans.
+    struct Guests { float heart = 0.0f, ring = 0.0f, comet = 0.0f, leanX = 0.0f, leanY = 0.0f, ringAge = 0.0f, cometAge = 0.0f, x = 0.0f, y = 0.0f; bool placed = false; };
+    Guests guests;
     float sky = 0.0f;                        // the colours of 20 October, 0 to 1
     std::array<float, 3> otherPart {};       // of the noise, after a supernova while sound plays
     int usualQuality = 0;                    // without a black hole

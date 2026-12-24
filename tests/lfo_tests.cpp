@@ -168,6 +168,26 @@ TEST_CASE ("a living LFO is the same on every computer")
         }
 }
 
+TEST_CASE ("FLARE goes from calm to restless on every living LFO")
+{
+    for (int shape : { 21, 22, 23 })
+    {
+        CAPTURE (shape);
+        double before = 0.0;
+        for (const float wild : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f })
+        {
+            CAPTURE (wild);
+            auto lfo = with (shape);
+            lfo.wild = wild;
+            double way = 0.0;
+            for (double x = 0.0; x < 400.0; x += 0.01)
+                way += std::abs (lfoValue (lfo, 0, x + 0.01) - lfoValue (lfo, 0, x));
+            CHECK (way > 1.1 * before);
+            before = way;
+        }
+    }
+}
+
 TEST_CASE ("in FREE, a living LFO starts from the place in the song, and the others go on")
 {
     for (int shape : { 21, 22, 23 })

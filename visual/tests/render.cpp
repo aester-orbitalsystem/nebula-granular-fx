@@ -6,6 +6,8 @@
 // HOLD=from,to: the logo is held between these seconds, SKY=1: the colours of 20 October, STAR=second: a shooting star, CALM=1: less motion, LIGHT=1: the light quality.
 // HAND=second,x,y,down;..: the mouse goes from place to place in straight lines, in heights of the view from its middle.
 // STORM=second: winds from then on.
+// HEART, RING, COMET (0 to 1), LEANX, LEANY (-1 to 1): the visitors of the calendar.
+// FILM=file: every picture as raw 24-bit colour, from FILMFROM seconds on, one in FILMSTEP.
 // STAGE=1 also draws what fills the window and prints what the window has to do.
 // With turnAtSecond the knobs start at SIZE 20 ms, DENSITY 2, TEXTURE 0, the grains read 0.1 s back, and all jump to the given values then; prints how much the pictures change.
 #include "../Nebula.h"
@@ -118,6 +120,10 @@ int main (int argc, char** argv)
             way.push_back (p);
             read += v[read] == ';';
         }
+    std::ofstream filmed;
+    if (const char* path = std::getenv ("FILM")) filmed.open (path, std::ios::binary);
+    const double filmFrom = option ("FILMFROM", 0.0f);
+    const int filmStep = (int) option ("FILMSTEP", 1.0f);
 
     std::vector<float> record;
     if (const char* path = std::getenv ("RECORD"))
@@ -183,6 +189,7 @@ int main (int argc, char** argv)
         }
         const char* const windy = std::getenv ("STORM");   // from this second on
         input.surprises = { (double) k / rate >= holdFrom && (double) k / rate < holdTo, festive, calm };
+        input.surprises.visitors = { option ("HEART", 0.0f), option ("RING", 0.0f), option ("COMET", 0.0f), option ("LEANX", 0.0f), option ("LEANY", 0.0f) };
         input.surprises.storm = windy != nullptr && (double) k / rate >= std::atof (windy) ? 1.0f : 0.0f;
         for (size_t i = 0; i + 1 < way.size(); ++i)
             if (const double second = (double) k / rate; second >= way[i][0] && second < way[i + 1][0])
@@ -207,6 +214,14 @@ int main (int argc, char** argv)
             change /= (double) now.size();
             (k < turnAt ? still : moving) = std::max (k < turnAt ? still : moving, change);
             earlier = now;
+        }
+        if (filmed.is_open() && k >= filmFrom * rate && k % filmStep == 0)
+        {
+            std::vector<unsigned char> pixels ((size_t) (width * height * 3));
+            glBindFramebuffer (GL_FRAMEBUFFER, target);
+            glPixelStorei (GL_PACK_ALIGNMENT, 1);
+            glReadPixels (0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+            for (int y = height; --y >= 0;) filmed.write ((const char*) pixels.data() + y * width * 3, width * 3);
         }
         for (const double at : series)
             if (k == (int) std::lround (at * rate)) { char name[40]; std::snprintf (name, sizeof name, "-%g.ppm", at); write (argv[3] + std::string (name)); }

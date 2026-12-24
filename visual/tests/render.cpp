@@ -4,6 +4,8 @@
 // FORM (any number) and ORBIT=1 for the opening, SOUND=from,to: sound only between these seconds, SERIES=a,b,..: also writes out.ppm-a.ppm at these seconds.
 // RECORD=file: sound, grains, controls and signature recorded by ../prototype/record.js instead of all of these, 30 pictures a second.
 // HOLD=from,to: the logo is held between these seconds, SKY=1: the colours of 20 October, STAR=second: a shooting star, CALM=1: less motion, LIGHT=1: the light quality.
+// HAND=second,x,y,down;..: the mouse goes from place to place in straight lines, in heights of the view from its middle.
+// STORM=second: winds from then on.
 // STAGE=1 also draws what fills the window and prints what the window has to do.
 // With turnAtSecond the knobs start at SIZE 20 ms, DENSITY 2, TEXTURE 0, the grains read 0.1 s back, and all jump to the given values then; prints how much the pictures change.
 #include "../Nebula.h"
@@ -107,6 +109,16 @@ int main (int argc, char** argv)
     const double starAt = option ("STAR", 1.0e9f);
     const bool festive = std::getenv ("SKY") != nullptr, calm = std::getenv ("CALM") != nullptr, withStage = std::getenv ("STAGE") != nullptr;
 
+    std::vector<std::array<double, 4>> way;
+    if (const char* v = std::getenv ("HAND"))
+        for (int read = 0; *v; v += read)
+        {
+            std::array<double, 4> p {};
+            if (std::sscanf (v, "%lf,%lf,%lf,%lf%n", &p[0], &p[1], &p[2], &p[3], &read) < 4) return 2;
+            way.push_back (p);
+            read += v[read] == ';';
+        }
+
     std::vector<float> record;
     if (const char* path = std::getenv ("RECORD"))
     {
@@ -169,7 +181,15 @@ int main (int argc, char** argv)
             input.mono = mono.data(); input.numSamples = (int) mono.size();
             input.grains = grains.data(); input.numGrains = (int) grains.size();
         }
+        const char* const windy = std::getenv ("STORM");   // from this second on
         input.surprises = { (double) k / rate >= holdFrom && (double) k / rate < holdTo, festive, calm };
+        input.surprises.storm = windy != nullptr && (double) k / rate >= std::atof (windy) ? 1.0f : 0.0f;
+        for (size_t i = 0; i + 1 < way.size(); ++i)
+            if (const double second = (double) k / rate; second >= way[i][0] && second < way[i + 1][0])
+            {
+                const double part = (second - way[i][0]) / (way[i + 1][0] - way[i][0]);
+                input.surprises.hand = { true, way[i][3] > 0.5, (float) (way[i][1] + (way[i + 1][1] - way[i][1]) * part), (float) (way[i][2] + (way[i + 1][2] - way[i][2]) * part) };
+            }
         nebula.render (input, target, width, height);
         if (k == (int) std::lround (starAt * rate) && ! nebula.shootingStar()) std::puts ("no shooting star now");
         if (withStage)

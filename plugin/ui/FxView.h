@@ -175,6 +175,7 @@ public:
     EffectPanel* waitingAt (juce::Point<float>) const;
     void showHeld (const juce::Component*, float amount, juce::Colour);
     void open (const EffectPanel&);
+    void open (int panel) { open (*effects[static_cast<std::size_t> (panel)]); }   // as projects store it
     float modulationShown() const { return opening.over(); }
     std::function<void()> onFade, onMove;   // MODULATION comes or goes, and panels change places
 

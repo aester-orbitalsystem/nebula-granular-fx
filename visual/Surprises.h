@@ -9,12 +9,21 @@ struct Surprises
     bool hold = false;   // the logo is held with the version panel open: the gas falls into the star, then bursts
     bool sky = false;    // the colours of 20 October
     bool calm = false;   // the system asks for less motion: no flash and no shaking
+    // The mouse on the bare nebula. It counts only while the nebula sleeps.
+    struct Hand
+    {
+        bool isOver = false, isDown = false;
+        float x = 0.0f, y = 0.0f;   // from the middle of the view, up and right, in heights of the view
+    } hand;
+    float storm = 0.0f;  // winds that throw the gas about, 0 to 1
 };
 
-// What the window does during a supernova. Without one, everything keeps these values.
+// What the window does during a supernova or just before one. Without one, everything keeps these values.
 struct Stage
 {
     bool running = false;
+    float heart = 0.0f;                  // how far the beats are, 0 to 1
+    bool isFromHeart = false;            // they have ended in a blast
     bool exploded = false;               // from the dark before the blast on: too late to let go, and the version panel stays closed
     float controls = 1.0f, logo = 1.0f;  // how visible the controls are, and the logo, which goes last
     bool reachable = true;               // whether the controls answer to the mouse and the keyboard

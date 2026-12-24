@@ -1,5 +1,6 @@
 #include "NebulaProcessor.h"
 
+#include "Interlude.h"
 #include "NebulaEditor.h"
 
 namespace
@@ -49,6 +50,34 @@ NebulaProcessor::NebulaProcessor()
     // The parameter's own default is 50 %, which projects and presets of alpha 1 count on when they leave it out.
     for (int number = 1; number <= nebula::numLfos; ++number)
         parameter (nebula::id::lfo (number, "Depth")).setValueNotifyingHost (1.0f);
+}
+
+NebulaProcessor::~NebulaProcessor() = default;
+
+nebula::Interlude& NebulaProcessor::beginInterlude()
+{
+    endInterlude();
+    auto made = std::make_unique<nebula::Interlude> (getSampleRate() > 0.0 ? getSampleRate() : 48000.0);
+    auto& result = *made;
+    const juce::SpinLock::ScopedLockType lock { interludeLock };
+    interlude = std::move (made);
+    playsInterlude = true;
+    return result;
+}
+
+void NebulaProcessor::endInterlude()
+{
+    if (interlude == nullptr)
+        return;
+    interlude->letGo (0.01f);
+    for (int i = 0; i < 12 && ! interlude->hasEnded() && interlude->now() > -nebula::Interlude::lead; ++i)
+        juce::Thread::sleep (5);
+    std::unique_ptr<nebula::Interlude> old;
+    {
+        const juce::SpinLock::ScopedLockType lock { interludeLock };
+        old = std::move (interlude);
+        playsInterlude = false;
+    }
 }
 
 juce::RangedAudioParameter& NebulaProcessor::parameter (const juce::ParameterID& id) const
@@ -167,6 +196,15 @@ void NebulaProcessor::panic()
 void NebulaProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer&)
 {
     const juce::ScopedNoDenormals noDenormals;
+    processOwn (audio);
+    if (! playsInterlude || isNonRealtime())   // never in an export
+        return;
+    if (const juce::SpinLock::ScopedTryLockType lock { interludeLock }; lock.isLocked() && interlude != nullptr)
+        interlude->add (audio, getMainBusNumOutputChannels(), getSampleRate());
+}
+
+void NebulaProcessor::processOwn (juce::AudioBuffer<float>& audio)
+{
     const auto transport = readTransport (getPlayHead());
     tempo = transport.bpm;
     engine.setTransport (transport);
@@ -280,7 +318,7 @@ juce::AudioProcessorEditor* NebulaProcessor::createEditor()
 
 double NebulaProcessor::getTailLengthSeconds() const
 {
-    return parameters.read().freeze ? std::numeric_limits<double>::infinity() : tailSeconds.load();
+    return parameters.read().freeze || playsInterlude ? std::numeric_limits<double>::infinity() : tailSeconds.load();
 }
 
 void NebulaProcessor::getStateInformation (juce::MemoryBlock& data)

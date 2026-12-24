@@ -100,6 +100,23 @@ private:
         Orbit star {};
         float starSize = 0.0f;
         std::optional<Hole> hole;
+        bool isFromHeart = false;            // began under the mouse, not at the logo
+    };
+    // The mouse as the sleeping gas feels it.
+    struct Hand
+    {
+        float x = 0.0f, y = 0.0f, speedX = 0.0f, speedY = 0.0f;
+        float restX = 0.0f, restY = 0.0f;    // where it stopped
+        float still = 0.0f;                  // for how long, in seconds
+        float glow = 0.0f, idle = 9.0f;
+        bool isOver = false, isUsed = false; // isUsed: this press has already ended in a blast or was let go by a move
+    };
+    // It beats where the mouse is held still, faster and faster.
+    struct Heart
+    {
+        float x = 0.0f, y = 0.0f, on = 0.0f, age = 0.0f, next = 0.0f, sinceBeat = 9.0f, gap = 1.0f, power = 0.0f, charge = 0.0f, pulse = 0.0f, pull = 0.0f;
+        int beats = 0;
+        bool isHeld = true;
     };
     struct Comet { std::array<float, 4> way {}; float age = 0.0f, cross = 2.5f, bend = 0.0f, light = 1.0f; };
     struct Input { const char* name; unsigned texture; bool volume = false; };
@@ -169,6 +186,9 @@ private:
     void leaveAtLamp();
     // NebulaSurprises.cpp
     static float holeChance (float density);
+    void followHand (const Hearing& sound, float seconds);
+    void stir (float seconds);
+    bool isTouched() const { return heart || hand.idle < 2.5f || surprises.storm > 0.0f; }
     void collapse (const Hearing& sound, const Controls& controls, float seconds);
     void feedHole (const Hearing& sound, float sinceBlast, float seconds);
     void reform (const Controls& controls);
@@ -227,6 +247,9 @@ private:
     Surprises surprises;
     std::optional<Nova> nova;
     std::optional<Comet> comet;
+    Hand hand;
+    std::optional<Heart> heart;
+    float stormTime = 0.0f;
     float sky = 0.0f;                        // the colours of 20 October, 0 to 1
     std::array<float, 3> otherPart {};       // of the noise, after a supernova while sound plays
     int usualQuality = 0;                    // without a black hole

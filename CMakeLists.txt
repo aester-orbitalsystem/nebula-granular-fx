@@ -81,7 +81,9 @@ if(NEBULA_BUILD_PLUGIN)
   target_sources(Nebula PRIVATE
     plugin/About.cpp
     plugin/Connections.cpp
+    plugin/Interlude.cpp
     plugin/NebulaEditor.cpp
+    plugin/NebulaGuest.cpp
     plugin/NebulaProcessor.cpp
     plugin/Parameters.cpp
     plugin/Presets.cpp
@@ -128,6 +130,18 @@ if(NEBULA_BUILD_PLUGIN)
   juce_add_binary_data(nebula_presets HEADER_NAME NebulaPresets.h NAMESPACE presets SOURCES "${NEBULA_PRESETS_ZIP}")
   set_target_properties(nebula_presets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+  # Recordings that are not in this repository and not under its licence. Without the file the plugin does without them.
+  set(NEBULA_ASIDE "" CACHE FILEPATH "Recordings that are built into the plugin")
+  if(NEBULA_ASIDE)
+    configure_file("${NEBULA_ASIDE}" "${CMAKE_BINARY_DIR}/aside.bin" COPYONLY)
+    juce_add_binary_data(nebula_aside HEADER_NAME NebulaAsideData.h NAMESPACE asideData SOURCES "${CMAKE_BINARY_DIR}/aside.bin")
+    set_target_properties(nebula_aside PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    file(WRITE "${CMAKE_BINARY_DIR}/aside/NebulaAside.h" "#pragma once\n#include <NebulaAsideData.h>\nnamespace aside { inline const void* data() { return asideData::aside_bin; } inline int size() { return asideData::aside_binSize; } }\n")
+    target_include_directories(Nebula PRIVATE "${CMAKE_BINARY_DIR}/aside")
+    target_compile_definitions(Nebula PRIVATE NEBULA_HAS_ASIDE=1)
+    target_link_libraries(Nebula PRIVATE nebula_aside)
+  endif()
+
   target_compile_definitions(Nebula PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
@@ -136,7 +150,7 @@ if(NEBULA_BUILD_PLUGIN)
     PRIVATE nebula_dsp nebula_visual nebula_fonts nebula_presets juce::juce_audio_utils juce::juce_opengl
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
-  add_executable(nebula_plugin_tests tests/plugin_tests.cpp tests/editor_tests.cpp tests/picture_tests.cpp tests/preset_tests.cpp tests/typing_tests.cpp tests/menu_tests.cpp tests/update_tests.cpp tests/manual_tests.cpp)
+  add_executable(nebula_plugin_tests tests/plugin_tests.cpp tests/editor_tests.cpp tests/picture_tests.cpp tests/preset_tests.cpp tests/typing_tests.cpp tests/menu_tests.cpp tests/update_tests.cpp tests/manual_tests.cpp tests/interlude_tests.cpp)
   target_include_directories(nebula_plugin_tests PRIVATE plugin)
   target_compile_definitions(nebula_plugin_tests PRIVATE "NEBULA_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
   target_include_directories(nebula_plugin_tests SYSTEM PRIVATE third_party)

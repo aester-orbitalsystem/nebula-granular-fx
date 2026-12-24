@@ -8,10 +8,13 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+namespace nebula { class Interlude; }
+
 class NebulaProcessor final : public juce::AudioProcessor
 {
 public:
     NebulaProcessor();
+    ~NebulaProcessor() override;
 
     void prepareToPlay (double sampleRate, int maximumBlockSize) override;
     void releaseResources() override {}
@@ -63,6 +66,10 @@ public:
     void setPreset (const nebula::Preset&);   // without changing the sound
     bool differsFrom (const nebula::Preset&) const;
 
+    // An interlude plays on top of the sound, see Interlude.h. Message thread.
+    nebula::Interlude& beginInterlude();
+    void endInterlude();   // fades it out if it still sounds, which takes a few hundredths of a second
+
     nebula::ui::NebulaOpening nebulaOpening;
     std::atomic<int> windowWidth { 0 };               // saved with the project; 0 = never opened
     std::atomic<int> nebulaMode { 0 };                // a NebulaMode, saved too
@@ -70,6 +77,7 @@ public:
     juce::SharedResourcePointer<nebula::UpdateCheck> updates;   // here, so that closing the window never waits for it
 
 private:
+    void processOwn (juce::AudioBuffer<float>&);
     void updateTail();
     void keepInput (const juce::AudioBuffer<float>&);
     void swapWithLatest (juce::AudioBuffer<float>& late, const juce::AudioBuffer<float>& input);
@@ -92,6 +100,10 @@ private:
     std::atomic<double> tempo { 0.0 };
     juce::CriticalSection presetLock;   // hosts may save and restore on any thread, never the audio thread
     nebula::Preset currentPreset = nebula::initPreset();
+
+    juce::SpinLock interludeLock;   // the audio thread only tries it
+    std::unique_ptr<nebula::Interlude> interlude;
+    std::atomic<bool> playsInterlude { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NebulaProcessor)
 };

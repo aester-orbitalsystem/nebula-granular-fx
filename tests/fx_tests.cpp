@@ -201,3 +201,25 @@ TEST_CASE ("MEMORY follows the delay of the effects the same way at every buffer
         CHECK (late (block) == whole);
     CHECK (whole.back() == x[x.size() - 1 - 5888]);
 }
+
+TEST_CASE ("after a change to a lower sample rate, every algorithm and effect plays as in a new engine")
+{
+    for (const auto algorithm : { Algorithm::off, Algorithm::drift, Algorithm::orbit, Algorithm::halo, Algorithm::tide, Algorithm::afterimage })
+    {
+        CAPTURE (static_cast<int> (algorithm));
+        EngineParams p { .sizeMs = 90, .positionMs = 250, .pitchSemitones = 3.0f, .texture = 0.4f, .mix = 1.0f, .algorithm = algorithm, .memory = 0.5f, .stretch = 0.5f };
+        p.recast.on = p.sift.on = p.smear.on = p.aurora.on = p.comb.on = p.sink.on = true;
+        p.monoLowHz = 80.0f;
+        p.cleanLowHz = 60.0f;
+        GrainEngine used, fresh;
+        for (auto* engine : { &used, &fresh })
+            engine->setParams (p);
+        used.prepare ({ .sampleRate = 192000.0 });
+        test::renderLate (used, test::tone (196.0, 1.7), test::tone (247.0, 1.7), 256);
+        for (auto* engine : { &used, &fresh })
+            engine->prepare ({ .sampleRate = 44100.0 });
+        const auto left = test::tone (196.0, 2.0), right = test::tone (247.0, 2.0);
+        const auto a = test::renderLate (used, left, right, 256), b = test::renderLate (fresh, left, right, 256);
+        CHECK ((a.left == b.left && a.right == b.right));
+    }
+}

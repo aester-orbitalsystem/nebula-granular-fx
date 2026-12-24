@@ -27,6 +27,7 @@ void set (std::array<float, 48>& all, int index, std::array<float, 4> four)
 void NebulaRenderer::showSignature (const Hearing& sound, const Controls& controls, float seconds)
 {
     const auto active = (size_t) signature.algorithm;
+    const bool wasOn = signs.on[active] > 0.0f;
     for (size_t i = 1; i < signs.on.size(); ++i)
     {
         auto& on = signs.on[i];
@@ -35,7 +36,17 @@ void NebulaRenderer::showSignature (const Hearing& sound, const Controls& contro
             on = 0.0f;
     }
     if (active != 0)
-        signs.last[active] = signature;
+    {
+        const auto before = std::exchange (signs.last[active], signature);
+        // An LFO may throw these about from one picture to the next, and the whole nebula would flicker.
+        const auto ease = [&] (float& now, float old) { now = wasOn ? old + (now - old) * share (seconds, 0.12f) : now; };
+        auto& now = signs.last[active];
+        ease (now.orbit.radius, before.orbit.radius);
+        ease (now.halo.glow, before.halo.glow);
+        ease (now.halo.diffuse, before.halo.diffuse);
+        ease (now.halo.tint, before.halo.tint);
+        ease (now.afterimage.expose, before.afterimage.expose);
+    }
 
     signs.haloGain = signs.tint = signs.dim = 0.0f;
     signs.core = signs.waves = signs.glow = 1.0f;

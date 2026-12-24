@@ -96,7 +96,7 @@ To build presets into the plugin, put their files in `assets/presets/Factory/<gr
 build/nebula-presets all guitar.wav ambient.wav
 ```
 
-It prints how much louder each preset is than the dry sound. The Factory presets are set to about -2.5 dB with their own OUT level. MIX is at 100 % in all but Thin Air, Echo of a Bar and Yesterday, which need the dry sound.
+It prints how much louder each preset is than the dry sound. The Factory presets are set to about -2.5 dB with their own OUT level, on the sources in their tags. MIX is at 100 % in all but Thin Air, Echo of a Bar and Yesterday, which need the dry sound. About half of them use the effects of FX, and the others leave them off on purpose.
 
 ## Controls
 

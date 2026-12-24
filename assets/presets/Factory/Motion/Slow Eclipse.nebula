@@ -2,16 +2,8 @@
   "nebulaPreset": 1,
   "name": "Slow Eclipse",
   "tags": ["KEYS", "PADS", "TEXTURES"],
-  "description": "A wide pad that turns very slowly",
+  "description": "A soft organ that turns, brightens and goes dark",
   "values": {
-    "lfo1Target": "Radius",
-    "lfo1Shape": "Sine",
-    "lfo1Depth": 30,
-    "lfo1Rate": 0.05,
-    "lfo2Target": "Shape",
-    "lfo2Shape": "Sine",
-    "lfo2Depth": 60,
-    "lfo2Rate": 0.03,
     "size": 800,
     "density": 16,
     "position": 300,
@@ -23,6 +15,29 @@
     "orbitGap": 900,
     "orbitResonance": "2:3:4",
     "monoLow": 120,
-    "outLevel": -1.0
+    "outLevel": -0.5,
+    "recastOn": true,
+    "recastMatter": "ORGAN",
+    "recastAmount": 55,
+    "recastNotes": 5,
+    "recastBright": 40,
+    "auroraOn": true,
+    "auroraWidth": 70,
+    "auroraRate": 15,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Eclipse",
+    "lfo1Rate": 0.05,
+    "lfo2Depth": 100,
+    "lfo2Rate": 0.03,
+    "lfo2Shape": "Sine"
+  },
+  "connections": {
+    "lfo1": {
+      "recastBright": -35,
+      "orbitRadius": 30
+    },
+    "lfo2": {
+      "shape": 60
+    }
   }
 }

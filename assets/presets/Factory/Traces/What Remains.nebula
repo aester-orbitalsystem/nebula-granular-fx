@@ -13,6 +13,19 @@
     "shape": -30,
     "spread": 30,
     "monoLow": 110,
-    "outLevel": -2.6
+    "outLevel": -2.6,
+    "siftOn": true,
+    "siftAmount": 58,
+    "siftTilt": 15,
+    "siftSize": "1024",
+    "lfo1Depth": 100,
+    "lfo1Bank": "Rise",
+    "lfo1Rate": 0.05
+  },
+  "connections": {
+    "lfo1": {
+      "siftAmount": 30,
+      "memory": 15
+    }
   }
 }

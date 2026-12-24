@@ -1,0 +1,37 @@
+{
+  "nebulaPreset": 1,
+  "name": "Melted Tape",
+  "tags": ["GUITAR", "KEYS", "VOCALS"],
+  "description": "Notes run into each other and sag",
+  "values": {
+    "monoLow": 40,
+    "texture": 0,
+    "mix": 100,
+    "size": 160,
+    "density": 12,
+    "position": 100,
+    "roam": 30,
+    "smearOn": true,
+    "smearAmount": 70,
+    "smearLength": 1400,
+    "sinkOn": true,
+    "sinkCycle": "2 BARS",
+    "sinkDepth": 3,
+    "sinkTail": 2200,
+    "algorithm": "Drift",
+    "driftReach": 200,
+    "driftRate": 0.3,
+    "driftWander": 60,
+    "width": 115,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Hills",
+    "lfo1Rate": 0.15,
+    "outLevel": -2.7
+  },
+  "connections": {
+    "lfo1": {
+      "smearAmount": 20,
+      "driftRate": 30
+    }
+  }
+}

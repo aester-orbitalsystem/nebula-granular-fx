@@ -2,16 +2,8 @@
   "nebulaPreset": 1,
   "name": "Supernova",
   "tags": ["VOCALS", "PADS", "TEXTURES"],
-  "description": "Everything at once, very dense",
+  "description": "Everything at once, burning into a saw",
   "values": {
-    "lfo1Target": "Expose",
-    "lfo1Shape": "Sine",
-    "lfo1Depth": 30,
-    "lfo1Rate": 0.08,
-    "lfo2Target": "Shape",
-    "lfo2Shape": "Sine",
-    "lfo2Depth": 90,
-    "lfo2Rate": 0.2,
     "size": 160,
     "density": 48,
     "position": 300,
@@ -27,6 +19,33 @@
     "afterBlur": 85,
     "width": 150,
     "monoLow": 140,
-    "outLevel": -3.4
+    "outLevel": -2.4,
+    "smearOn": true,
+    "smearAmount": 60,
+    "smearLength": 1500,
+    "recastOn": true,
+    "recastMatter": "SAW",
+    "recastAmount": 45,
+    "recastNotes": 8,
+    "recastBright": 60,
+    "auroraOn": true,
+    "auroraWidth": 90,
+    "auroraRate": 50,
+    "inLevel": -3,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Chaos",
+    "lfo1Rate": 0.15,
+    "lfo2Depth": 100,
+    "lfo2Rate": 0.2,
+    "lfo2Shape": "Sine"
+  },
+  "connections": {
+    "lfo1": {
+      "recastAmount": 35,
+      "afterExpose": 20
+    },
+    "lfo2": {
+      "shape": 90
+    }
   }
 }

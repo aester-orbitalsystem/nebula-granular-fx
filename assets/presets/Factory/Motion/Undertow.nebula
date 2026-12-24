@@ -16,6 +16,6 @@
     "tideSwell": 55,
     "tideWaves": 1,
     "monoLow": 180,
-    "outLevel": 0.5
+    "outLevel": 1.8
   }
 }

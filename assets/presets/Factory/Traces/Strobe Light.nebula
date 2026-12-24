@@ -2,7 +2,7 @@
   "nebulaPreset": 1,
   "name": "Strobe Light",
   "tags": ["DRUMS"],
-  "description": "Sharp flashes locked to the tempo",
+  "description": "Sharp, thin flashes locked to the tempo",
   "values": {
     "monoLow": 40,
     "sync": true,
@@ -21,14 +21,18 @@
     "freezeMode": "Loop bar",
     "freezeStart": "1/8",
     "freezeLength": "1/4",
-    "lfo1Shape": "Ramp up",
-    "lfo1RateNote": "2 BARS",
+    "outLevel": -0.4,
+    "siftOn": true,
+    "siftAmount": 70,
+    "siftTilt": 20,
+    "siftSize": "512",
     "lfo1Depth": 100,
-    "outLevel": 1.1
+    "lfo1Bank": "Pulse",
+    "lfo1RateNote": "1/4"
   },
   "connections": {
     "lfo1": {
-      "afterLinger": 50,
+      "siftAmount": -35,
       "spread": 50
     }
   }

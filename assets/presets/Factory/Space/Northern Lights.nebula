@@ -1,0 +1,39 @@
+{
+  "nebulaPreset": 1,
+  "name": "Northern Lights",
+  "tags": ["GUITAR", "KEYS", "PADS"],
+  "description": "Pure tones that drift from side to side",
+  "values": {
+    "monoLow": 40,
+    "texture": 0,
+    "mix": 100,
+    "size": 400,
+    "density": 16,
+    "position": 200,
+    "spread": 30,
+    "recastOn": true,
+    "recastMatter": "SINE",
+    "recastAmount": 85,
+    "recastNotes": 7,
+    "recastBright": 35,
+    "auroraOn": true,
+    "auroraWidth": 100,
+    "auroraRate": 40,
+    "algorithm": "Halo",
+    "haloGlow": 60,
+    "haloDiffuse": 12,
+    "haloBloom": 7000,
+    "haloTint": 10,
+    "width": 130,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Float",
+    "lfo1Rate": 0.08,
+    "outLevel": -2.1
+  },
+  "connections": {
+    "lfo1": {
+      "recastBright": 25,
+      "auroraRate": 25
+    }
+  }
+}

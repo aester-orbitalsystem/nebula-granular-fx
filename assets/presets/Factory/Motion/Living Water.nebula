@@ -1,0 +1,41 @@
+{
+  "nebulaPreset": 1,
+  "name": "Living Water",
+  "tags": ["GUITAR", "KEYS", "PADS"],
+  "description": "Never moves the same way twice",
+  "values": {
+    "monoLow": 40,
+    "texture": 0,
+    "mix": 100,
+    "size": 260,
+    "density": 14,
+    "position": 160,
+    "spread": 25,
+    "algorithm": "Tide",
+    "tideFlow": 500,
+    "tideRate": 0.18,
+    "tideSwell": 60,
+    "tideWaves": 1.8,
+    "auroraOn": true,
+    "auroraWidth": 75,
+    "auroraRate": 35,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Float",
+    "lfo1Rate": 0.2,
+    "lfo2Depth": 100,
+    "lfo2Bank": "Chaos",
+    "lfo2Rate": 0.12,
+    "outLevel": -1.6
+  },
+  "connections": {
+    "lfo1": {
+      "tideFlow": 50,
+      "size": 40,
+      "pan": 20
+    },
+    "lfo2": {
+      "tideWaves": 50,
+      "auroraWidth": 30
+    }
+  }
+}

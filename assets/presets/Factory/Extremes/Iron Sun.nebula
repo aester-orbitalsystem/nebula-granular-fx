@@ -1,0 +1,35 @@
+{
+  "nebulaPreset": 1,
+  "name": "Iron Sun",
+  "tags": ["DRUMS", "GUITAR", "TEXTURES"],
+  "description": "A huge low string that never stops ringing",
+  "values": {
+    "monoLow": 120,
+    "texture": 0,
+    "mix": 100,
+    "size": 500,
+    "density": 16,
+    "position": 200,
+    "spread": 40,
+    "combOn": true,
+    "combFreq": 55,
+    "combAmount": 85,
+    "combRing": 7000,
+    "recastOn": true,
+    "recastMatter": "SAW",
+    "recastAmount": 60,
+    "recastNotes": 5,
+    "recastBright": 55,
+    "width": 140,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Chaos",
+    "lfo1Rate": 0.1,
+    "outLevel": -3.4
+  },
+  "connections": {
+    "lfo1": {
+      "recastBright": 40,
+      "combAmount": -25
+    }
+  }
+}

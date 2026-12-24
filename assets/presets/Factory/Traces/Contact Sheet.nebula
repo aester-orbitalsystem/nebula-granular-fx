@@ -17,6 +17,7 @@
     "afterRateNote": "1/2",
     "afterLingerNote": "2 BARS",
     "afterBlur": 25,
-    "outLevel": -2.7
+    "outLevel": -4.1,
+    "inLevel": -5
   }
 }

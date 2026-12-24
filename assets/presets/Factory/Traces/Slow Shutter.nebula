@@ -2,7 +2,7 @@
   "nebulaPreset": 1,
   "name": "Slow Shutter",
   "tags": ["KEYS", "VOCALS"],
-  "description": "One image per beat, slowly dissolving",
+  "description": "One image per bar, slowly dissolving",
   "values": {
     "sync": true,
     "sizeNote": "1/4",
@@ -21,7 +21,7 @@
     "lfo1Shape": "Sine",
     "lfo1RateNote": "4 BARS",
     "lfo1Depth": 100,
-    "outLevel": -3.3
+    "outLevel": -3.9
   },
   "connections": {
     "lfo1": {

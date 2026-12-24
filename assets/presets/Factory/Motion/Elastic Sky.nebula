@@ -2,13 +2,9 @@
   "nebulaPreset": 1,
   "name": "Elastic Sky",
   "tags": ["GUITAR", "KEYS"],
-  "description": "Notes that stretch and spring back",
+  "description": "Notes that stretch, sag and spring back",
   "values": {
     "monoLow": 40,
-    "lfo1Target": "Spread",
-    "lfo1Shape": "Sine",
-    "lfo1Depth": 40,
-    "lfo1Rate": 0.09,
     "size": 300,
     "density": 16,
     "position": 120,
@@ -19,6 +15,19 @@
     "driftReach": 1300,
     "driftRate": 0.08,
     "driftWander": 80,
-    "outLevel": -2.5
+    "outLevel": -2.5,
+    "sinkOn": true,
+    "sinkCycle": "2 BARS",
+    "sinkDepth": 4,
+    "sinkTail": 1500,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Hills",
+    "lfo1Rate": 0.09
+  },
+  "connections": {
+    "lfo1": {
+      "spread": 40,
+      "driftReach": 30
+    }
   }
 }

@@ -20,6 +20,6 @@
     "reverse": 30,
     "spread": 70,
     "jitter": 35,
-    "outLevel": 3.0
+    "outLevel": 0.6
   }
 }

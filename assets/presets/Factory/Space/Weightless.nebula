@@ -5,10 +5,6 @@
   "description": "Floating pad with no attack left",
   "values": {
     "monoLow": 40,
-    "lfo1Target": "Pan",
-    "lfo1Shape": "Sine",
-    "lfo1Depth": 25,
-    "lfo1Rate": 0.07,
     "size": 600,
     "density": 20,
     "position": 250,
@@ -20,6 +16,21 @@
     "tideSwell": 30,
     "tideWaves": 2,
     "width": 125,
-    "outLevel": -2.6
+    "outLevel": -2.3,
+    "smearOn": true,
+    "smearAmount": 75,
+    "smearLength": 2600,
+    "auroraOn": true,
+    "auroraWidth": 60,
+    "auroraRate": 30,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Float",
+    "lfo1Rate": 0.07
+  },
+  "connections": {
+    "lfo1": {
+      "pan": 25,
+      "auroraWidth": 30
+    }
   }
 }

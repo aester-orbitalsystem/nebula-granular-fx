@@ -1024,9 +1024,9 @@ TEST_CASE ("the levels stay in ADV and FX, and FX has a dot in the other views w
     const auto dot = [&]
     {
         w.editor->showModulation();
-        auto& button = w.control ("fx");
+        auto& button = dynamic_cast<NavButton&> (w.control ("fx"));   // drawn at the right end of its bounds, which reach ADV
         const auto image = button.createComponentSnapshot (button.getLocalBounds());
-        return image.getPixelAt (image.getWidth() / 2 + 19, image.getHeight() / 2 - 8).getAlpha() > 100;
+        return image.getPixelAt (image.getWidth() - button.bestWidth() / 2 + 19, image.getHeight() / 2 - 8).getAlpha() > 100;
     };
     w.editor->showView (View::main);
     CHECK_FALSE (dot());

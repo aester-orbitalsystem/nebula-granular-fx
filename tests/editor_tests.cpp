@@ -1434,6 +1434,11 @@ TEST_CASE ("the views draw")
     save ("adv-orbit");
     choose (w, "Halo");
     save ("adv-halo");
+    // The lows that nothing touches, and above them those in mono.
+    set (w, nebula::id::cleanLowOn, "On");
+    set (w, nebula::id::cleanLow, "120");
+    set (w, nebula::id::monoLow, "300");
+    playSound (w, 1.0, 0.3f);
     choose (w, "Tide");
     save ("adv-tide");
     choose (w, "Afterimage");
@@ -1574,7 +1579,7 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
         }
     };
     check (adv);
-    CHECK (count == 64);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 24 for the LFOs and their list, 3 for SPATIAL
+    CHECK (count == 66);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 24 for the LFOs and their list, 5 for SPATIAL
     count = 0;
     check (*w.control ("siftTilt").getParentComponent()->getParentComponent());
     CHECK (count == 53);   // 23 for the effects, a panel and a switch for each of the 3 that can wait, 24 for the LFOs
@@ -1638,4 +1643,23 @@ TEST_CASE ("in MAIN, a long hint takes the place of the presets, and they come b
     w.editor->showView (View::adv);
     header.showHint ({});
     CHECK_FALSE (header.preset.isVisible());
+}
+
+TEST_CASE ("CLEAN LOW is off at first, its name switches it and its Hz keep their value while it is off")
+{
+    Window w;
+    CHECK (w.processor.settings().cleanLowHz == 0.0f);
+    CHECK (w.value ("cleanLow").text() == "120 Hz");
+    CHECK (w.control ("cleanLowOn").getWidth() - 19 > juce::GlyphArrangement::getStringWidth (textFont (15.0f, 0.06f), "CLEAN LOW"));
+    auto& name = dynamic_cast<juce::Button&> (w.control ("cleanLowOn"));
+    CHECK (name.getHelpText().startsWith ("Off."));
+    name.setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.processor.settings().cleanLowHz == doctest::Approx (120.0f));
+    Window::drag (w.control ("cleanLow"), { 30, 13 }, { 0, -60 });
+    const float moved = w.processor.settings().cleanLowHz;
+    CHECK (moved > 125.0f);
+    name.setToggleState (false, juce::sendNotificationSync);
+    CHECK (w.processor.settings().cleanLowHz == 0.0f);
+    name.setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.processor.settings().cleanLowHz == moved);
 }

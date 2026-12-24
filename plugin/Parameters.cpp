@@ -282,6 +282,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                 number (id::auroraRate, "Aurora Rate", { 0.0f, 100.0f, 0.1f }, 35.0f, "%"));
     addLfoBank (layout, 1);
     addLfoBank (layout, 2);
+    layout.add (std::make_unique<SwitchParameter> (id::cleanLowOn, "Clean Low"),
+                number (id::cleanLow, "Clean Low Frequency", range (CleanLow::lowestHz, CleanLow::highestHz, 120.0f, 1.0f), 120.0f, "Hz"));
     return layout;
 }
 
@@ -518,6 +520,8 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state, con
       auroraOn (*state.getRawParameterValue (id::auroraOn.getParamID())),
       auroraWidth (*state.getRawParameterValue (id::auroraWidth.getParamID())),
       auroraRate (*state.getRawParameterValue (id::auroraRate.getParamID())),
+      cleanLowOn (*state.getRawParameterValue (id::cleanLowOn.getParamID())),
+      cleanLow (*state.getRawParameterValue (id::cleanLow.getParamID())),
       lfos { LfoReader { state, amounts, 1 }, LfoReader { state, amounts, 2 } }
 {
 }
@@ -582,6 +586,7 @@ EngineParams ParameterReader::read() const
              .width = width / 100.0f,
              .pan = pan / 100.0f,
              .monoLowHz = monoLow <= StereoField::lowestHz ? 0.0f : monoLow.load(),
+             .cleanLowHz = cleanLowOn > 0.5f ? cleanLow.load() : 0.0f,
              .inGain = gainOf (inLevel),
              .outGain = gainOf (outLevel),
              .freezeStart = chosen (freezeStarts, freezeStart),

@@ -62,6 +62,7 @@ const char* usage =
     "  --spread 0..1, --jitter 0..1, --range MS  parts of TEXTURE on their own (0)\n"
     "  --roam 0..1  the place where grains read moves by itself (0)\n"
     "  --width 0..2, --pan -1..1, --mono-low HZ  the stereo image (1, 0, off)\n"
+    "  --clean-low HZ   leaves the input alone below this, at any mix (off)\n"
     "  --in GAIN, --out GAIN (1)\n"
     "  --after-expose 0..1  turns AFTERIMAGE on (off)\n"
     "  --after-rate Hz    (1.1), or with --bpm: --after-rate-note n (1/4D)\n"
@@ -93,7 +94,7 @@ int main (int argc, char** argv)
         { "--orbit-radius", -1 }, { "--orbit-rate", 0.1 }, { "--orbit-gap", 250 }, { "--orbit-resonance", 1 }, { "--orbit-together", 0 },
         { "--halo-glow", -1 }, { "--halo-diffuse", 0.15 }, { "--halo-bloom", 2000 }, { "--halo-tint", 0 },
         { "--tide-flow", -1 }, { "--tide-rate", 0.15 }, { "--tide-swell", 0.4 }, { "--tide-waves", 1 },
-        { "--spread", 0 }, { "--jitter", 0 }, { "--range", 0 }, { "--roam", 0 }, { "--width", 1 }, { "--pan", 0 }, { "--mono-low", 0 }, { "--in", 1 }, { "--out", 1 }, { "--after-expose", -1 }, { "--after-rate", 1.1 }, { "--after-linger", 10000 }, { "--after-blur", 0.6 },
+        { "--spread", 0 }, { "--jitter", 0 }, { "--range", 0 }, { "--roam", 0 }, { "--width", 1 }, { "--pan", 0 }, { "--mono-low", 0 }, { "--clean-low", 0 }, { "--in", 1 }, { "--out", 1 }, { "--after-expose", -1 }, { "--after-rate", 1.1 }, { "--after-linger", 10000 }, { "--after-blur", 0.6 },
         { "--lfo-target", 0 }, { "--lfo-shape", 0 }, { "--lfo-rate", 0.5 }, { "--lfo-depth", 0.5 }, { "--freeze-at", never }, { "--release-at", never }, { "--freeze-loops", 0 }, { "--freeze-start", 0 }, { "--freeze-length", 4 }, { "--seed", 1 }, { "--block", 512 }, { "--tail", 2 }
     };
     nebula::EngineParams params;
@@ -168,6 +169,7 @@ int main (int argc, char** argv)
     params.width = static_cast<float> (options["--width"]);
     params.pan = static_cast<float> (options["--pan"]);
     params.monoLowHz = static_cast<float> (options["--mono-low"]);
+    params.cleanLowHz = static_cast<float> (options["--clean-low"]);
     params.inGain = static_cast<float> (options["--in"]);
     params.outGain = static_cast<float> (options["--out"]);
     params.shape = static_cast<float> (options["--shape"]);

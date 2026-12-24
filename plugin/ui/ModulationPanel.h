@@ -21,7 +21,7 @@ public:
     bool isBankOpen() const { return part == Part::bank; }
     // A click anywhere in the window. One outside the panel closes the bank.
     void clickedOn (const juce::Component&);
-    void advance (const AlgorithmNow&, float seconds);   // about 30 times a second
+    void advance (const AlgorithmNow&, float seconds);   // at every frame
     void resized() override;
     void paint (juce::Graphics&) override;
 

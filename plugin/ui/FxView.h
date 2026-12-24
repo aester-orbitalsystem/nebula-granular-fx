@@ -164,6 +164,7 @@ public:
     void showModulation (const Modulation&, const MovedTargets&);
     void showLinks();
     void advance (float seconds);   // moves the pictures; call about 30 times a second while visible
+    void advanceLfos (float seconds);   // these are quicker: call it at every frame
     void fade (float seconds);      // what opens and closes
     ModulationPanel& lfos() { return modulation; }
     void resized() override;

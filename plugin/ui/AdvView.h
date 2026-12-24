@@ -103,6 +103,7 @@ public:
     void showLinks();
     ModulationPanel& lfos() { return modulation; }
     void advance (float seconds);   // moves the pictures; call about 30 times a second while visible
+    void advanceLfos (float seconds);   // these are quicker: call it at every frame
     void resized() override;
     void visibilityChanged() override;
     std::vector<juce::Rectangle<float>> panels() const;   // the places that are glass

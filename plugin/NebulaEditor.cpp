@@ -241,6 +241,14 @@ void NebulaEditor::showSound (float seconds)
         fx.advance (seconds);
 }
 
+void NebulaEditor::showLfos (float seconds)
+{
+    if (adv.isVisible())
+        adv.advanceLfos (seconds);
+    if (fx.isVisible())
+        fx.advanceLfos (seconds);
+}
+
 void NebulaEditor::timerCallback()
 {
     if (updates != nullptr && ! hasLooked && isShowing())   // hosts also make windows that nobody sees, to scan plugins
@@ -299,7 +307,8 @@ void NebulaEditor::timerCallback()
         nebula.setSky (today.getMonth() == 9 && today.getDayOfMonth() == 20);
         showPreset();
     }
-    // Half as often is enough for the pictures.
+    showLfos (juce::jmin (0.25f, passed));
+    // Half as often is enough for the other pictures.
     if (now - lastPicture < 28.0)
         return;
     showSound (juce::jmin (0.25f, static_cast<float> (0.001 * (now - std::exchange (lastPicture, now)))));

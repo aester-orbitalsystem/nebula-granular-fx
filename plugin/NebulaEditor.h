@@ -43,6 +43,7 @@ public:
     void showHintOf (const juce::Component*);   // what a control in ADV or FX does, or nothing
     LfoLinks& lfoLinks() { return links; }
     void showSound (float seconds);   // moves the pictures in ADV and FX
+    void showLfos (float seconds);
 
 private:
     struct HoverListener final : juce::MouseListener

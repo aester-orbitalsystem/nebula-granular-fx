@@ -572,6 +572,12 @@ void FxView::showLinks()
         openModulation (true);
 }
 
+void FxView::advanceLfos (float seconds)
+{
+    if (isOpen)
+        modulation.advance (processor.visualFeed().algorithm(), seconds);
+}
+
 void FxView::advance (float seconds)
 {
     const auto& feed = processor.visualFeed();
@@ -599,8 +605,6 @@ void FxView::advance (float seconds)
     spectral.advance (now, seconds);
     for (auto* effect : effects)
         effect->advance (now, seconds);
-    if (isOpen)
-        modulation.advance (feed.algorithm(), seconds);
 }
 
 std::vector<juce::Rectangle<float>> FxView::panels() const

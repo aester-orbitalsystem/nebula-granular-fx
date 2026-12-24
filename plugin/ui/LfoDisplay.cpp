@@ -112,17 +112,148 @@ void LfoDisplay::mouseDown (const juce::MouseEvent& e)
         juce::NullCheckedInvocation::invoke (onClick);
 }
 
+void LfoDisplay::layOut()
+{
+    area = getLocalBounds().withTrimmedTop (overlap).toFloat();
+    middle = area.getY() + 0.54f * area.getHeight();
+    reach = 0.38f * area.getHeight();
+}
+
+bool LfoDisplay::follow (double at, bool starts, float seconds)
+{
+    const double moved = at - std::exchange (lastAt, at);
+    if (starts || std::abs (at - cycles) > 0.25 + 0.2 * std::abs (speed))
+    {
+        cycles = at;
+        if (starts)
+            speed = 0.0;
+        return true;
+    }
+    if (seconds > 0.0f)
+    {
+        const auto part = [seconds] (double over) { return 1.0 - std::exp (-static_cast<double> (seconds) / over); };
+        speed += part (0.2) * (moved / static_cast<double> (seconds) - speed);
+        cycles += speed * static_cast<double> (seconds);
+        cycles += part (0.12) * (at - cycles);
+    }
+    return false;
+}
+
 void LfoDisplay::advance (const LfoParams& now, int number, double at, bool movesSomething, float seconds)
 {
-    lfo = now;
+    layOut();
+    const bool starts = ! hasStarted, isOther = starts || number != index, lives = isLiving (now.shape);
+    const bool isNewKind = isOther || lives != isLiving (lfo.shape);
+    // These have nothing in between, so the old picture turns into the new one.
+    bool jumps = isOther || now.shape != lfo.shape || (lives && now.phase != lfo.phase) || (now.shape == LfoShape::leaps && now.wild != lfo.wild);
+    const double before = cycles;
+    const float placeBefore = shownNow();
+    const bool hasMoved = follow (at, isOther, seconds);
+    jumps |= hasMoved;
+
+    const float fades = std::exp (-seconds / 0.12f);
+    for (auto& offset : offsets)
+        offset *= fades;
+    for (auto& offset : pathOffsets)
+        offset *= fades;
+    nowShift *= fades;
+
+    std::vector<float> old;
+    std::vector<Place> oldPath;
+    const float oldDepth = depth.now();
+    const bool hasPath = now.shape == LfoShape::chaos || chaotic.now() > 0.01f;
+    if (jumps && ! starts)
+    {
+        const double after = cycles;
+        if (hasMoved)
+            cycles = before;
+        old = heights();
+        if (hasPath)
+            oldPath = path();
+        cycles = after;
+    }
+
+    hasStarted = true;
     index = number;
-    cycles = at;
-    isUsed = movesSomething;
+    constexpr float usual = SoftControl::usual;
+    depth.advance (now.depth, seconds, usual);
+    lean.advance (now.lean, seconds, usual);
+    smooth.advance (now.smooth, seconds, usual);
+    wild.advance (now.wild, seconds, usual);
+    tint.advance (static_cast<float> (number), seconds, usual);
+    used.advance (movesSomething ? 1.0f : 0.6f, seconds, usual);
+    lively.advance (lives ? 1.25f : 1.0f, seconds, usual);   // a living LFO draws fewer lines
+    chaotic.advance (now.shape == LfoShape::chaos ? 1.0f : 0.0f, seconds, usual);
+    if (isNewKind)
+    {
+        start = {};
+        startAsked = now.phase;
+    }
+    startAsked += std::remainder (now.phase - startAsked, 1.0f);
+    start.advance (startAsked, seconds, usual);
+    lfo = now;
+    lfo.lean = lean.now();
+    lfo.smooth = smooth.now();
+    if (now.shape != LfoShape::leaps)
+        lfo.wild = wild.now();
+    if (! lives)
+        lfo.phase = start.now();
+
+    if (! old.empty())
+    {
+        nowShift = placeBefore - naturalNow();
+        const auto fresh = heights();
+        offsets.resize (fresh.size());
+        for (std::size_t i = 0; i < fresh.size(); ++i)
+            offsets[i] += oldDepth * old[i] - depth.now() * fresh[i];
+        const auto freshPath = oldPath.empty() ? oldPath : path();
+        pathOffsets.resize (freshPath.size());
+        for (std::size_t i = 0; i < freshPath.size(); ++i)
+            pathOffsets[i] += oldPath[i].at - freshPath[i].at;
+    }
     time += seconds;
     repaint();
 }
 
 float LfoDisplay::value (double at) const { return lfoValue (lfo, static_cast<std::size_t> (index), at); }
+
+// Two cycles stand still and the point crosses them. A living LFO moves past the point instead.
+float LfoDisplay::naturalNow() const
+{
+    const double turns = std::floor (cycles);
+    return isLiving (lfo.shape) ? 0.66f : static_cast<float> (0.5 * (cycles - turns) + (std::fmod (std::abs (turns), 2.0) > 0.5 ? 0.5 : 0.0));
+}
+
+float LfoDisplay::heightAt (int row, float place) const
+{
+    const bool lives = isLiving (lfo.shape);
+    const auto order = static_cast<float> (row);
+    const auto clock = static_cast<float> (std::fmod (time, 20.0 * juce::MathConstants<double>::twoPi / 0.55));
+    const float earlier = lives ? -0.081f * order : 0.022f * order * std::sin (0.55f * clock + 0.16f * order);
+    if (row == 0 && ! lives)
+        place = juce::jmin (place, 0.99999f);
+    return value ((lives ? cycles + static_cast<double> (place - shownNow()) * living : 2.0 * static_cast<double> (place)) + static_cast<double> (earlier));
+}
+
+float LfoDisplay::offsetAt (int row, float place) const
+{
+    if (offsets.empty())
+        return 0.0f;
+    const float at = juce::jlimit (0.0f, 1.0f, place) * pieces;
+    const int i = juce::jmin (pieces - 1, static_cast<int> (at));
+    const auto* from = offsets.data() + row * (pieces + 1) + i;
+    return from[0] + (from[1] - from[0]) * (at - static_cast<float> (i));
+}
+
+std::vector<float> LfoDisplay::heights() const
+{
+    std::vector<float> all;
+    all.reserve ((echoes + 1) * (pieces + 1));
+    for (int row = 0; row <= echoes; ++row)
+        for (int i = 0; i <= pieces; ++i)
+            all.push_back (heightAt (row, static_cast<float> (i) / pieces));
+    return all;
+}
 
 // Thin strokes over each other and a faint wide one, like the threads of SPECTRAL. `power` is how much light there is
 // at a place of the line, from 0 to 1.
@@ -142,28 +273,38 @@ void LfoDisplay::glow (const std::vector<juce::Point<float>>& points, Light own,
     stroke (1.1f, [&] (float v) { return ink (mixed (own, hot, 0.45f * v * v), (0.55f + 0.35f * v) * strength); });
 }
 
-// The path itself, about 56 turns of it, which slowly turns around its upright axis. Height is still the value.
-juce::Point<float> LfoDisplay::drawChaos (Light own, Light halo, float strength)
+std::vector<LfoDisplay::Place> LfoDisplay::path() const
 {
-    constexpr int count = 2700;
     constexpr double step = 1.0 / 48.0;
+    auto chaos = lfo;
+    chaos.shape = LfoShape::chaos;
     const auto turned = static_cast<float> (std::fmod (0.22 * time, juce::MathConstants<double>::twoPi));
     const float across = std::cos (turned), towards = std::sin (turned), turn = chaosTurn (lfo.wild);
     const float size = juce::jmin (0.58f * area.getWidth(), 1.9f * area.getHeight());
-    struct Place { juce::Point<float> at; float depth; };
     const auto placeOf = [&] (double when)
     {
-        const auto p = chaosPlace (lfo, static_cast<std::size_t> (index), when);
+        const auto p = chaosPlace (chaos, static_cast<std::size_t> (index), when);
         const float x = p.depth * (1.0f - turn) + p.height * turn, z = p.side * (1.0f - turn) + (p.depth - 0.6f * p.side) * 1.4f * turn;
-        const float depth = z * across - x * towards;
-        return Place { { area.getCentreX() + 1.1f * size * (x * across + z * towards) / (1.25f - 0.3f * depth), middle - 1.18f * reach * lfo.depth * value (when) }, depth };
+        const float near = z * across - x * towards;
+        return Place { { area.getCentreX() + 1.1f * size * (x * across + z * towards) / (1.25f - 0.3f * near),
+                         middle - 1.18f * reach * depth.now() * lfoValue (chaos, static_cast<std::size_t> (index), when) }, near };
     };
-    std::vector<Place> path;
-    path.reserve (count + 1);
-    path.push_back (placeOf (cycles));
+    std::vector<Place> places;
+    places.reserve (turnsOfPath + 1);
+    places.push_back (placeOf (cycles));
     const double last = std::floor (cycles / step) * step;
-    for (int i = 0; i < count; ++i)
-        path.push_back (placeOf (last - i * step));
+    for (int i = 0; i < turnsOfPath; ++i)
+        places.push_back (placeOf (last - i * step));
+    return places;
+}
+
+// The path itself, about 56 turns of it, which slowly turns around its upright axis. Height is still the value.
+juce::Point<float> LfoDisplay::drawChaos (Light own, Light halo, float strength)
+{
+    constexpr int count = turnsOfPath;
+    auto path = this->path();
+    for (std::size_t i = 0; i < pathOffsets.size(); ++i)
+        path[i].at += pathOffsets[i];
 
     const auto stroke = [&] (auto&& spotOf)
     {
@@ -190,29 +331,20 @@ juce::Point<float> LfoDisplay::drawChaos (Light own, Light halo, float strength)
 // Two cycles of a shape, or the last cycles of a living LFO and, paler, the next ones.
 juce::Point<float> LfoDisplay::drawShape (juce::Graphics& g, Light own, Light halo, float strength)
 {
-    constexpr int pieces = 150;
-    constexpr double living = 5.0;   // cycles shown
     const bool lives = isLiving (lfo.shape);
-    const double turns = std::floor (cycles);
-    const float now = lives ? 0.66f : static_cast<float> (0.5 * (cycles - turns) + (std::fmod (std::abs (turns), 2.0) > 0.5 ? 0.5 : 0.0));
-    const auto valueAt = [&] (float place) { return value (lives ? cycles + (place - now) * living : 2.0 * juce::jmin (place, 0.99999f)); };
-    const auto pointAt = [&] (float place) { return juce::Point<float> { area.getX() + place * area.getWidth(), middle - reach * lfo.depth * valueAt (place) }; };
+    const float now = shownNow();
+    const auto pointAt = [&] (float place) { return juce::Point<float> { area.getX() + place * area.getWidth(), middle - reach * shownAt (place) }; };
 
     // The same movement a little earlier, again and again, further away.
-    constexpr int echoes = 26;
-    const auto clock = static_cast<float> (std::fmod (time, 20.0 * juce::MathConstants<double>::twoPi / 0.55));
     for (int r = echoes; r > 0; --r)
     {
-        const auto order = static_cast<float> (r);
-        const float far = order / echoes, height = middle - 0.3f * area.getHeight() * far, near = (1.0f - 0.35f * far) / (1.0f + 0.55f * far);
-        const float earlier = lives ? -0.081f * order : 0.022f * order * std::sin (0.55f * clock + 0.16f * order);
+        const float far = static_cast<float> (r) / echoes, height = middle - 0.3f * area.getHeight() * far, near = (1.0f - 0.35f * far) / (1.0f + 0.55f * far);
         const auto shown = ink (mixed (own, halo, juce::jmin (1.0f, 1.5f * far)), 0.16f * std::pow (1.0f - far, 1.25f) * strength);
         spots.clear();
         for (int i = 0; i <= pieces / 2; ++i)
         {
-            const float u = 2.0f * static_cast<float> (i) / pieces;
-            const float v = value ((lives ? cycles + (u - now) * living : 2.0 * u) + earlier);
-            spots.push_back ({ { area.getCentreX() + (u - 0.5f) * 1.02f * area.getWidth() * (1.0f - 0.16f * far), height - reach * lfo.depth * near * v }, shown, 1.1f });
+            const float u = 2.0f * static_cast<float> (i) / pieces, v = depth.now() * heightAt (r, u) + offsetAt (r, u);
+            spots.push_back ({ { area.getCentreX() + (u - 0.5f) * 1.02f * area.getWidth() * (1.0f - 0.16f * far), height - reach * near * v }, shown, 1.1f });
         }
         canvas.line (spots);
     }
@@ -265,12 +397,10 @@ juce::Point<float> LfoDisplay::drawShape (juce::Graphics& g, Light own, Light ha
 
 void LfoDisplay::paint (juce::Graphics& g)
 {
-    area = getLocalBounds().withTrimmedTop (overlap).toFloat();
-    middle = area.getY() + 0.54f * area.getHeight();
-    reach = 0.38f * area.getHeight();
-    const Light own = index == 0 ? Light { 255.0f, 148.0f, 207.0f } : Light { 127.0f, 180.0f, 255.0f };
-    const Light halo = index == 0 ? Light { 150.0f, 84.0f, 255.0f } : Light { 96.0f, 84.0f, 255.0f };
-    const float strength = isUsed ? 1.0f : 0.6f;
+    layOut();
+    const Light own = mixed ({ 255.0f, 148.0f, 207.0f }, { 127.0f, 180.0f, 255.0f }, tint.now());
+    const Light halo = mixed ({ 150.0f, 84.0f, 255.0f }, { 96.0f, 84.0f, 255.0f }, tint.now());
+    const float strength = used.now(), chaos = chaotic.now(), lines = strength * lively.now();
     // Beyond 1.25 the light looks the same and costs much more.
     canvas.clear (getWidth(), getHeight(), juce::jlimit (0.5f, 1.25f, g.getInternalContext().getPhysicalPixelScaleFactor()));
 
@@ -280,8 +410,14 @@ void LfoDisplay::paint (juce::Graphics& g)
         g.setGradientFill ({ colourOf (halo, 0.1f * strength), 0.0f, 0.0f, colourOf (halo, 0.0f), 1.0f, 0.0f, true });
         g.fillRect (-1.0f, -1.0f, 2.0f, 2.0f);
     }
-    const float lines = strength * (isLiving (lfo.shape) ? 1.25f : 1.0f);   // a living LFO draws fewer lines
-    const auto point = lfo.shape == LfoShape::chaos ? drawChaos (own, halo, lines) : drawShape (g, own, halo, lines);
+    auto point = juce::Point<float> { area.getCentreX(), middle };
+    if (chaos < 0.99f)
+        point = drawShape (g, own, halo, lines * (1.0f - chaos));
+    if (chaos > 0.01f)
+    {
+        const auto there = drawChaos (own, halo, lines * chaos);
+        point = chaos < 0.99f ? point + (there - point) * chaos : there;
+    }
     canvas.draw (g);
 
     constexpr float shine = 15.0f, core = 2.8f;

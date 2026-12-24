@@ -1,3 +1,4 @@
+#include "modulation/LfoShapes.h"
 #include "NebulaEditor.h"
 #include "NebulaShaders.h"
 #include "ui/AboutPanel.h"
@@ -432,7 +433,10 @@ void playSound (Window& w, double seconds, float level)
         w.processor.processBlock (audio, midi);
         w.editor->showModulation();
         if (block % 3 == 2)
+        {
             w.editor->showSound (0.03f);
+            w.editor->showLfos (0.03f);
+        }
     }
 }
 
@@ -1472,6 +1476,75 @@ TEST_CASE ("the views draw")
     dynamic_cast<AboutPanel&> (w.control ("about")).copy = [] (const juce::String&) {};
     dynamic_cast<juce::Button&> (w.control ("copy these details")).onClick();
     save ("about-adv");
+}
+
+TEST_CASE ("the drawing of an LFO never jumps when a setting, the shape or the LFO changes")
+{
+    LfoDisplay light;
+    light.setBounds (0, 0, 407, 134);
+    nebula::LfoParams lfo;
+    lfo.depth = 1.0f;
+    double at = 3.2;
+    int number = 0;
+    constexpr float frame = 1.0f / 60.0f;
+    const auto step = [&] { light.advance (lfo, number, at += 0.5 * frame, true, frame); };
+    const auto drawn = [&] { std::vector<float> all; for (int i = 0; i <= 50; ++i) all.push_back (light.shownAt (0.02f * static_cast<float> (i))); return all; };
+    // The furthest that any place of the line goes in one frame.
+    const auto furthest = [&] { const auto before = drawn(); step(); const auto after = drawn(); float most = 0.0f; for (std::size_t i = 0; i < after.size(); ++i) most = std::max (most, std::abs (after[i] - before[i])); return most; };
+    for (int i = 0; i < 60; ++i)
+        step();
+    const auto glides = [&] (const char* what, float wanted)
+    {
+        float most = 0.0f;
+        for (int i = 0; i < 20; ++i)
+            most = std::max (most, furthest());
+        CHECK_MESSAGE (most < 0.32f, what);
+        CHECK_MESSAGE (most > 0.005f, what);
+        for (int i = 0; i < 120; ++i)
+            step();
+        CHECK_MESSAGE (light.shownAt (0.3f) == doctest::Approx (wanted).epsilon (0.01), what);
+    };
+    const auto exact = [&] { return lfo.depth * nebula::lfoValue (lfo, static_cast<std::size_t> (number), 0.6); };
+    lfo.depth = -0.6f;
+    glides ("DEPTH", exact());
+    lfo.lean = 0.8f;
+    glides ("LEAN", exact());
+    lfo.phase = 0.9f;
+    glides ("START", exact());
+    lfo.phase = 0.1f;
+    glides ("START past the end", exact());
+    lfo.shape = nebula::LfoShape::triangle;
+    glides ("the shape", exact());
+    number = 1;
+    lfo.depth = 1.0f;
+    at = 40.7;
+    glides ("the LFO", exact());
+}
+
+TEST_CASE ("the point of an LFO moves evenly although the sound comes in large blocks")
+{
+    LfoDisplay light;
+    light.setBounds (0, 0, 407, 134);
+    nebula::LfoParams lfo;
+    lfo.shape = nebula::LfoShape::floating;
+    lfo.depth = 1.0f;
+    constexpr double frame = 1.0 / 60.0, block = 2048.0 / 44100.0, rate = 2.0;
+    double before = 0.0, least = 1.0, most = 0.0, late = 0.0;
+    for (int i = 0; i < 400; ++i)
+    {
+        const double now = i * frame;
+        light.advance (lfo, 0, rate * block * std::floor (now / block), true, static_cast<float> (frame));
+        const double moved = light.shownCycles() - std::exchange (before, light.shownCycles());
+        if (i > 120)
+        {
+            least = std::min (least, moved / (rate * frame));
+            most = std::max (most, moved / (rate * frame));
+            late = std::max (late, std::abs (light.shownCycles() - rate * now));
+        }
+    }
+    CHECK (least > 0.6);
+    CHECK (most < 1.5);
+    CHECK (late < 0.15);
 }
 
 TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")

@@ -1,5 +1,5 @@
 """The drawings of the manual: lines, and one shade of grey for the grains. Everything is SVG, in the shades of the page."""
-import math
+import math, re
 
 I, S, P, Y = "var(--ink)", "var(--soft)", "var(--paper)", "var(--grain)"
 W, H, B = 200, 84, 46   # a small figure, and the line its recording lies on
@@ -40,8 +40,10 @@ def recording(x0=2, x1=W, y=B, tall=26, colour=S, step=3, width=1.2):
     return line("".join(f"M{x} {y - wave(x) * tall:.1f}V{y + wave(x) * tall:.1f}" for x in range(x0, x1, step)), width, colour)
 def grain(x, w, h=1, floor=B + 30, tall=64, lean=0, fill=.75):
     top, a = floor - tall * h, w / 2
-    peak = x + lean * a * .8
-    d = f"M{x - a:.1f} {floor}C{x - a * .45:.1f} {floor} {(x - a + peak) / 2:.1f} {top:.1f} {peak:.1f} {top:.1f}S{x + a * .45:.1f} {floor} {x + a:.1f} {floor}"
+    # Each side is a half cosine, as in the plugin, so that a leaning grain never turns back in time.
+    peak = x + lean * a
+    side = lambda x0, y0, x1, y1: f"C{x0 + (x1 - x0) * .3642:.1f} {y0:.1f} {x1 - (x1 - x0) * .3642:.1f} {y1:.1f} {x1:.1f} {y1:.1f}"
+    d = f"M{x - a:.1f} {floor}" + side(x - a, floor, peak, top) + side(peak, top, x + a, floor)
     return f'<path d="{d}Z" fill="{Y}" fill-opacity="{fill}"/>' + line(d, 1.2)
 def floor(y=B + 30, x0=0, x1=W): return line(f"M{x0} {y}H{x1}", 1.5)
 def now(x=192, y0=6, y1=B + 30): return line(f"M{x} {y0}V{y1}", 2)
@@ -89,11 +91,10 @@ def window(tab, inside, label):
         for x, t in ((38.5, "IN"), (961.5, "OUT")): w += line(f"M{x} 70V390", 6, S) + line(f"M{x} 170V390", 6) + text(x, 418, t)
     return f'<svg viewBox="0 0 1000 500" role="img" aria-label="{label}">{w}{inside}</svg>'
 
+OUTER, INNER = "M150 92C230 58 300 98 400 88S560 118 620 104 740 128 700 172 640 246 560 238 440 262 370 232 250 220 210 172 96 124 150 92Z", "M250 118C320 92 380 128 450 122S580 144 590 170 520 212 460 202 350 208 310 172 208 142 250 118Z"
 def cloud(dx=0, dy=0, size=1):
     stroke = 1.6 if size > .5 else 1.3 / size
-    return (f'<g transform="translate({dx} {dy}) scale({size})">'
-            + line("M150 92C230 58 300 98 400 88S560 118 620 104 740 128 700 172 640 246 560 238 440 262 370 232 250 220 210 172 96 124 150 92Z", stroke, S)
-            + line("M250 118C320 92 380 128 450 122S580 144 590 170 520 212 460 202 350 208 310 172 208 142 250 118Z", stroke, S) + "</g>")
+    return f'<g transform="translate({dx} {dy}) scale({size})">' + line(OUTER, stroke, S) + line(INNER, stroke, S) + "</g>"
 
 def main_view():
     x = lambda i: 164 + 168.4 * i
@@ -167,19 +168,28 @@ def afterimage():
         w += curve(lambda t, k=k: 170 - 15 * k * .7 - shape(t) * (1 - .09 * k), 14 + 30 * k, 330 + 30 * k, 2.2 if k == 0 else 1.3, I if k == 0 else S, extra=f' opacity="{1 - .12 * k:.2f}"')
     return w + arrow(352, 150, 486, 108, 1.4, S) + text(414, 160, "older", 14, "middle", 400)
 
+def around(d, x, y):
+    """How far a closed outline is from a point inside it, in 360 directions."""
+    n = [float(v) for v in re.findall(r"-?[\d.]+", d)]
+    here, handle, seen = n[:2], n[2:4], []
+    for k in range(4, len(n), 4):
+        there, end = n[k:k + 2], n[k + 2:k + 4]
+        for i in range(200):
+            t = i / 200; u = 1 - t
+            a, b = (u ** 3 * p + 3 * u * u * t * q + 3 * u * t * t * r + t ** 3 * w for p, q, r, w in zip(here, handle, there, end))
+            seen.append((math.atan2(b - y, a - x) % (2 * pi), math.hypot(a - x, b - y)))
+        here, handle = end, [2 * e - h for e, h in zip(end, there)]
+    seen.sort()
+    seen = [(seen[-1][0] - 2 * pi, seen[-1][1])] + seen + [(seen[0][0] + 2 * pi, seen[0][1])]
+    def reach(a):
+        k = next(k for k, (b, _) in enumerate(seen) if b > a)
+        (a0, r0), (a1, r1) = seen[k - 1:k + 1]
+        return r0 + (r1 - r0) * (a - a0) / (a1 - a0)
+    return [reach(pi * k / 180) for k in range(360)]
+
 def cover():
-    """A thin recording that comes apart into grains."""
-    w, luck = "", lambda n: abs(sin(n * 12.9898 + 4.1) * 43758.5453) % 1
-    for i in range(0, 500, 5):
-        tall = 34 * wave(i * .62 + 7)
-        if i < 235: w += f"M{i + 1} {60 - tall:.1f}V{60 + tall:.1f}"
-    w = line(w, 1.1)
-    for i in range(235, 500, 5):
-        far = (i - 235) / 265
-        tall = 34 * wave(i * .62 + 7)
-        for k in range(int(2 + tall / 7)):
-            if luck(i * 7 + k) < far * .72: continue
-            y = 60 + (2 * luck(i + k * 31) - 1) * (tall + 46 * far * far)
-            piece = (1 - far) * 9 * luck(i * 3 + k) + .1
-            w += line(f"M{i + 1 + 5 * far * luck(k + i * 5):.1f} {y - piece:.1f}v{2 * piece:.1f}", 1.1 + .8 * far, I, ' stroke-linecap="round"')
-    return f'<svg viewBox="0 0 500 120" aria-hidden="true">{w}</svg>'
+    """The nebula of the drawings, alone and larger, with lines between its two outlines and inside them."""
+    far, near, w = around(OUTER, 430, 162), around(INNER, 430, 162), ""
+    rings = [[b + (a - b) * (1 - k / 5) for a, b in zip(far, near)] for k in range(6)] + [[b * part for b in near] for part in (.72, .45, .2)]
+    for ring in rings: w += through([(258 + .84 * r * cos(pi * i / 180), 92 + .84 * r * sin(pi * i / 180)) for i, r in enumerate(ring + ring[:1])], 1.1)
+    return f'<svg viewBox="0 0 500 180" aria-hidden="true">{w}</svg>'

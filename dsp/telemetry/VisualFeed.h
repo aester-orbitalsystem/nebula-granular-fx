@@ -84,8 +84,17 @@ struct AlgorithmNow
     float glow = 0.0f, diffuse = 0.0f, bloomSeconds = 0.0f, tint = 0.0f;
     float tideCycle = 0.0f, flowSeconds = 0.0f, swell = 0.0f, waves = 1.0f;
     float expose = 0.0f;
+    float driftCycles = 0.0f, reachSeconds = 0.0f;   // in SYNC they start again after two
     std::array<float, drift::numCurrents> delays {}, speeds {};   // seconds back, and seconds a second into the past
     std::array<float, 2> lfoCycles {};          // without PHASE
+};
+
+// How loud every band of frequencies is, for the pictures in ADV.
+struct HeardNow
+{
+    fx::Bands grains = fx::noBands;                            // before the algorithms change them
+    std::array<fx::Bands, orbit::numSatellites> satellites { fx::noBands, fx::noBands, fx::noBands };
+    afterimage::Forms images {};                               // in the order of the images
 };
 
 // Where grains read now, with everything that moves it, in seconds before the present.
@@ -108,7 +117,11 @@ public:
     static constexpr int numPeaks = 4 * peaksPerSecond;
     using Peaks = std::array<float, numPeaks>;
 
-    VisualFeed() { setFx ({}); }
+    VisualFeed()
+    {
+        setFx ({});
+        setHeard ({});
+    }
 
     // Reading side. One thread at a time.
     void open()
@@ -165,8 +178,17 @@ public:
     {
         afterimage::Pictures out;
         for (std::size_t i = 0; i < out.size(); ++i)
-            out[i] = { pictures[i][0].load (relaxed), pictures[i][1].load (relaxed), pictures[i][2].load (relaxed) };
+            out[i] = { pictures[i][0].load (relaxed), pictures[i][1].load (relaxed), pictures[i][2].load (relaxed), pictures[i][3].load (relaxed) };
         return out;
+    }
+
+    // Only up to date while ADV is open.
+    HeardNow heard() const
+    {
+        std::array<float, numHeardValues> values;
+        for (std::size_t i = 0; i < values.size(); ++i)
+            values[i] = heardValues[i].load (relaxed);
+        return std::bit_cast<HeardNow> (values);
     }
 
     AlgorithmNow algorithm() const
@@ -212,6 +234,12 @@ public:
         for (std::size_t i = 0; i < values.size(); ++i)
             algorithmValues[i].store (values[i], relaxed);
     }
+    void setHeard (const HeardNow& now)
+    {
+        const auto values = std::bit_cast<std::array<float, numHeardValues>> (now);
+        for (std::size_t i = 0; i < values.size(); ++i)
+            heardValues[i].store (values[i], relaxed);
+    }
     bool wantsFx() const { return fxIsOpen.load (std::memory_order_acquire); }
     void setFx (const FxNow& now)
     {
@@ -226,6 +254,7 @@ public:
             pictures[i][0].store (shown[i].pan, relaxed);
             pictures[i][1].store (shown[i].level, relaxed);
             pictures[i][2].store (shown[i].blur, relaxed);
+            pictures[i][3].store (shown[i].number, relaxed);
         }
     }
     void setModulation (const Modulation& m)
@@ -282,6 +311,7 @@ private:
     static constexpr std::size_t numShifts = sizeof (Modulation) / sizeof (float);
     static constexpr std::size_t numAlgorithmValues = sizeof (AlgorithmNow) / sizeof (float);
     static constexpr std::size_t numFxValues = sizeof (FxNow) / sizeof (float);
+    static constexpr std::size_t numHeardValues = sizeof (HeardNow) / sizeof (float);
     static constexpr auto relaxed = std::memory_order_relaxed;
 
     SpscQueue<float, audioCapacity> audio;
@@ -297,8 +327,9 @@ private:
     std::array<std::atomic<float>, numShifts> shifts {};
     std::array<std::atomic<float>, numAlgorithmValues> algorithmValues {};
     std::array<std::atomic<float>, numFxValues> fxValues {};
+    std::array<std::atomic<float>, numHeardValues> heardValues {};
     std::array<std::atomic<float>, orbit::numSatellites> pans {}, distances {};
-    std::array<std::array<std::atomic<float>, 3>, afterimage::mostImages> pictures {};
+    std::array<std::array<std::atomic<float>, 4>, afterimage::mostImages> pictures {};
 };
 
 } // namespace nebula

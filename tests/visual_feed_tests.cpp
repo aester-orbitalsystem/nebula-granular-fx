@@ -261,3 +261,75 @@ TEST_CASE ("the picture receives what each algorithm does, after modulation and 
     }
     CHECK (furthest == doctest::Approx (0.625f).epsilon (0.01));   // POSITION and three quarters of REACH, where the shared path turns back
 }
+
+TEST_CASE ("while ADV is open it receives the levels of the grains and of each satellite")
+{
+    VisualFeed feed;
+    GrainEngine engine;
+    engine.setVisualFeed (&feed);
+    EngineParams p { .sizeMs = 90, .positionMs = 100, .algorithm = Algorithm::orbit };
+    engine.setParams (p);
+    engine.prepare ({ .sampleRate = rate });
+    const auto loudest = [] (const fx::Bands& bands) { return *std::max_element (bands.begin(), bands.end()); };
+    run (engine, 48000);
+    CHECK (loudest (feed.heard().grains) <= fx::silence);   // closed
+
+    feed.openGrains();
+    run (engine, 48000);
+    CHECK (loudest (feed.heard().grains) > -30.0f);
+    for (const auto& satellite : feed.heard().satellites)
+        CHECK (loudest (satellite) > -40.0f);
+
+    p.algorithm = Algorithm::off;
+    engine.setParams (p);
+    run (engine, 9600);
+    CHECK (loudest (feed.heard().grains) > -30.0f);
+    CHECK (loudest (feed.heard().satellites[0]) <= fx::silence);
+}
+
+TEST_CASE ("each image of AFTERIMAGE comes with the levels of its own sound, also if ADV opens later")
+{
+    VisualFeed feed;
+    GrainEngine engine;
+    engine.setVisualFeed (&feed);
+    EngineParams p { .algorithm = Algorithm::afterimage };
+    p.afterimage = { .expose = 0.8f, .rateHz = 2.0f, .lingerMs = 20000.0f };
+    engine.setParams (p);
+    engine.prepare ({ .sampleRate = rate });
+    // First a low note, then a high one.
+    double phase = 0.0;
+    const auto play = [&] (double hz, double seconds)
+    {
+        for (int done = 0; done < static_cast<int> (seconds * rate); done += 256)
+        {
+            std::array<float, 256> left, right;
+            for (std::size_t i = 0; i < left.size(); ++i)
+                left[i] = right[i] = 0.5f * static_cast<float> (std::sin (phase += 2.0 * std::numbers::pi * hz / rate));
+            float* channels[] { left.data(), right.data() };
+            engine.process (channels, 2, channels, 2, 256);
+        }
+    };
+    play (150.0, 1.7);
+    play (2000.0, 1.5);
+    feed.openGrains();
+    play (2000.0, 0.1);
+
+    const auto images = feed.images();
+    const auto forms = feed.heard().images;
+    int low = 0, high = 0;
+    for (std::size_t i = 0; i < images.size(); ++i)
+    {
+        if (images[i].level <= 0.0f)
+            continue;
+        CHECK (images[i].number > 0.0f);
+        for (std::size_t k = 0; k < i; ++k)
+            CHECK (images[k].number != images[i].number);
+        const auto most = std::max_element (forms[i].begin(), forms[i].end());
+        CHECK (*most > -30.0f);
+        const auto band = static_cast<double> (most - forms[i].begin());
+        low += std::abs (band - fx::bandOf (150.0)) < 1.5 ? 1 : 0;
+        high += std::abs (band - fx::bandOf (2000.0)) < 1.5 ? 1 : 0;
+    }
+    CHECK (low >= 1);
+    CHECK (high >= 1);
+}

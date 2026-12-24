@@ -117,6 +117,9 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     effects.prepare (config.sampleRate, maxSegment);
     lateGrains.prepare (config.sampleRate, static_cast<int> (longestFxDelaySeconds * config.sampleRate));
     meter.prepare (config.sampleRate);
+    grainMeter.prepare (config.sampleRate);
+    for (std::size_t i = 0; i < satelliteMeters.size(); ++i)
+        satelliteMeters[i].prepare (config.sampleRate, 0.25 * static_cast<double> (i + 1));
     limiter.prepare (config.sampleRate);
     outLimiter.prepare (config.sampleRate);
     waiting.assign (static_cast<std::size_t> (limiter.latency()), {});
@@ -165,6 +168,7 @@ void GrainEngine::reset()
     updateFx();
     lateGrains.reset (effects.latency());
     meter.reset();
+    isHearing = false;
     limiter.reset();
     outLimiter.reset();
     std::fill (waiting.begin(), waiting.end(), Waiting { 0.0f, 0.0f, mixGains (wetAmount), params.outGain });
@@ -1253,6 +1257,8 @@ void GrainEngine::reportAlgorithm()
         now.delays[i] = static_cast<float> ((start + current.place * reach) / config.sampleRate);
         now.speeds[i] = static_cast<float> (current.slope * reach * driftCycles);
     }
+    now.driftCycles = static_cast<float> (params.sync ? cycles - 2.0 * std::floor (0.5 * cycles) : cycles);
+    now.reachSeconds = static_cast<float> (reach / config.sampleRate);
     for (std::size_t i = 0; i < now.lfoCycles.size(); ++i)
         now.lfoCycles[i] = fraction (lfoCycles (i, 0.0));
     feed->setAlgorithm (now);
@@ -1288,6 +1294,17 @@ void GrainEngine::reportFx()
     now.recastPitch = now.recastLevel = {};
     effects.report (now);
     feed->setFx (now);
+}
+
+void GrainEngine::reportHeard()
+{
+    if (! isHearing)
+        return;
+    heardNow.grains = grainMeter.levels();
+    for (std::size_t i = 0; i < satelliteMeters.size(); ++i)
+        heardNow.satellites[i] = isOrbiting() ? satelliteMeters[i].levels() : fx::noBands;
+    heardNow.images = afterimageMixer.forms();
+    feed->setHeard (heardNow);
 }
 
 // The waveform in ADV shows what the grains can read: the recording, or the bar that repeats. A held moment
@@ -1341,6 +1358,12 @@ void GrainEngine::resume (const float* left, const float* right)
 void GrainEngine::process (const float* const* input, int numInputs,
                            float* const* output, int numOutputs, int numSamples)
 {
+    if (std::exchange (isHearing, feed != nullptr && feed->wantsGrains()) != isHearing && isHearing)
+    {
+        grainMeter.reset();   // they still hold the sound from when ADV was last open
+        for (auto& m : satelliteMeters)
+            m.reset();
+    }
     // Split at every grain start, so the result does not depend on the host's buffer size.
     for (int offset = 0; offset < numSamples;)
     {
@@ -1394,6 +1417,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
     {
         reportAlgorithm();
         reportFx();
+        reportHeard();
         feed->setModulation (modulation);
         feed->setSatellites (satellites);
         feed->setImages (afterimageMixer.pictures());
@@ -1454,6 +1478,9 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
         }
         for (int i = 0; i < orbit::numSatellites; ++i)
             orbitMixer.add (i, left[i], right[i], wetLeft, wetRight, numSamples);
+        if (isHearing)
+            for (int i = 0; i < orbit::numSatellites; ++i)
+                satelliteMeters[static_cast<std::size_t> (i)].add (left[i], right[i], numSamples);
         remember (grainsLeft, grainsRight);
     }
     else
@@ -1463,6 +1490,8 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
                 grain.render (recorder.source (grain.readsHeld), wetLeft, wetRight, numSamples);
         remember (wetLeft, wetRight);
     }
+    if (isHearing)
+        grainMeter.add (wetLeft, wetRight, numSamples);
     haloMixer.process (wetLeft, wetRight, numSamples);
     tideMixer.process (wetLeft, wetRight, numSamples);
     afterimageMixer.process (wetLeft, wetRight, numSamples);

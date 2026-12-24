@@ -8,12 +8,14 @@
 namespace nebula
 {
 
-// The level of each frequency of a sound, for the picture. Only runs while the picture is open.
+// The level of each frequency of a sound, for the pictures. Only runs while one of them is open.
 class BandMeter
 {
 public:
-    void prepare (double newRate)
+    // Meters that run side by side do their work at different times if each has its own delay, below 1.
+    void prepare (double newRate, double delay = 0.0)
     {
+        firstHop = hop + static_cast<int> (delay * hop);
         rate = newRate;
         fourier.prepare (size);
         sound.assign (static_cast<std::size_t> (size), 0.0f);
@@ -28,7 +30,7 @@ public:
         std::fill (sound.begin(), sound.end(), 0.0f);
         bands = fx::noBands;
         at = 0;
-        untilNext = hop;
+        untilNext = firstHop;
     }
 
     void add (const float* left, const float* right, int numSamples)
@@ -47,8 +49,23 @@ public:
 
     const fx::Bands& levels() const { return bands; }
 
+    static constexpr int size = 4096;
+
+    // The levels of one moment, at once.
+    const fx::Bands& levelsOf (const float* left, const float* right, int count)
+    {
+        reset();
+        for (int i = std::max (0, count - size); i < count; ++i)
+        {
+            sound[at] = 0.5f * (left[i] + right[i]);
+            at = (at + 1) % sound.size();
+        }
+        measure();
+        return bands;
+    }
+
 private:
-    static constexpr int size = 4096, hop = 1024;
+    static constexpr int hop = 1024;
 
     void measure()
     {
@@ -78,7 +95,7 @@ private:
     std::vector<float> sound, window;
     fx::Bands bands = fx::noBands;
     std::size_t at = 0;
-    int untilNext = hop;
+    int firstHop = hop, untilNext = hop;
 };
 
 } // namespace nebula

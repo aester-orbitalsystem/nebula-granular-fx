@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../core/CaptureBuffer.h"
+#include "../fx/BandMeter.h"
 #include "../scheduler/NoteDivision.h"
 
 #include <algorithm>
@@ -31,8 +32,10 @@ struct Picture
     float pan = 0.0f;     // -1 = left, 1 = right
     float level = 0.0f;   // 1 when it is taken, then down to 0
     float blur = 0.0f;    // 0 to 1
+    float number = 0.0f;  // stays with the image
 };
 using Pictures = std::array<Picture, mostImages>;
+using Forms = std::array<fx::Bands, mostImages>;   // the sound of each image: the level of every band, in dB
 }
 
 // AFTERIMAGE: takes an image of the sound at a steady pace, a short moment that its own grains keep playing.
@@ -66,6 +69,8 @@ public:
 
     double tailSeconds() const;
     afterimage::Pictures pictures() const;
+    // In the order of pictures(). Measures at most one image a call, so it does not cost much at once.
+    const afterimage::Forms& forms();
     const StartedGrain* startedGrain() const { return hasStarted ? &lastStarted : nullptr; }   // by the last advance
 
 private:
@@ -86,6 +91,8 @@ private:
         int copied = 0;            // frames so far; it starts to play when all are there
         std::int64_t from = 0;
         std::vector<float> left, right;
+        bool isMeasured = false;
+        fx::Bands form = fx::noBands;
         float level = 0.0f;
         float progress = 0.0f;     // 1 when it is as blurred as it gets
         float pace = 1.0f;
@@ -107,6 +114,10 @@ private:
     int coarseStep() const { return std::max (1, static_cast<int> (rate / 8000.0)); }   // at about 8 kHz
     float dissolved (const Image&) const;
 
+    bool isShown (const Image& i) const { return settings.on && i.used && ! i.ending && i.copied == frames; }
+
+    BandMeter meter;
+    afterimage::Forms shownForms {};
     double rate = 48000.0;
     int grainLength = 0, reach = 0, span = 0, wander = 0, frames = 0;
     std::vector<float> window;

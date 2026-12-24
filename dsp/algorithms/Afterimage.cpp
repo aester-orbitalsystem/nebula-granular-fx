@@ -42,6 +42,7 @@ float smoothing (double seconds, double rate) { return static_cast<float> (1.0 -
 void AfterimageMixer::prepare (double sampleRate)
 {
     rate = sampleRate;
+    meter.prepare (rate);
     reach = static_cast<int> (reachSeconds * rate);
     span = static_cast<int> (spanSeconds * rate);
     wander = static_cast<int> (wanderSeconds * rate);
@@ -117,11 +118,30 @@ float AfterimageMixer::dissolved (const Image& image) const { return settings.bl
 afterimage::Pictures AfterimageMixer::pictures() const
 {
     afterimage::Pictures out;
-    if (settings.on)
-        for (std::size_t n = 0; const auto& image : images)
-            if (image.used && ! image.ending && image.copied == frames && n < out.size())
-                out[n++] = { image.pan, image.level, dissolved (image) };
+    for (std::size_t n = 0; const auto& image : images)
+        if (isShown (image) && n < out.size())
+            out[n++] = { image.pan, image.level, dissolved (image), static_cast<float> (1 + (image.seed & 0xffff)) };
     return out;
+}
+
+const afterimage::Forms& AfterimageMixer::forms()
+{
+    bool hasMeasured = false;
+    shownForms.fill (fx::noBands);
+    for (std::size_t n = 0; auto& image : images)
+    {
+        if (! isShown (image) || n >= shownForms.size())
+            continue;
+        if (! image.isMeasured && ! std::exchange (hasMeasured, true))
+        {
+            const int count = std::min (frames, BandMeter::size);
+            const auto from = (frames - count) / 2;   // the grains read around the middle
+            image.form = meter.levelsOf (image.left.data() + from, image.right.data() + from, count);
+            image.isMeasured = true;
+        }
+        shownForms[n++] = image.form;
+    }
+    return shownForms;
 }
 
 void AfterimageMixer::advance (const CaptureBuffer& source, std::int64_t now, std::int64_t heard, std::int64_t number, bool holding)
@@ -232,6 +252,8 @@ void AfterimageMixer::take (std::int64_t number)
     image.used = true;
     image.copied = image.untilGrain = image.sinceLast = 0;
     image.last = -1;
+    image.isMeasured = false;
+    image.form = fx::noBands;
     image.from = loudest;
     image.level = image.alike = 1.0f;
     image.progress = image.lowLeft = image.lowRight = 0.0f;

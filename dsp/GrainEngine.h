@@ -170,6 +170,7 @@ private:
     void moveAfterimage();
     void updateFx();
     void reportFx();
+    void reportHeard();
     // How late the grains are heard. They start early by the same amount.
     double wetDelay() const;
     double halvedToFit (double quarters, double longestSamples) const;
@@ -293,7 +294,11 @@ private:
     FxChain effects;
     FxValues fxValues;              // after modulation
     LateGrains lateGrains;          // for MEMORY
-    BandMeter meter;                // for the picture
+    BandMeter meter;                // for the picture in FX
+    BandMeter grainMeter;           // and for those in ADV
+    std::array<BandMeter, orbit::numSatellites> satelliteMeters;
+    HeardNow heardNow;
+    bool isHearing = false;
     FxNow fxNow;
     bool isMeasuring = false;
     Limiter limiter;

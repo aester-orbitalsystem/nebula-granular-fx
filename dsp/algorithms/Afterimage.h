@@ -143,7 +143,8 @@ private:
 
     // How strongly someone is playing: the level now against the loudest of the last while.
     float level = 0.0f, usual = 0.0f;
-    float rise = 0.0f, fall = 0.0f, forget = 0.0f;
+    float waking = 0.0f;   // 0 before anything has played, 1 soon after
+    float rise = 0.0f, fall = 0.0f, forget = 0.0f, wakes = 0.0f;
 };
 
 } // namespace nebula

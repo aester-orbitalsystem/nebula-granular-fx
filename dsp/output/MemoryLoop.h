@@ -34,6 +34,7 @@ public:
         lowCut = smoothing (110.0);
         drainLength = static_cast<int> (drainSeconds * sampleRate);
         const int rampLength = std::max (1, static_cast<int> (0.05 * sampleRate));
+        input.prepare (rampLength);
         amount.prepare (rampLength);
         level.prepare (rampLength);
         limiter.prepare (sampleRate);
@@ -49,6 +50,8 @@ public:
         pending.fill (0.0f);
         head = 0;
         draining = feeding ? drainLength : 0;
+        input.setTarget (feeding ? 1.0f : 0.0f);
+        input.jumpToTarget();
         amount.jumpToTarget();
         level.jumpToTarget();
         limiter.reset();
@@ -82,8 +85,12 @@ public:
             const float returned = amount.next();
             if (draining > 0)
             {
-                push (feeding ? grainsLeft[i] : 0.0f, feeding ? grainsRight[i] : 0.0f, returned);
-                if (! feeding)
+                // Cut at once, or before the way back has closed, the grains would be recorded with a click.
+                const bool feeds = feeding || returned > 0.0f;
+                input.setTarget (feeds ? 1.0f : 0.0f);
+                const float fed = input.next();
+                push (fed * grainsLeft[i], fed * grainsRight[i], returned);
+                if (! feeds)
                     --draining;
             }
             const float gain = level.next();
@@ -141,7 +148,7 @@ private:
     int drainLength = 0;
     bool feeding = false;
     float highCut = 1.0f, lowCut = 0.0f;
-    LinearRamp amount, level;
+    LinearRamp input, amount, level;
     Limiter limiter;
 };
 

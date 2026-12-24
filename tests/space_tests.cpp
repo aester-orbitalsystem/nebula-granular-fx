@@ -393,6 +393,24 @@ TEST_CASE ("CLEAN LOW off changes nothing, on it does not depend on the buffer, 
     CHECK (peak (moved.left) <= 1.0f);
 }
 
+TEST_CASE ("CLEAN LOW switched off and on again does not depend on the buffer, however soon it comes back")
+{
+    const auto in = tone (70, 1);
+    for (const std::size_t away : { 7168u, 8192u, 9216u, 10240u })   // it is gone after about 8800 samples
+    {
+        CAPTURE (away);
+        const auto run = [&] (int block) {
+            auto p = wet();
+            p.inGain = 4;
+            return play (p, in, in, block, [&] (auto& e, std::size_t at) {
+                p.cleanLowHz = at < 12288 || at >= 12288 + away ? 300.0f : 0.0f;
+                e.setParams (p);
+            });
+        };
+        CHECK (run (1024).left == run (64).left);
+    }
+}
+
 TEST_CASE ("CLEAN LOW works on what FREEZE already holds, and a boost stays below full scale")
 {
     const auto low = sine (50, 4);

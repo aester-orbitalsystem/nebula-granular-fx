@@ -1612,7 +1612,7 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
         // The dry sound waits for the limiter of the processed one, and MIX and OUT wait with it, so they stay in
         // time with the song.
         const float wetNow = mix.next();
-        if (mixesBoth (wetNow) || keepsLows)
+        if (mixesBoth (wetNow) || (keepsLows && cleanLow.isHeard (i)))
             boostLeft = std::max (boostLeft, 1 + limiter.latency());
         if (std::exchange (lastMix, wetNow) != wetNow)
             lastGains = mixGains (wetNow);

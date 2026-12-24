@@ -65,6 +65,7 @@ void AfterimageMixer::prepare (double sampleRate)
     rise = smoothing (0.02, rate);
     fall = smoothing (0.3, rate);
     forget = smoothing (15.0, rate);
+    wakes = static_cast<float> (1.0 / (0.02 * rate));
     set (settings);
     reset();
 }
@@ -81,7 +82,7 @@ void AfterimageMixer::reset()
     mostEnergy = 0.0f;
     lastSource = nullptr;
     counting = hasStarted = false;
-    level = usual = 0.0f;
+    level = usual = waking = 0.0f;
     working = settings.on;
     grainsGain = grainsTarget;
     imagesGain = imagesTarget;
@@ -424,7 +425,10 @@ void AfterimageMixer::process (float* left, float* right, int numSamples)
         const float now = left[i] * left[i] + right[i] * right[i];
         level += (now > level ? rise : fall) * (now - level);
         usual = std::max (usual - forget * usual, level);
-        const float playing = usual > 1.0e-9f ? std::min (1.0f, 1.4f * std::sqrt (level / usual)) : 0.0f;
+        // The images step back in a moment, also for the very first grains, which nothing can be compared with.
+        const bool hasPlayed = usual > 1.0e-9f;
+        waking = hasPlayed ? std::min (1.0f, waking + wakes) : 0.0f;
+        const float playing = hasPlayed ? waking * std::min (1.0f, 1.4f * std::sqrt (level / usual)) : 0.0f;
         const float grains = glide (grainsGain, grainsTarget);
         const float shown = glide (imagesGain, imagesTarget) * (1.0f - stepsBack * playing);
         left[i] = grains * left[i] + shown * sumLeft[i];

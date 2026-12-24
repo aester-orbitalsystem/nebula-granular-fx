@@ -66,8 +66,12 @@ void Sink::clear()
     for (auto* filter : { &lows, &highs })
         filter->first = filter->second = {};
     for (auto& diffuser : diffusers)
+    {
         for (auto& ring : diffuser.ring)
             std::fill (ring.begin(), ring.end(), 0.0f);
+        diffuser.at = 0;
+    }
+    at = 0;   // the rings may be shorter than before, at a lower sample rate
     written = 0;
     isNew = true;
     jump.setTarget (1.0f);

@@ -279,7 +279,7 @@ double chaosAt (double x, double wild)
     return (1.0 - turn) * 0.7 * p.height + turn * p.side;
 }
 
-// One value for each cycle. Above half of WILD, some cycles are cut in 2 or 4. SMOOTH is the time to glide there.
+// One value for each cycle. Above half of FLARE, some cycles are cut in 2 or 4. SMOOTH is the time to glide there.
 double leapsAt (double x, double wild, double smooth)
 {
     struct Leap { double value, since, start; };

@@ -11,7 +11,7 @@ ModulationPanel::Lfo::Lfo (NebulaProcessor& p, int number, LfoLinks& links, bool
       rate ("RATE", p.parameter (id::lfo (number, "Rate")), inHz, panelKnob),
       depth ("DEPTH", p.parameter (id::lfo (number, "Depth")), inSignedPercent, centred (panelKnob)),
       lean ("LEAN", p.parameter (id::lfo (number, "Lean")), inSignedPercent, true),
-      wild ("WILD", p.parameter (id::lfo (number, "Wild")), inPercent),
+      wild ("FLARE", p.parameter (id::lfo (number, "Wild")), inPercent),
       smooth ("SMOOTH", p.parameter (id::lfo (number, "Smooth")), inPercent),
       start ("START", p.parameter (id::lfo (number, "Phase")), inDegrees)
 {

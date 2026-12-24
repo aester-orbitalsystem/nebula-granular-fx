@@ -44,8 +44,11 @@ public:
 
     void set (float hz)   // off below lowestHz
     {
-        const bool on = hz >= lowestHz;
+        const bool on = hz >= lowestHz, wasOff = ! isWorking();
         target = { on ? 1.0f : 0.0f, on ? std::min (hz, highestHz) : target.hz };   // it fades out where it was
+        // It may have faded out in the middle of the last block, after begin().
+        if (wasOff)
+            rest();
     }
 
     bool isWorking() const { return now.amount != 0.0f || target.amount != 0.0f; }
@@ -57,11 +60,11 @@ public:
     void begin()
     {
         if (! isWorking())
-        {
-            now.hz = target.hz;
-            clear();
-        }
+            rest();
     }
+
+    // Whether it was heard at this sample of the block. Call it after split().
+    bool isHeard (int i) const { return steps[static_cast<std::size_t> (i)].amount != 0.0f; }
 
     Parts split (int i, float left, float right)
     {
@@ -110,6 +113,12 @@ private:
         grains = in + now.amount * (sides.high - in);
         dry = in + now.amount * (upper[c].process (sides.high, g).high - in);
         low = now.amount * lower[c].process (sides.low, g).low;
+    }
+
+    void rest()
+    {
+        now.hz = target.hz;
+        clear();
     }
 
     void clear() { before = upper = lower = after = {}; }

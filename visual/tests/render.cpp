@@ -188,7 +188,7 @@ int main (int argc, char** argv)
             input.grains = grains.data(); input.numGrains = (int) grains.size();
         }
         const char* const windy = std::getenv ("STORM");   // from this second on
-        input.surprises = { (double) k / rate >= holdFrom && (double) k / rate < holdTo, festive, calm };
+        input.surprises = { (double) k / rate >= holdFrom && (double) k / rate < holdTo, otherColours, calm };
         input.surprises.visitors = { option ("HEART", 0.0f), option ("RING", 0.0f), option ("COMET", 0.0f), option ("LEANX", 0.0f), option ("LEANY", 0.0f) };
         input.surprises.storm = windy != nullptr && (double) k / rate >= std::atof (windy) ? 1.0f : 0.0f;
         for (size_t i = 0; i + 1 < way.size(); ++i)

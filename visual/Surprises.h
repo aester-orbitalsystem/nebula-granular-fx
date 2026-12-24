@@ -15,6 +15,7 @@ struct Surprises
         bool isOver = false, isDown = false;
         float x = 0.0f, y = 0.0f;   // from the middle of the view, up and right, in heights of the view
     } hand;
+    float storm = 0.0f;  // winds that throw the gas about, 0 to 1
 };
 
 // What the window does during a supernova or just before one. Without one, everything keeps these values.

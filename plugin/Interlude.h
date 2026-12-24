@@ -25,8 +25,11 @@ public:
     // Window.
     NebulaProcessor& plugin() { return *second; }
     void start() { running = true; }
-    void hurry() { hurried = true; }          // on to the last impact, at the next bar
-    bool isHurried() const { return hurried; }
+    // It has had enough: the music stops dead, then everything goes wild for some seconds, never louder than the music was.
+    // It runs down, sulks and ends.
+    void enrage() { enraged = true; }
+    double anger() const { return shownAnger; }   // in seconds since then, negative before
+    static constexpr double beat = 3.0 / 7.0, outburst = 2.0 * beat, exhaustion = 22.0 * beat, sulking = exhaustion + 1.1, calm = sulking + 1.9;
     void letGo (float seconds);               // fades out from where it is
     bool hasEnded() const { return ended; }
     // Sets everything as it is at this time. One control may be held by the mouse, and gives way by so much.
@@ -38,6 +41,9 @@ public:
     void add (juce::AudioBuffer<float>&, int channels, double sampleRate);
 
 private:
+    void rave (double time);
+    void nextPiece (double time);
+    float rageSample (int stem, int channel, int i) const;
     void run() override;
     juce::Optional<PositionInfo> getPosition() const override;
 
@@ -47,18 +53,30 @@ private:
     std::array<juce::AudioBuffer<float>, numStems> stems;
     juce::AudioBuffer<float> wet;
     juce::MidiBuffer noMidi;
-    std::atomic<bool> ready { false }, running { false }, hurried { false }, ended { false };
+    std::atomic<bool> ready { false }, running { false }, enraged { false }, ended { false };
     std::atomic<double> shownTime { -lead };
+    std::atomic<double> shownAnger { -1.0 };
     std::atomic<float> fadeSeconds { 0.0f };
 
     // Audio thread.
     juce::int64 at = 0;               // the next sample of the stems
-    juce::int64 leaving = -1;         // where it was before a jump, while that still fades
-    int left = 0;                     // samples of that fade to come
     double lastLate = 0.0, late = 0.0;
     int lateLeft = 0;
     float level = 1.0f, wetGain = 1.0f;
     double heardTime = -lead;
+
+    // The outburst: the stems cut into pieces. Each has its own place, speed and way to slow down.
+    struct Piece { double at = 0.0, step = 1.0, slowing = 0.0; };
+    Piece piece, pieceBefore;
+    juce::int64 rageAt = -1;          // samples since it began
+    int pieceLeft = 0, pieceLength = 0, pieceAge = 0;
+    int repeats = 0;                  // of the same piece still to come
+    double repeatFrom = 0.0, repeatStep = 1.0;
+    juce::Random dice { 7 };
+    struct Spot { double now, before; float share, level; };   // for each sample of a block
+    std::array<Spot, mostSamples> spots {};
+    float power = 0.0f, wetPower = 0.0f;
+    std::array<std::array<float, 2>, 2> dull {};
 };
 
 } // namespace nebula

@@ -43,6 +43,8 @@ public:
     void setHand (const visual::Surprises::Hand&);   // the mouse, where no control is
     // The same place for the mouse: from the middle of the nebula, up and right, in its heights.
     juce::Point<float> placeOf (juce::Point<float> inThis) const;
+    void setStorm (float amount) { storm = amount; }
+    bool isCalm() const { return calm; }     // the system asked for less motion when the mouse was last pressed
     void setFeed (VisualFeed&);   // the plugin that it shows
     void sendStar() { starWanted = true; }   // clears NebulaOpening::star if it passes
     visual::Stage stage() const;             // the usual one when no picture came for a while, so the controls always come back
@@ -73,6 +75,7 @@ private:
     std::atomic<float> averageSeconds { 0.0f };
 
     std::atomic<bool> held { false }, sky { false }, calm { false }, starWanted { false };
+    std::atomic<float> storm { 0.0f };
     visual::Surprises::Hand hand;             // under layoutLock
     mutable juce::SpinLock stageLock;
     visual::Stage shownStage;

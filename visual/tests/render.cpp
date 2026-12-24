@@ -5,6 +5,7 @@
 // RECORD=file: sound, grains, controls and signature recorded by ../prototype/record.js instead of all of these, 30 pictures a second.
 // HOLD=from,to: the logo is held between these seconds, SKY=1: the colours of 20 October, STAR=second: a shooting star, CALM=1: less motion, LIGHT=1: the light quality.
 // HAND=second,x,y,down;..: the mouse goes from place to place in straight lines, in heights of the view from its middle.
+// STORM=second: winds from then on.
 // STAGE=1 also draws what fills the window and prints what the window has to do.
 // With turnAtSecond the knobs start at SIZE 20 ms, DENSITY 2, TEXTURE 0, the grains read 0.1 s back, and all jump to the given values then; prints how much the pictures change.
 #include "../Nebula.h"
@@ -180,7 +181,9 @@ int main (int argc, char** argv)
             input.mono = mono.data(); input.numSamples = (int) mono.size();
             input.grains = grains.data(); input.numGrains = (int) grains.size();
         }
+        const char* const windy = std::getenv ("STORM");   // from this second on
         input.surprises = { (double) k / rate >= holdFrom && (double) k / rate < holdTo, festive, calm };
+        input.surprises.storm = windy != nullptr && (double) k / rate >= std::atof (windy) ? 1.0f : 0.0f;
         for (size_t i = 0; i + 1 < way.size(); ++i)
             if (const double second = (double) k / rate; second >= way[i][0] && second < way[i + 1][0])
             {

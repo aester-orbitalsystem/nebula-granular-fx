@@ -7,6 +7,7 @@
 #endif
 
 #include <cmath>
+#include <limits>
 #include <map>
 
 namespace nebula
@@ -17,9 +18,9 @@ namespace
 constexpr double firstSample = -1.5;                    // the stems' files begin here
 constexpr double barSeconds = 12.0 / 7.0;               // 140 BPM
 constexpr double bar (int n) { return (n - 17) * barSeconds; }   // the song's own numbers: the drop is bar 17
-constexpr double early = 0.25;                          // the impacts swell before their bar, so a jump lands before that
 constexpr double tail = 5.0, tailFade = 2.6;            // after the last impact
 constexpr float loudness = 0.56f;
+constexpr float rageLoudness = 0.24f;                   // its level, as a mean, which the outburst never goes over
 
 using Values = std::map<juce::String, juce::String>;
 struct Moment
@@ -216,12 +217,12 @@ juce::Optional<juce::AudioPlayHead::PositionInfo> Interlude::getPosition() const
 {
     // The grid of the song's project, at half the tempo.
     PositionInfo i;
-    const double beat = (heardTime + 16.0 * barSeconds) * 70.0 / 60.0;
+    const double quarters = (heardTime + 16.0 * barSeconds) * 70.0 / 60.0;
     i.setBpm (70.0);
-    i.setPpqPosition (beat);
+    i.setPpqPosition (quarters);
     i.setIsPlaying (true);
     i.setTimeSignature (TimeSignature { 4, 4 });
-    i.setPpqPositionOfLastBarStart (4.0 * std::floor (beat / 4.0));
+    i.setPpqPositionOfLastBarStart (4.0 * std::floor (quarters / 4.0));
     return i;
 }
 
@@ -229,6 +230,8 @@ void Interlude::letGo (float seconds) { fadeSeconds = juce::jmax (0.005f, second
 
 void Interlude::follow (double time, const juce::RangedAudioParameter* held, float pull)
 {
+    if (anger() >= 0.0)
+        return rave (anger());
     const auto& all = moments();
     std::size_t k = 0;
     while (k + 1 < all.size() && all[k + 1].at <= time)
@@ -256,6 +259,128 @@ void Interlude::follow (double time, const juce::RangedAudioParameter* held, flo
         }
 }
 
+// Every control at once.
+void Interlude::rave (double time)
+{
+    if (time < outburst - 0.1)
+        return;
+    const bool isOver = time >= exhaustion;
+    const int beats = static_cast<int> ((time - outburst) / beat);
+    const auto wild = [time] (int i, double speed)   // from 0 to 1, each its own way
+    {
+        const double turn = time * speed * (3.0 + (i * 7 % 5)) + i * 2.4;
+        return static_cast<float> (0.5 + 0.32 * std::sin (turn) + 0.18 * std::sin (2.7 * turn + i));
+    };
+    static const std::map<juce::String, float> fixed { { "mix", 1.0f }, { "recastOn", 1.0f }, { "smearOn", 1.0f }, { "siftOn", 1.0f }, { "auroraOn", 1.0f }, { "combOn", 1.0f }, { "sinkOn", 1.0f }, { "width", 0.75f } };
+    // How far the others may go, from and to.
+    static const std::map<juce::String, std::pair<float, float>> limits { { "density", { 0.55f, 1.0f } }, { "size", { 0.15f, 0.75f } }, { "position", { 0.0f, 0.4f } }, { "combAmount", { 0.1f, 0.7f } }, { "combFreq", { 0.1f, 0.6f } },
+                                                                       { "recastBright", { 0.0f, 0.5f } }, { "recastAmount", { 0.2f, 0.8f } }, { "smearAmount", { 0.1f, 0.6f } }, { "inLevel", { 0.62f, 0.76f } }, { "outLevel", { 0.6f, 0.7f } } };
+    int i = 0;
+    for (auto* any : second->getParameters())
+        if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (any))
+        {
+            ++i;
+            const auto name = p->getParameterID();
+            float value = p->getValue();
+            if (isOver)
+            {
+                if (name.endsWith ("On") || name == "freeze")
+                    value = 0.0f;
+            }
+            else if (const auto found = fixed.find (name); found != fixed.end())
+                value = found->second;
+            else if (name == "algorithm")
+                value = p->convertTo0to1 (static_cast<float> (1 + beats % 5));
+            else if (name == "freeze")
+                value = beats >= 8 && beats % 4 == 3 ? 1.0f : 0.0f;
+            else if (name == "pitch")
+                value = wild (i, 1.6);
+            else if (name.endsWith ("Rate") || dynamic_cast<juce::AudioParameterFloat*> (p) != nullptr)
+            {
+                if (name.startsWith ("cleanLow") || name == "monoLow" || p->getNumSteps() == 2)
+                    continue;
+                value = wild (i, 1.0);
+                if (const auto limit = limits.find (name); limit != limits.end())
+                    value = limit->second.first + (limit->second.second - limit->second.first) * value;
+            }
+            if (std::abs (p->getValue() - value) > 1.0e-6f)
+                p->setValueNotifyingHost (value);
+        }
+}
+
+// Audio thread. What the stems do next, in sixteenths of the bar.
+void Interlude::nextPiece (double time)
+{
+    const double sixteenth = barSeconds / 16.0;
+    const auto place = [this] (double seconds) { return (seconds - firstSample) * rate; };
+    pieceBefore = piece;
+    pieceAge = 0;
+    if (time < 0.01)   // the plug is pulled
+    {
+        piece = { static_cast<double> (at), 1.0, 1.0 / (0.32 * rate) };
+        pieceLength = juce::roundToInt (outburst * rate);
+        return;
+    }
+    if (time > exhaustion - 2.0 * beat - 0.01)   // and it runs down
+    {
+        piece = { place (bar (31)), 1.25, 1.25 / (2.0 * beat * rate) };
+        pieceLength = std::numeric_limits<int>::max();
+        return;
+    }
+    if (repeats > 0)
+    {
+        --repeats;
+        repeatStep *= 1.09;
+        piece = { repeatFrom, repeatStep, 0.0 };
+        return;   // as long as the one before
+    }
+    const int step = juce::roundToInt ((time - outburst) / sixteenth), inBar = step % 16;
+    const double wildness = (time - outburst) / (exhaustion - outburst);
+    static constexpr std::array sources { 17, 23, 19, 27, 31 };
+    const double from = place (bar (sources[static_cast<std::size_t> (juce::jmin (4, step / 16))]) + inBar * sixteenth);
+    const float chance = dice.nextFloat();
+    int length = 1;
+    piece = { from, 1.0, 0.0 };
+    if (inBar == 0)   // each bar begins with its own weight
+        length = 2;
+    else if (inBar % 2 == 0 && chance < 0.30 + 0.35 * wildness)
+    {
+        // The same instant again and again, higher each time
+        length = 2;
+        const int times = wildness > 0.5 ? 4 + 2 * dice.nextInt (3) : 3 + dice.nextInt (2);
+        repeats = times - 1;
+        repeatFrom = from;
+        repeatStep = wildness > 0.3 && dice.nextBool() ? 0.6 : 1.0;
+        piece.step = repeatStep;
+        pieceLength = juce::roundToInt (length * sixteenth * rate / times);
+        return;
+    }
+    else if (chance < 0.50f)
+        piece = { from + sixteenth * rate, -1.0, 0.0 };
+    else if (chance < 0.62f)
+        piece.step = 0.5;
+    else if (chance < 0.74f)
+        piece.step = 1.5;
+    pieceLength = juce::roundToInt (length * sixteenth * rate);
+}
+
+float Interlude::rageSample (int stem, int c, int i) const
+{
+    const auto& s = stems[static_cast<std::size_t> (stem)];
+    const auto* samples = s.getReadPointer (c);
+    const auto value = [&] (double place)
+    {
+        const int whole = static_cast<int> (std::floor (place));
+        if (whole < 0 || whole + 1 >= s.getNumSamples())
+            return 0.0f;
+        const auto part = static_cast<float> (place - whole);
+        return samples[whole] * (1.0f - part) + samples[whole + 1] * part;
+    };
+    const auto& spot = spots[static_cast<std::size_t> (i)];
+    const float now = value (spot.now);
+    return spot.level * (spot.share >= 1.0f ? now : spot.share * now + (1.0f - spot.share) * value (spot.before));
+}
+
 void Interlude::add (juce::AudioBuffer<float>& audio, int channels, double sampleRate)
 {
     if (! running || ! ready || ended)
@@ -266,9 +391,7 @@ void Interlude::add (juce::AudioBuffer<float>& audio, int channels, double sampl
         return;
     }
     const auto length = static_cast<juce::int64> (stems[0].getNumSamples());
-    const auto sampleAt = [this] (double time) { return static_cast<juce::int64> ((time - firstSample) * rate); };
-    const auto last = sampleAt (impact() - early);
-    const int fadeLength = juce::jmax (1, juce::roundToInt (0.012 * rate)), lateFade = juce::jmax (1, juce::roundToInt (0.02 * rate));
+    const int lateFade = juce::jmax (1, juce::roundToInt (0.02 * rate));
     const auto read = [&] (int stem, int c, juce::int64 i)
     {
         const auto& s = stems[static_cast<std::size_t> (stem)];
@@ -278,18 +401,28 @@ void Interlude::add (juce::AudioBuffer<float>& audio, int channels, double sampl
     {
         const int n = juce::jmin (mostSamples, audio.getNumSamples() - from);
         heardTime = firstSample + static_cast<double> (at) / rate;
-        if (hurried && at < last)
-        {
-            // On to the last impact, from the quiet just before a bar.
-            const double next = std::ceil ((heardTime + early) / barSeconds) * barSeconds - early;
-            if (sampleAt (next) < at + n && next < impact() - early)
+        if (enraged && rageAt < 0 && heardTime < impact() - 1.0)
+            rageAt = 0;
+        const bool rages = rageAt >= 0;
+        const double anger = rages ? static_cast<double> (rageAt) / rate : -1.0;
+        if (rages)
+            for (int i = 0; i < n; ++i)
             {
-                leaving = at;
-                left = fadeLength;
-                at = last;
-                heardTime = impact() - early;
+                if (pieceLeft <= 0)
+                {
+                    nextPiece (static_cast<double> (rageAt + i) / rate);
+                    pieceLeft = pieceLength;
+                }
+                --pieceLeft;
+                for (auto* p : { &piece, &pieceBefore })
+                {
+                    p->at += p->step;
+                    if (p->slowing > 0.0)
+                        p->step = juce::jmax (0.0, p->step - p->slowing);
+                }
+                const float share = juce::jmin (1.0f, static_cast<float> (++pieceAge) / static_cast<float> (0.004 * rate));
+                spots[static_cast<std::size_t> (i)] = { piece.at, pieceBefore.at, share, piece.slowing > 0.0 ? static_cast<float> (juce::jmin (1.0, 5.0 * piece.step)) : 1.0f };
             }
-        }
         const auto& section = sectionAt (heardTime);
         if (const double wanted = (section.late / 48000.0) * rate + second->getLatencySamples(); std::abs (wanted - late) > 0.5 && lateLeft == 0)
         {
@@ -300,14 +433,16 @@ void Interlude::add (juce::AudioBuffer<float>& audio, int channels, double sampl
         for (int i = 0; i < n; ++i)
         {
             const float old = static_cast<float> (juce::jmax (0, lateLeft - i)) / static_cast<float> (lateFade);
-            const float gone = static_cast<float> (juce::jmax (0, left - i)) / static_cast<float> (fadeLength);
             for (int c = 0; c < 2; ++c)
             {
+                if (rages)
+                {
+                    wet.setSample (c, i, rageSample (melody, c, i));
+                    continue;
+                }
                 float value = (1.0f - old) * read (melody, c, at + i + static_cast<juce::int64> (late));
                 if (old > 0.0f)
                     value += old * read (melody, c, at + i + static_cast<juce::int64> (lastLate));
-                if (gone > 0.0f)
-                    value = (1.0f - gone) * value + gone * read (melody, c, leaving + i + static_cast<juce::int64> (late));
                 wet.setSample (c, i, value);
             }
         }
@@ -317,24 +452,49 @@ void Interlude::add (juce::AudioBuffer<float>& audio, int channels, double sampl
 
         const float gainNow = juce::Decibels::decibelsToGain (section.gain), share = 1.0f - std::exp (-1.0f / static_cast<float> (0.012 * rate));
         const float fading = fadeSeconds, step = fading > 0.0f ? 1.0f / (fading * static_cast<float> (rate)) : 0.0f;
+        const float soon = 1.0f - std::exp (-1.0f / static_cast<float> (0.02 * rate)), later = 1.0f - std::exp (-1.0f / static_cast<float> (0.2 * rate));
+        const float dullness = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 8500.0f / static_cast<float> (rate));
         for (int i = 0; i < n; ++i)
         {
             const double time = heardTime + i / rate;
-            wetGain += (gainNow - wetGain) * share;
             level = juce::jmax (0.0f, level - step);
-            const auto shape = static_cast<float> (smoothly ((time + lead) / 0.35) * (1.0 - smoothly ((time - impact() - tail) / tailFade)));
-            const float gone = static_cast<float> (juce::jmax (0, left - i)) / static_cast<float> (fadeLength);
             std::array<float, 2> out {};
-            for (int c = 0; c < 2; ++c)
+            if (rages)
             {
-                float others = 0.0f;
-                for (int stem = 0; stem < melody; ++stem)
+                // Its sound swings a lot. Both the melody and the whole are held at one level, so it can only get wilder, not louder.
+                const double t = anger + i / rate;
+                const auto wetShape = static_cast<float> (t < outburst ? 1.0 - smoothly (t / 0.3) : 1.0 - smoothly ((t - exhaustion + 2.0 * beat) / (2.0 * beat)));
+                const float square = 0.5f * (juce::square (part.getSample (0, i)) + juce::square (part.getSample (1, i)));
+                wetPower += (square - wetPower) * (square > wetPower ? soon : later);
+                const float wetNow = wetShape * juce::jmin (6.0f, 0.22f / std::sqrt (wetPower + 1.0e-6f));
+                std::array<float, 2> sum {};
+                for (int c = 0; c < 2; ++c)
                 {
-                    others += (1.0f - gone) * read (stem, c, at + i);
-                    if (gone > 0.0f)
-                        others += gone * read (stem, c, leaving + i);
+                    const auto channel = static_cast<std::size_t> (c);
+                    float value = wetNow * part.getSample (c, i);
+                    for (int stem = 0; stem < melody; ++stem)
+                        value += rageSample (stem, c, i);
+                    for (auto& pole : dull)
+                        value = pole[channel] += (value - pole[channel]) * dullness;
+                    sum[channel] = loudness * value;
                 }
-                out[static_cast<std::size_t> (c)] = melodyAlone ? part.getSample (c, i) : rounded (loudness * (others + wetGain * part.getSample (c, i))) * shape * level * level;
+                const float whole = 0.5f * (sum[0] * sum[0] + sum[1] * sum[1]);
+                power += (whole - power) * (whole > power ? soon : later);
+                const float held = juce::jmin (1.0f, rageLoudness / std::sqrt (power + 1.0e-9f));
+                for (std::size_t c = 0; c < 2; ++c)
+                    out[c] = rounded (held * sum[c]) * level * level;
+            }
+            else
+            {
+                wetGain += (gainNow - wetGain) * share;
+                const auto shape = static_cast<float> (smoothly ((time + lead) / 0.35) * (1.0 - smoothly ((time - impact() - tail) / tailFade)));
+                for (int c = 0; c < 2; ++c)
+                {
+                    float others = 0.0f;
+                    for (int stem = 0; stem < melody; ++stem)
+                        others += read (stem, c, at + i);
+                    out[static_cast<std::size_t> (c)] = melodyAlone ? part.getSample (c, i) : rounded (loudness * (others + wetGain * part.getSample (c, i))) * shape * level * level;
+                }
             }
             if (channels == 1)
                 audio.addSample (0, from + i, 0.5f * (out[0] + out[1]));
@@ -342,11 +502,19 @@ void Interlude::add (juce::AudioBuffer<float>& audio, int channels, double sampl
                 for (int c = 0; c < 2; ++c)
                     audio.addSample (c, from + i, out[static_cast<std::size_t> (c)]);
         }
-        if (leaving >= 0)
-            leaving += n;
-        left = juce::jmax (0, left - n);
-        at += n;
         from += n;
+        if (rages)
+        {
+            rageAt += n;
+            shownAnger = static_cast<double> (rageAt) / rate;
+            if (level <= 0.0f || shownAnger > calm)
+            {
+                ended = true;
+                return;
+            }
+            continue;
+        }
+        at += n;
         shownTime = firstSample + static_cast<double> (at) / rate;
         if (level <= 0.0f || at >= length || shownTime > impact() + tail + tailFade)
         {

@@ -188,7 +188,7 @@ private:
     static float holeChance (float density);
     void followHand (const Hearing& sound, float seconds);
     void stir (float seconds);
-    bool isTouched() const { return heart || hand.idle < 2.5f; }
+    bool isTouched() const { return heart || hand.idle < 2.5f || surprises.storm > 0.0f; }
     void collapse (const Hearing& sound, const Controls& controls, float seconds);
     void feedHole (const Hearing& sound, float sinceBlast, float seconds);
     void reform (const Controls& controls);
@@ -249,6 +249,7 @@ private:
     std::optional<Comet> comet;
     Hand hand;
     std::optional<Heart> heart;
+    float stormTime = 0.0f;
     float sky = 0.0f;                        // the colours of 20 October, 0 to 1
     std::array<float, 3> otherPart {};       // of the noise, after a supernova while sound plays
     int usualQuality = 0;                    // without a black hole

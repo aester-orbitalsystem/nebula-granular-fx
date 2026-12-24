@@ -135,6 +135,20 @@ void NebulaRenderer::stir (float seconds)
         addDrop ({ hand.x + moved[0], hand.y + moved[1], 0.075f, 0.0f }, { amount * 0.5f, amount * 0.7f, amount * 0.25f, amount * 0.25f },
                  { hand.speedX / speed, hand.speedY / speed, 1.2f, push });
     }
+    if (surprises.storm > 0.0f)
+    {
+        // Three winds that chase each other round the picture, and change their minds.
+        stormTime += seconds;
+        for (int i = 0; i < 3; ++i)
+        {
+            const float turn = stormTime * (2.3f + 0.7f * (float) i) + 2.1f * (float) i, wobble = 1.7f * std::sin (1.3f * stormTime + (float) i);
+            const float x = 0.62f * std::cos (turn), y = 0.24f * std::sin (1.4f * turn + wobble), way = turn + 1.57f + wobble;
+            const float amount = surprises.storm * seconds * 1.3f;
+            const auto moved = bend (x, y);
+            addDrop ({ x + moved[0], y + moved[1], 0.11f, 0.0f }, { amount * 0.6f, amount * 0.6f, amount * 0.5f, amount * 0.3f },
+                     { std::cos (way), std::sin (way), 1.4f, 1.5f * surprises.storm * (1.0f - std::exp (-seconds / 0.08f)) });
+        }
+    }
     if (heart)
     {
         const float amount = heart->on * (0.35f + 0.65f * heart->charge) * seconds * 1.7f;

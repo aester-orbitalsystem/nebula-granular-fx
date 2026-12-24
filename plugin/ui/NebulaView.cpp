@@ -394,7 +394,7 @@ void NebulaView::renderOpenGL()
                      .numGrains = started,
                      .controls = { values.sizeMs, values.overlap, values.texture, values.mix, values.pitchSemitones, values.freeze, values.stretch },
                      .signature = signatureNow(),
-                     .surprises = { .hold = held, .sky = sky, .calm = calm, .hand = handNow } },
+                     .surprises = { .hold = held, .sky = sky, .calm = calm, .hand = handNow, .storm = storm } },
                    framebuffer, stripWidth, stripHeight);
     if (nebula.orbitSeen())
         opening.seen = true;

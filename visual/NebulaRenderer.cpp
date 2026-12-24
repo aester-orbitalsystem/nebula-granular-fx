@@ -1016,6 +1016,8 @@ void NebulaRenderer::advance (const Hearing& sound, std::span<const GrainStart> 
     std::array<float, 4> fall = nova ? nova->fall : std::array<float, 4> {};
     if (heart && ! nova)
         fall = { heart->x, heart->y, heart->on * heartPull * heart->pull, 0.0f };
+    else if (surprises.storm > 0.0f && (! nova || nova->burst > 3.0f))
+        fall = { 0.3f * std::sin (0.9f * stormTime), 0.08f * std::sin (1.7f * stormTime), 0.35f * surprises.storm * std::sin (2.4f * stormTime), 1.1f * surprises.storm * std::sin (0.8f * stormTime) };
     const Input volume { "N", noise, true };
 
     begin (advect, { { "F", velocity.texture[0] }, { "V", velocity.texture[0] } });

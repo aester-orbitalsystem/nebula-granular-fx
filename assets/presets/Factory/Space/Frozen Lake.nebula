@@ -2,7 +2,7 @@
   "nebulaPreset": 1,
   "name": "Frozen Lake",
   "tags": ["GUITAR", "KEYS"],
-  "description": "Cold and wide, for slow chords",
+  "description": "Cold and bright, for slow chords",
   "values": {
     "size": 350,
     "density": 24,
@@ -19,7 +19,7 @@
     "lfo1Shape": "Sine",
     "lfo1Rate": 0.045,
     "lfo1Depth": 100,
-    "outLevel": -0.6
+    "outLevel": -1.4
   },
   "connections": {
     "lfo1": {

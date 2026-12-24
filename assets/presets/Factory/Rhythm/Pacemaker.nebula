@@ -1,0 +1,35 @@
+{
+  "nebulaPreset": 1,
+  "name": "Pacemaker",
+  "tags": ["KEYS", "PADS"],
+  "description": "A pad that beats like a heart, in time",
+  "values": {
+    "monoLow": 40,
+    "texture": 0,
+    "mix": 100,
+    "sync": true,
+    "sizeNote": "1/2",
+    "densityNote": "1/8",
+    "positionNote": "1/8",
+    "shape": -30,
+    "smearOn": true,
+    "smearAmount": 80,
+    "smearLength": 1200,
+    "smearLengthNote": "1/2",
+    "recastOn": true,
+    "recastMatter": "ORGAN",
+    "recastAmount": 50,
+    "recastNotes": 5,
+    "recastBright": 45,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Heart",
+    "lfo1RateNote": "1/2",
+    "outLevel": -1.5
+  },
+  "connections": {
+    "lfo1": {
+      "recastBright": 50,
+      "width": 40
+    }
+  }
+}

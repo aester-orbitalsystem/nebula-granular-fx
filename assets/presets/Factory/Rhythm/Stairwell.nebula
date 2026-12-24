@@ -2,7 +2,7 @@
   "nebulaPreset": 1,
   "name": "Stairwell",
   "tags": ["DRUMS", "KEYS"],
-  "description": "Echoes that step down in time",
+  "description": "Ringing echoes that step down in time",
   "values": {
     "monoLow": 40,
     "sync": true,
@@ -20,14 +20,18 @@
     "freezeMode": "Loop bar",
     "freezeStart": "1/8",
     "freezeLength": "1/4",
-    "lfo1Shape": "Triangle",
-    "lfo1RateNote": "1 BAR",
+    "outLevel": 0.1,
+    "combOn": true,
+    "combFreq": 220,
+    "combAmount": 55,
+    "combRingNote": "1/8",
     "lfo1Depth": 100,
-    "outLevel": 2.1
+    "lfo1Bank": "Stairs",
+    "lfo1RateNote": "1 BAR"
   },
   "connections": {
     "lfo1": {
-      "shape": 35,
+      "combFreq": -50,
       "pan": 30
     }
   }

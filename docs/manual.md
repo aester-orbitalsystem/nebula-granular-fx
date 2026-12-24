@@ -84,6 +84,7 @@ The name in the header opens the presets, in place of MAIN's controls. The name 
 
 - Init, at the top, is where a new Nebula starts: every setting at its default. It is a way back from anything.
 - DRUMS, GUITAR, KEYS, VOCALS, PADS and TEXTURES are tags. A click on one shows only the presets that suit that source, in FACTORY and ARTIST, and the arrows in the header stay among them. A second click shows them all again. With the mouse on a preset, a line below the list says what it does.
+- Random, beside Init, draws a new sound at each click, within ranges chosen to stay musical (`plugin/RandomSound.cpp`). IN, OUT, MIX, PITCH, SYNC, MONO LOW, FREEZE, BYPASS and CLEAN LOW never move. The arrow beside it takes back one draw per click, until another preset is loaded.
 - SAVE asks for a name and an artist, and if you like for tags and a line of up to 58 characters, and writes `Documents/ORBITAL SYSTEM/Nebula/Presets/Artist/<artist>/<name>.nebula`. When that preset exists, the button reads REPLACE.
 - SHOW IN FOLDER shows the current preset's file, or the presets folder. To share a preset, send its file. A file received can go anywhere in the presets folder; the list is read again each time it opens.
 - A preset holds every setting of MAIN, ADV and FX except whether FREEZE is pressed, BYPASS and CLEAN LOW. The window's size and the nebula's quality are not part of it.
@@ -96,7 +97,7 @@ To build presets into the plugin, put their files in `assets/presets/Factory/<gr
 build/nebula-presets all guitar.wav ambient.wav
 ```
 
-It prints how much louder each preset is than the dry sound. The Factory presets are set to about -2.5 dB with their own OUT level. MIX is at 100 % in all but Thin Air, Echo of a Bar and Yesterday, which need the dry sound.
+It prints how much louder each preset is than the dry sound. The Factory presets are set to about -2.5 dB with their own OUT level, on the sources in their tags. MIX is at 100 % in all but Thin Air, Echo of a Bar and Yesterday, which need the dry sound. About half of them use the effects of FX, and the others leave them off on purpose.
 
 ## Controls
 
@@ -127,7 +128,7 @@ PANIC and BYPASS are in the lower corners of every view.
 
 Two controls set a minimum delay, and `effectivePositionMs()` reports the value in use:
 
-- PITCH needs about 125 ms, unless it is at 0. The transposer switches off two seconds after returning to 0.
+- PITCH needs about 92 ms, unless it is at 0. The transposer switches off two seconds after returning to 0.
 - FREEZE needs one grain length, because a frozen grain must end before the freeze point.
 
 Frozen grains all read the same short moment. Each one is moved by up to 20 ms so that it continues the wave of those already playing. STRETCH and ROAM move theirs by up to 25 ms for the same reason, and the level follows how well the grains then fit. Otherwise they cancel each other, and a held chord turns rough. With SYNC, grains 60 ms or more apart move only where they would clearly cancel, so their rhythm stays exact.
@@ -146,7 +147,7 @@ SIZE, DENSITY, POSITION and RANGE each have a second value in notes, from 1/64 t
 - TEXTURE goes back by up to four whole steps of DENSITY and changes level and stereo place, but not when grains start or how long they are.
 - RANGE goes back by whole steps too. JITTER itself makes lengths uneven, but not starts.
 - ROAM moves by whole steps and repeats every 8 bars.
-- With PITCH in use, grains start early to make up for the transposer's delay. The first grain after pressing play can be late by up to 125 ms.
+- With PITCH in use, grains start early to make up for the transposer's delay. The first grain after pressing play can be late by up to 92 ms.
 - With FREEZE on HOLD, grains 60 ms or more apart repeat the same frozen moment.
 - A SIZE or POSITION too long for the buffer is halved until it fits. If more than 64 grains would overlap, grains start on every second line, or every fourth, and so on.
 

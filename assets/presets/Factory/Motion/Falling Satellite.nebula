@@ -1,0 +1,33 @@
+{
+  "nebulaPreset": 1,
+  "name": "Falling Satellite",
+  "tags": ["GUITAR", "KEYS"],
+  "description": "Three echoes that sink out of tune, then return",
+  "values": {
+    "monoLow": 40,
+    "texture": 0,
+    "mix": 100,
+    "size": 200,
+    "density": 12,
+    "position": 120,
+    "algorithm": "Orbit",
+    "orbitRadius": 90,
+    "orbitRate": 0.15,
+    "orbitGap": 420,
+    "orbitResonance": "1:2:4",
+    "sinkOn": true,
+    "sinkCycle": "4 BARS",
+    "sinkDepth": 4,
+    "sinkTail": 3500,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Spiral",
+    "lfo1Rate": 0.08,
+    "outLevel": 1.5
+  },
+  "connections": {
+    "lfo1": {
+      "orbitRadius": -30,
+      "orbitGap": 30
+    }
+  }
+}

@@ -68,11 +68,11 @@ struct SignalsmithStretch {
 	}
 
 	// Manual setup
-	void configure(int nChannels, int blockSamples, int intervalSamples, bool splitComputation=false) {
+	void configure(int nChannels, int blockSamples, int intervalSamples, bool splitComputation=false, Sample windowAsymmetry=0) { // Nebula: windowAsymmetry added
 		_splitComputation = splitComputation;
 		channels = nChannels;
 		stft.configure(channels, channels, blockSamples, intervalSamples + 1);
-		stft.setInterval(intervalSamples, stft.kaiser);
+		stft.setInterval(intervalSamples, stft.kaiser, windowAsymmetry);
 		stft.reset(Sample(0.1));
 		stashedInput = stft.input;
 		stashedOutput = stft.output;
@@ -81,6 +81,7 @@ struct SignalsmithStretch {
 		_channelBands.assign(bands*channels, Band());
 		
 		peaks.reserve(bands/2);
+		stepCosts.reserve(256); // more than any configuration has steps
 		energy.resize(bands);
 		smoothedEnergy.resize(bands);
 		outputMap.resize(bands);
@@ -316,15 +317,16 @@ struct SignalsmithStretch {
 				blockProcess.steps += processSpectrumSteps;
 
 				blockProcess.steps += stft.synthesiseSteps() + 1;
+				updateStepCosts();
 			}
 			
-			size_t processToStep = newBlock ? blockProcess.steps : 0;
-			if (_splitComputation) {
-				Sample processRatio = Sample(blockProcess.samplesSinceLast + 1)/stft.defaultInterval();
-				processToStep = std::min(blockProcess.steps, static_cast<size_t>((blockProcess.steps + 0.999f)*processRatio));
-			}
+			// Nebula: the steps are spread over the interval by what they cost, not by their number
+			Sample costDue = _splitComputation ? stepCosts.back()*(blockProcess.samplesSinceLast + 1)/stft.defaultInterval() : 0;
+			auto isDue = [&]{
+				return blockProcess.step < blockProcess.steps && (_splitComputation ? (blockProcess.step ? stepCosts[blockProcess.step - 1] : 0) < costDue : newBlock);
+			};
 			
-			while (blockProcess.step < processToStep) {
+			while (isDue()) {
 				size_t step = blockProcess.step++;
 #ifdef SIGNALSMITH_STRETCH_PROFILE_PROCESS_STEP
 				SIGNALSMITH_STRETCH_PROFILE_PROCESS_STEP(step, blockProcess.steps);
@@ -516,7 +518,7 @@ private:
 	bool formantCompensation = false; // compensate for pitch/freq change
 	Sample formantMultiplier = 1, invFormantMultiplier = 1;
 
-	using STFT = signalsmith::linear::DynamicSTFT<Sample, false, true>;
+	using STFT = signalsmith::linear::DynamicSTFT<Sample, true, true>; // Nebula: was false, one whole transform at a time
 	STFT stft;
 	typename STFT::Input stashedInput;
 	typename STFT::Output stashedOutput;
@@ -616,7 +618,8 @@ private:
 	RandomEngineImpl randomEngine;
 
 	size_t processSpectrumSteps = 0;
-	static constexpr size_t splitMainPrediction = 8; // it's just heavy, since we're blending up to 4 different phase predictions
+	static constexpr size_t splitPreliminary = 4; // Nebula: for each channel
+	static constexpr size_t splitMainPrediction = 16; // Nebula: was 8. it's just heavy, since we're blending up to 4 different phase predictions
 	void updateProcessSpectrumSteps() {
 		processSpectrumSteps = 0;
 		if (blockProcess.newSpectrum) processSpectrumSteps += channels;
@@ -625,10 +628,37 @@ private:
 			processSpectrumSteps += 1; // findPeaks
 		}
 		processSpectrumSteps += 1; // updating the output map
-		processSpectrumSteps += channels; // preliminary phase-vocoder prediction
+		processSpectrumSteps += channels*splitPreliminary; // preliminary phase-vocoder prediction
 		processSpectrumSteps += splitMainPrediction;
 		if (blockProcess.newSpectrum) processSpectrumSteps += 1; // .input -> .prevInput
 		if (blockProcess.processFormants) processSpectrumSteps += 3;
+	}
+	// Nebula: what all steps up to and including each one cost, as measured, in no particular unit.
+	std::vector<Sample> stepCosts{0};
+	void updateStepCosts() {
+		stepCosts.clear();
+		Sample sum = 0;
+		auto add = [&](size_t steps, Sample cost) {
+			while (steps--) stepCosts.push_back(sum += cost);
+		};
+		for (int i = 0; blockProcess.newSpectrum && i < 1 + blockProcess.reanalysePrev; ++i) {
+			add(stft.analyseSteps(), 2);
+			add(1, 3);
+		}
+		if (blockProcess.newSpectrum) add(channels, 10);
+		if (blockProcess.mappedFrequencies) {
+			add(1, 4);
+			add(smoothEnergySteps - 1, 12);
+			add(1, 9);
+		}
+		add(1, 8);
+		if (blockProcess.processFormants) add(3, 12);
+		add(channels*splitPreliminary, Sample(24)/splitPreliminary);
+		add(splitMainPrediction, Sample(100)/splitMainPrediction);
+		if (blockProcess.newSpectrum) add(1, 2);
+		add(1, 2);
+		add(stft.synthesiseSteps(), 2);
+		while (stepCosts.size() < blockProcess.steps) add(1, 1);
 	}
 	void processSpectrum(size_t step) {
 		Sample timeFactor = blockProcess.timeFactor;
@@ -694,11 +724,12 @@ private:
 			step -= 3;
 		}
 		// Preliminary output prediction from phase-vocoder
-		if (step < size_t(channels)) {
-			int c = int(step);
+		if (step < size_t(channels)*splitPreliminary) {
+			int c = int(step/splitPreliminary);
+			size_t chunk = step%splitPreliminary;
 			Band *bins = bandsForChannel(c);
 			auto *predictions = predictionsForChannel(c);
-			for (int b = 0; b < bands; ++b) {
+			for (int b = int(bands*chunk/splitPreliminary), end = int(bands*(chunk + 1)/splitPreliminary); b < end; ++b) {
 				auto mapPoint = outputMap[b];
 				int lowIndex = static_cast<int>(std::floor(mapPoint.inputBin));
 				Sample fracIndex = mapPoint.inputBin - lowIndex;
@@ -717,7 +748,7 @@ private:
 			}
 			return;
 		}
-		step -= channels;
+		step -= channels*splitPreliminary;
 
 		if (step < splitMainPrediction) {
 			// Re-predict using phase differences between frequencies

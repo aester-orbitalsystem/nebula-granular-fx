@@ -2,7 +2,7 @@
   "nebulaPreset": 1,
   "name": "Riptide",
   "tags": ["GUITAR", "PADS"],
-  "description": "Pulled backwards by a strong wave",
+  "description": "Pulled backwards and down by a strong wave",
   "values": {
     "size": 240,
     "density": 20,
@@ -22,7 +22,11 @@
     "lfo1Shape": "Triangle",
     "lfo1Rate": 0.05,
     "lfo1Depth": 100,
-    "outLevel": -3.0
+    "outLevel": -3.2,
+    "sinkOn": true,
+    "sinkCycle": "4 BARS",
+    "sinkDepth": 5,
+    "sinkTail": 2500
   },
   "connections": {
     "lfo1": {

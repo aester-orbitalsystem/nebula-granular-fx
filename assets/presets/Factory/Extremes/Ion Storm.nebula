@@ -2,30 +2,45 @@
   "nebulaPreset": 1,
   "name": "Ion Storm",
   "tags": ["DRUMS"],
-  "description": "Electric dust from sharp attacks",
+  "description": "Electric sparks thrown off by sharp attacks",
   "values": {
     "monoLow": 40,
-    "lfo1Target": "Size",
-    "lfo1Shape": "Triangle",
-    "lfo1Depth": 70,
-    "lfo1Rate": 0.35,
-    "lfo2Target": "Density",
-    "lfo2Shape": "Sine",
-    "lfo2Depth": 50,
-    "lfo2Rate": 0.13,
     "size": 22,
-    "density": 30,
+    "density": 3,
     "position": 100,
-    "texture": 70,
+    "texture": 25,
     "mix": 100,
-    "jitter": 100,
+    "jitter": 30,
     "spread": 100,
-    "range": 400,
+    "range": 0,
     "algorithm": "Tide",
-    "tideFlow": 300,
+    "tideFlow": 20,
     "tideRate": 0.8,
-    "tideSwell": 80,
+    "tideSwell": 25,
     "tideWaves": 4,
-    "outLevel": -1.5
+    "outLevel": -3.5,
+    "siftOn": true,
+    "siftAmount": 55,
+    "siftTilt": 40,
+    "siftSize": "512",
+    "combOn": true,
+    "combFreq": 320,
+    "combAmount": 45,
+    "combRing": 120,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Chaos",
+    "lfo1Rate": 0.5,
+    "lfo2Depth": 100,
+    "lfo2Bank": "Tremor",
+    "lfo2Rate": 0.35
+  },
+  "connections": {
+    "lfo1": {
+      "combFreq": 70,
+      "size": 50
+    },
+    "lfo2": {
+      "density": 40
+    }
   }
 }

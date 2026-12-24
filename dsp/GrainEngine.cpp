@@ -35,7 +35,8 @@ constexpr double continueReachSeconds = 0.025, frozenReachSeconds = 0.02;
 constexpr double continueSpanSeconds = 0.08, repeatSpanSeconds = 0.03;   // the second for exact repeats
 constexpr double shortestSpanSeconds = 0.008;
 constexpr double continueRate = 11025.0;         // samples compared per second
-constexpr int mostCompared = 2048, mostCandidates = 4096;
+constexpr int mostCompared = GrainsAhead::most, mostCandidates = 4096;
+constexpr int furthestSearch = 4096;             // samples ahead of a grain, to prepare its search
 constexpr float continueSmoothing = 0.3f;        // for each grain
 constexpr double alignIntervalSeconds = 0.005;   // grains closer than this are not aligned, to save CPU
 constexpr float mostStretch = 0.9f;
@@ -107,6 +108,10 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     clock.prepare (config.sampleRate);
     recorder.prepare (static_cast<std::size_t> (std::ceil (config.bufferSeconds * config.sampleRate)), static_cast<int> (loopFadeSeconds * config.sampleRate));
     grains.assign (static_cast<std::size_t> (std::max (1, config.maxGrains)), Grain {});
+    grainsAhead.prepare (grains.size());
+    // The longest excerpt that continuation compares: what is playing, and how far a grain may move.
+    likenessSearch.prepare (static_cast<int> ((std::max (continueSpanSeconds, repeatSpanSeconds) + 2.0 * std::max (continueReachSeconds, frozenReachSeconds)) * config.sampleRate)
+                            / std::max (1, static_cast<int> (config.sampleRate / continueRate)) + 16);
     transpose.prepare (config.sampleRate, maxSegment);
     effects.prepare (config.sampleRate, maxSegment);
     lateGrains.prepare (config.sampleRate, static_cast<int> (longestFxDelaySeconds * config.sampleRate));
@@ -142,6 +147,8 @@ void GrainEngine::reset()
 {
     recorder.reset();
     std::fill (grains.begin(), grains.end(), Grain {});
+    grainsAhead.clear();
+    lastSearch = -1;
     scheduler.reset();
     clock.reset();
     for (auto* set : { &phases, &livingPhases })
@@ -204,6 +211,8 @@ void GrainEngine::emptyAll()
     params.freeze = wantsFreeze;   // no waiting for the next line
     recorder.startToClear();
     std::fill (grains.begin(), grains.end(), Grain {});
+    grainsAhead.clear();
+    lastSearch = -1;
     lanes.fill ({});
     stretchTime = 0.0;
     memory.reset();
@@ -948,9 +957,24 @@ double GrainEngine::stretchDelay() const
     return amount * (at - std::floor (at / window) * window) / clock.quartersPerSample();
 }
 
+// Where the last grain searched, the next one will most likely search too. This does a part of that work ahead, or
+// it would all fall into one small buffer.
+void GrainEngine::prepareSearch()
+{
+    if (lastSearch < 0 || recorder.isFrozen() || isOrbiting() || panicking != Panic::none || recorder.now() - lastSearch > furthestSearch)
+        return grainsAhead.clear();
+    auto coming = scheduler;
+    const int distance = params.sync ? clock.distance (furthestSearch) : coming.advance (furthestSearch);
+    if (distance >= furthestSearch)
+        return;
+    const int coarse = std::max (1, static_cast<int> (config.sampleRate / continueRate));
+    const double most = std::min (continueSpanSeconds * config.sampleRate, static_cast<double> (longestLength()));
+    grainsAhead.prepare (grains, recorder.source (false), recorder.now(), recorder.now() + distance, coarse, static_cast<int> (most / coarse), -1, 1 + (distance - 1) / modulationInterval);
+}
+
 // Looks for the start between earliest and latest where a grain goes on best from everything its lane is
 // already playing. The rest of those grains is worked out ahead, with their windows, and compared in stereo.
-GrainEngine::Continuation GrainEngine::continuation (std::int64_t wanted, std::int64_t earliest, std::int64_t latest, int length, int satellite, double spanSeconds) const
+GrainEngine::Continuation GrainEngine::continuation (std::int64_t wanted, std::int64_t earliest, std::int64_t latest, int length, int satellite, double spanSeconds)
 {
     const auto first = std::clamp (wanted, earliest, latest);
     const Continuation unmoved { .start = first };
@@ -961,28 +985,12 @@ GrainEngine::Continuation GrainEngine::continuation (std::int64_t wanted, std::i
     if (grainInterval < alignIntervalSeconds * config.sampleRate)
         return unmoved;
 
-    std::array<float, mostCompared> playedLeft {}, playedRight {}, envelope {};
-    int sounding = 0;
-    for (const auto& g : grains)
-    {
-        if (! g.active() || g.age == 0 || g.fadeRemaining > 0 || g.backwards || g.satellite != satellite)
-            continue;
-        const auto& source = recorder.source (g.readsHeld);
-        const auto end = g.readsHeld ? recorder.heldTime() : recorder.now();
-        const auto left = std::min<std::int64_t> (g.length - g.age, end - g.startTime - g.age);
-        const int n = std::min (count, static_cast<int> ((left + coarse - 1) / coarse));
-        for (int i = 0; i < n; ++i)
-        {
-            const int age = g.age + i * coarse;
-            const auto k = static_cast<std::size_t> (i);
-            const float w = g.window (static_cast<double> (age) / g.length);
-            playedLeft[k] += w * source.readLeft (g.startTime + age);
-            playedRight[k] += w * source.readRight (g.startTime + age);
-            envelope[k] += w;
-        }
-        sounding = std::max (sounding, n);
-    }
-    count = std::min (count, sounding);
+    if (count <= 0)
+        return unmoved;
+    // Frozen grains can go on from those that read the live recording, and the other way round.
+    count = grainsAhead.finish (grains, recorder.source (false), recorder.source (true), recorder.now(), recorder.heldTime(), coarse, count, satellite);
+    lastSearch = recorder.now();
+    const auto &playedLeft = grainsAhead.left, &playedRight = grainsAhead.right, &envelope = grainsAhead.envelope;
     if (count * coarse < static_cast<int> (shortestSpanSeconds * config.sampleRate))
         return unmoved;
     float playedEnergy = 1.0e-9f;
@@ -1045,8 +1053,9 @@ GrainEngine::Continuation GrainEngine::continuation (std::int64_t wanted, std::i
     };
     const int candidates = std::min (mostCandidates - count, static_cast<int> ((latest - earliest) / coarse) + 1);
     copy (earliest, candidates - 1 + count);
-    for (int i = 0; i < candidates; ++i)
-        consider (earliest + i * coarse, compare (left.data() + i, right.data() + i, power.data() + i));
+    const auto check = [&] (int i) { consider (earliest + i * coarse, compare (left.data() + i, right.data() + i, power.data() + i)); };
+    likenessSearch.find ({ playedLeft.data(), playedRight.data(), envelope.data(), count }, { left.data(), right.data(), power.data(), candidates },
+                         best.alike * std::sqrt (playedEnergy), check);
     const auto centre = best.start;
     for (auto start = std::max (earliest, centre - coarse + 1); start <= std::min (latest, centre + coarse - 1); ++start)
         consider (start, likeness (start));
@@ -1055,7 +1064,7 @@ GrainEngine::Continuation GrainEngine::continuation (std::int64_t wanted, std::i
 }
 
 // Without this, overlapping grains cancel each other and STRETCH sounds hollow.
-std::int64_t GrainEngine::alignedStart (Lane& lane, std::int64_t wanted, int length, int satellite) const
+std::int64_t GrainEngine::alignedStart (Lane& lane, std::int64_t wanted, int length, int satellite)
 {
     const auto now = grainTime();
     const auto reach = static_cast<std::int64_t> (continueReachSeconds * config.sampleRate);
@@ -1071,7 +1080,7 @@ std::int64_t GrainEngine::alignedStart (Lane& lane, std::int64_t wanted, int len
 
 // Frozen grains read the same short moment again and again. Started just anywhere they would cancel each
 // other and blur the sound. This moves each one, so it goes on where the wave of the others is.
-std::int64_t GrainEngine::alignedFrozenStart (Lane& lane, std::int64_t wanted, int length, int satellite) const
+std::int64_t GrainEngine::alignedFrozenStart (Lane& lane, std::int64_t wanted, int length, int satellite)
 {
     const auto end = recorder.heldTime();
     const auto reach = static_cast<std::int64_t> (frozenReachSeconds * config.sampleRate);
@@ -1438,6 +1447,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
         if (untilModulation == 0)
         {
             untilModulation = modulationInterval;
+            isTick = true;
             moveSatellites();
             moveAfterimage();
             haloMixer.advance();
@@ -1446,6 +1456,8 @@ void GrainEngine::process (const float* const* input, int numInputs,
             updateLookahead();   // TIDE, SIFT or SMEAR may have started or stopped
         }
         updateFreeze();
+        if (std::exchange (isTick, false) && ! grainIsDue)
+            prepareSearch();
         int most = std::min ({ maxSegment, untilModulation, numSamples - offset });
         if (freezeWaits())
             most = std::min (most, clock.untilLine (freezeStep(), freezeLookahead()));

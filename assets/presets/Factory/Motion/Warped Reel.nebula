@@ -2,7 +2,7 @@
   "nebulaPreset": 1,
   "name": "Warped Reel",
   "tags": ["GUITAR", "KEYS"],
-  "description": "An old tape that cannot hold its speed",
+  "description": "A worn tape that cannot hold its speed",
   "values": {
     "monoLow": 40,
     "size": 90,
@@ -16,6 +16,10 @@
     "driftRate": 0.6,
     "driftWander": 30,
     "width": 110,
-    "outLevel": -2.7
+    "outLevel": -1.9,
+    "siftOn": true,
+    "siftAmount": 48,
+    "siftTilt": -45,
+    "siftSize": "2048"
   }
 }

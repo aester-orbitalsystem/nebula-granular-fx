@@ -2,7 +2,7 @@
   "nebulaPreset": 1,
   "name": "Faded Photographs",
   "tags": ["GUITAR", "KEYS"],
-  "description": "Soft memories of single notes",
+  "description": "Soft memories with parts already missing",
   "values": {
     "monoLow": 40,
     "size": 180,
@@ -15,6 +15,11 @@
     "afterRate": 0.6,
     "afterLinger": 14000,
     "afterBlur": 75,
-    "outLevel": -3.3
+    "outLevel": -2.0,
+    "siftOn": true,
+    "siftAmount": 74,
+    "siftTilt": -35,
+    "siftSize": "2048",
+    "inLevel": -4
   }
 }

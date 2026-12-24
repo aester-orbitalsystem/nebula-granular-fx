@@ -1,0 +1,41 @@
+{
+  "nebulaPreset": 1,
+  "name": "Ghost Signal",
+  "tags": ["GUITAR", "VOCALS", "TEXTURES"],
+  "description": "A radio memory with most of it missing",
+  "values": {
+    "monoLow": 40,
+    "texture": 0,
+    "mix": 100,
+    "size": 240,
+    "density": 10,
+    "position": 900,
+    "range": 500,
+    "spread": 30,
+    "siftOn": true,
+    "siftAmount": 82,
+    "siftTilt": -10,
+    "siftSize": "1024",
+    "algorithm": "Afterimage",
+    "afterExpose": 55,
+    "afterRate": 0.5,
+    "afterLinger": 8000,
+    "afterBlur": 40,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Leaps",
+    "lfo1Rate": 0.7,
+    "lfo2Depth": 100,
+    "lfo2Bank": "Float",
+    "lfo2Rate": 0.1,
+    "outLevel": -4.0
+  },
+  "connections": {
+    "lfo1": {
+      "siftTilt": 50
+    },
+    "lfo2": {
+      "siftAmount": 15,
+      "position": 40
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "nebulaPreset": 1,
+  "name": "Data Rain",
+  "tags": ["DRUMS", "KEYS", "TEXTURES"],
+  "description": "Sparks of pure tone, right on the grid",
+  "values": {
+    "monoLow": 40,
+    "texture": 0,
+    "mix": 100,
+    "sync": true,
+    "sizeNote": "1/32",
+    "densityNote": "1/16",
+    "positionNote": "1/16",
+    "shape": 50,
+    "spread": 70,
+    "siftOn": true,
+    "siftAmount": 50,
+    "siftTilt": 45,
+    "siftSize": "512",
+    "lfo1Depth": 100,
+    "lfo1Bank": "Stairs",
+    "lfo1RateNote": "1/2",
+    "lfo2Depth": 100,
+    "lfo2Bank": "Leaps",
+    "lfo2RateNote": "1/8",
+    "recastOn": true,
+    "recastMatter": "SINE",
+    "recastAmount": 80,
+    "recastNotes": 4,
+    "recastBright": 60,
+    "auroraOn": true,
+    "auroraWidth": 100,
+    "auroraRate": 60,
+    "outLevel": 5.8
+  },
+  "connections": {
+    "lfo1": {
+      "siftTilt": 60
+    },
+    "lfo2": {
+      "pan": 60,
+      "position": 50
+    }
+  }
+}

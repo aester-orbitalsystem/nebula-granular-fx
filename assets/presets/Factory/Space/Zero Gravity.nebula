@@ -1,0 +1,44 @@
+{
+  "nebulaPreset": 1,
+  "name": "Zero Gravity",
+  "tags": ["VOCALS", "PADS", "TEXTURES"],
+  "description": "Any sound becomes a slow synth pad",
+  "values": {
+    "monoLow": 40,
+    "texture": 10,
+    "mix": 100,
+    "size": 900,
+    "density": 18,
+    "position": 500,
+    "spread": 40,
+    "shape": -60,
+    "smearOn": true,
+    "smearAmount": 90,
+    "smearLength": 4000,
+    "auroraOn": true,
+    "auroraWidth": 85,
+    "auroraRate": 25,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Float",
+    "lfo1Rate": 0.05,
+    "lfo2Depth": 100,
+    "lfo2Bank": "Hills",
+    "lfo2Rate": 0.03,
+    "recastOn": true,
+    "recastMatter": "SAW",
+    "recastAmount": 85,
+    "recastNotes": 6,
+    "recastBright": 22,
+    "outLevel": -1.1
+  },
+  "connections": {
+    "lfo1": {
+      "pan": 30,
+      "auroraRate": 30,
+      "recastBright": 15
+    },
+    "lfo2": {
+      "position": 50
+    }
+  }
+}

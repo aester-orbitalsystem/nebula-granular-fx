@@ -2,6 +2,7 @@
 
 #include "NebulaProcessor.h"
 #include "Panel.h"
+#include "RandomSound.h"
 
 namespace nebula::ui
 {
@@ -10,6 +11,7 @@ namespace
 {
 constexpr int columnRows = 6;
 constexpr int columnCount = 5;
+constexpr std::size_t mostDraws = 50;    // that can be taken back
 constexpr float scrollSpeed = 260.0f;   // pixels for a full unit of the wheel
 const juce::Rectangle<int> panelArea { 92, 430, 1256, 268 };
 }
@@ -146,6 +148,19 @@ void TagButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     drawFocus (g, *this, area, corner);
 }
 
+BackButton::BackButton() : PushButton ("Undo the last draw") { setComponentID ("undoRandom"); }
+
+void BackButton::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    g.setColour (highlighted ? colour::ink : colour::muted);
+    constexpr float size = 18.0f;
+    const auto box = area.withSizeKeepingCentre (size, size);
+    g.strokePath (juce::Drawable::parseSVGPath ("M9 4L4 9L9 14M4 9H14.5a5.5 5.5 0 0 1 0 11H10"), { 1.5f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded },
+                  juce::AffineTransform::scale (size / 24.0f).translated (box.getTopLeft()));
+    drawFocus (g, *this, area, 6.0f);
+}
+
 PresetBrowser::Field::Field (const juce::String& title)
 {
     setTitle (title);
@@ -165,7 +180,11 @@ PresetBrowser::PresetBrowser (NebulaProcessor& p, PresetLibrary& l) : processor 
     show.setComponentID ("showInFolder");
     confirm.setComponentID ("confirmSave");
     cancel.setComponentID ("cancelSave");
-    init.setBounds (112, 446, 190, 34);
+    init.setBounds (112, 446, 172, 34);
+    addChildComponent (back);
+    back.setBounds (284, 446, 30, 34);
+    back.onClick = [this] { takeBackDraw(); };
+    back.onHover = [this] (bool isOver) { point ("Back to the sound before this draw", {}, isOver); };
     factory.setBounds (112, 499, 190, 32);
     artists.setBounds (112, 566, 198, 124);
     show.setBounds (1158, 654, 170, 32);
@@ -323,7 +342,12 @@ void PresetBrowser::rebuild (bool showChosen)
         juce::NullCheckedInvocation::invoke (onChange);
     };
     init.setColumns ({ { {}, { { initPreset().name, current.isInit(), later ([load] { load (initPreset()); }),
-                                 [this] (bool isOver) { point ("Every setting back to where a new Nebula starts", {}, isOver); } } } } }, { 0, 190, 190, 34, 34 }, false);
+                                 [this] (bool isOver) { point ("Every setting back to where a new Nebula starts", {}, isOver); } } } },
+                       { {}, { { "Random", isRandomSound (current), later ([this] { drawSound(); }),
+                                 [this] (bool isOver) { point ("A new sound at each click. IN, OUT, MIX, PITCH and SYNC stay as they are", {}, isOver); } } } } }, { 0, 88, 84, 34, 34 }, false);
+    if (! isRandomSound (current))
+        draws.clear();
+    back.setVisible (! draws.empty());
     factory.setColumns ({ { {}, { { "FACTORY", artist.isEmpty(), later ([this] { showArtist ({}); }) } } } }, { 0, 190, 190, 32, 32 }, false);
 
     NameList::Column people;
@@ -408,6 +432,31 @@ void PresetBrowser::showInFolder()
         return reveal (current->file);
     library.artistsFolder().createDirectory();
     reveal (library.artistsFolder());
+}
+
+void PresetBrowser::drawSound()
+{
+    if (draws.size() == mostDraws)
+        draws.erase (draws.begin());
+    const auto now = processor.capturePreset ({}, {});
+    draws.push_back ({ now, processor.preset() });
+    processor.loadPreset (randomSound (now, juce::Random::getSystemRandom()));
+    if (saving)
+        return setSaving (false);
+    rebuild (false);
+    juce::NullCheckedInvocation::invoke (onChange);
+}
+
+void PresetBrowser::takeBackDraw()
+{
+    if (draws.empty())
+        return;
+    const auto before = std::move (draws.back());
+    draws.pop_back();
+    processor.loadPreset (before.sound);
+    processor.setPreset (before.preset);
+    rebuild (false);
+    juce::NullCheckedInvocation::invoke (onChange);
 }
 
 void PresetBrowser::mouseDown (const juce::MouseEvent& e)

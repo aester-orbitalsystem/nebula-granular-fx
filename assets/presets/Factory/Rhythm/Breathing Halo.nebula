@@ -5,10 +5,6 @@
   "description": "A halo that breathes with the tempo",
   "values": {
     "monoLow": 40,
-    "lfo1Target": "Glow",
-    "lfo1Shape": "Ramp up",
-    "lfo1Depth": 40,
-    "lfo1RateNote": "1/4",
     "sync": true,
     "sizeNote": "1/8",
     "densityNote": "1/16",
@@ -20,6 +16,14 @@
     "haloDiffuse": 20,
     "haloBloomNote": "1/2",
     "haloTint": 10,
-    "outLevel": -1.1
+    "outLevel": -0.9,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Breath",
+    "lfo1RateNote": "1/2"
+  },
+  "connections": {
+    "lfo1": {
+      "haloGlow": 40
+    }
   }
 }

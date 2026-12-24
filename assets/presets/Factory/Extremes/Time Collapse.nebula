@@ -2,7 +2,7 @@
   "nebulaPreset": 1,
   "name": "Time Collapse",
   "tags": ["GUITAR", "PADS", "TEXTURES"],
-  "description": "Slow, reversed and worn all together",
+  "description": "Slow, reversed and sinking all together",
   "values": {
     "monoLow": 40,
     "lfo1Target": "Reverse",
@@ -23,6 +23,13 @@
     "stretchTime": 3500,
     "memory": 40,
     "spread": 45,
-    "outLevel": -1.9
+    "outLevel": -1.4,
+    "sinkOn": true,
+    "sinkCycle": "8 BARS",
+    "sinkDepth": 9,
+    "sinkTail": 9000,
+    "smearOn": true,
+    "smearAmount": 40,
+    "smearLength": 1200
   }
 }

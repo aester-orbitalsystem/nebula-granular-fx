@@ -2,7 +2,7 @@
   "nebulaPreset": 1,
   "name": "Binary Star",
   "tags": ["DRUMS", "KEYS"],
-  "description": "Two quick echoes that trade places",
+  "description": "Quick echoes that trade places",
   "values": {
     "size": 70,
     "density": 14,

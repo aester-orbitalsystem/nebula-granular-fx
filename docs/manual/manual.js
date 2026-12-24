@@ -7,7 +7,7 @@ if (shade === "dark" || shade === "light") page.dataset.pages = shade
 
 const show = to => {
   page.lang = to
-  document.title = to === "fr" ? "Le manuel de Nebula FX" : "The Nebula FX manual"
+  document.title = to === "fr" ? "Manuel de Nebula FX" : "Nebula FX manual"
 }
 // A link to a page decides first.
 const linked = /^#(fr-)?p\d/.exec(location.hash)

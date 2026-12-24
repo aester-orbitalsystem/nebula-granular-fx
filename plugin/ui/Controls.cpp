@@ -410,7 +410,7 @@ void NavButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     drawText (g, getName(), textFont (16.0f, 0.09f), on ? juce::Colour { 0xfff4effc } : brighterWhen (highlighted, colour::muted), area);
     if (marked)
     {
-        const float right = 0.5f * (area.getWidth() + juce::GlyphArrangement::getStringWidth (textFont (16.0f, 0.09f), getName()));
+        const float right = area.getCentreX() + 0.5f * juce::GlyphArrangement::getStringWidth (textFont (16.0f, 0.09f), getName());
         g.setColour (colour::accent);
         g.fillEllipse (juce::Rectangle<float> { 6.0f, 6.0f }.withCentre ({ right + 6.0f, area.getCentreY() - 8.0f }));
     }

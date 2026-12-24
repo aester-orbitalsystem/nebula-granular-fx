@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Contact Sheet",
+  "tags": ["DRUMS", "VOCALS"],
+  "description": "Cut-up shots of what was just played",
   "values": {
+    "monoLow": 40,
     "sync": true,
     "sizeNote": "1/8",
     "densityNote": "1/16",

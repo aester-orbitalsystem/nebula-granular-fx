@@ -19,6 +19,7 @@ public:
         std::array<float, mostPanels> shown {};               // how much of each panel, from 0 to 1
         int numPanels = 0;
         float corner = 0.0f;
+        float light = 1.0f, grey = 0.0f;                      // of the nebula itself, for PANIC and BYPASS
         float dark = 0.0f;                                    // around the panels, 1 = as in ADV
         juce::Rectangle<float> cover;                         // a panel that opens over MAIN, where nothing else darkens
         float coverOpen = 0.0f;

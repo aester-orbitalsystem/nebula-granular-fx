@@ -198,6 +198,12 @@ void NebulaView::setGlass (const std::vector<float>& shown, float dark)
 }
 void NebulaView::setCover (float amount) { coverAmount = amount; }
 
+void NebulaView::setLight (float amount, float greyness)
+{
+    light = amount;
+    grey = greyness;
+}
+
 juce::String NebulaView::graphicsCard() const
 {
     const juce::ScopedLock lock (cardLock);
@@ -370,6 +376,8 @@ void NebulaView::renderOpenGL()
     }
 
     placed.coverOpen = coverAmount;
+    placed.light = light;
+    placed.grey = grey;
     placed.strip *= scale;
     placed.strip.translate (stage.shakeX * placed.strip.getHeight(), stage.shakeY * placed.strip.getHeight());
     placed.cover *= scale;

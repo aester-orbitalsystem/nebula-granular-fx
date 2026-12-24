@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "Long Exposure",
+  "tags": ["GUITAR", "PADS", "TEXTURES"],
+  "description": "Images that pile up into a blur",
   "values": {
     "lfo1Target": "Blur",
     "lfo1Shape": "Sine",

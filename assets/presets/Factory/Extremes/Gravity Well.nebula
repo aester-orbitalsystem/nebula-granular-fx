@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Gravity Well",
+  "tags": ["GUITAR", "PADS", "TEXTURES"],
+  "description": "Time slows down until it stops",
   "values": {
+    "monoLow": 40,
     "lfo1Target": "Stretch",
     "lfo1Shape": "Sine",
     "lfo1Depth": 25,

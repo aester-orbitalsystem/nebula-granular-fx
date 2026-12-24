@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Warped Reel",
+  "tags": ["GUITAR", "KEYS"],
+  "description": "An old tape that cannot hold its speed",
   "values": {
+    "monoLow": 40,
     "size": 90,
     "density": 12,
     "position": 80,

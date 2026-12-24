@@ -15,9 +15,9 @@ constexpr int longestName = 60;
 const juce::String extension { ".nebula" };
 const juce::StringArray groupOrder { "Space", "Motion", "Rhythm", "Traces", "Extremes" };   // others come after
 
-juce::String cleaned (const juce::var& text)
+juce::String cleaned (const juce::var& text, int longest = longestName)
 {
-    return text.toString().removeCharacters ("\r\n\t").trim().substring (0, longestName).trim();
+    return text.toString().removeCharacters ("\r\n\t").trim().substring (0, longest).trim();
 }
 
 // A name that Windows, macOS and Linux all accept for a file or a folder.
@@ -61,6 +61,39 @@ std::vector<Preset> readBuiltIn()
 juce::File settingsFile (const juce::File& root) { return root.getSiblingFile ("LastArtist.txt"); }
 }
 
+const juce::StringArray& presetTags()
+{
+    static const juce::StringArray tags { "DRUMS", "GUITAR", "KEYS", "VOCALS", "PADS", "TEXTURES" };
+    return tags;
+}
+
+const Preset& initPreset()
+{
+    static const Preset init { .name = "Init", .artist = {}, .group = {}, .values = { { "texture", 0.0 }, { "monoLow", 40.0 } }, .file = {} };
+    return init;
+}
+
+namespace
+{
+const std::pair<const char*, float> oldDefaults[] { { "texture", 25.0f }, { "monoLow", 20.0f } };
+
+// Where a parameter goes when a preset does not name it.
+float unnamedPlace (const juce::RangedAudioParameter& p)
+{
+    for (const auto& [name, value] : oldDefaults)
+        if (p.getParameterID() == name)
+            return p.convertTo0to1 (value);
+    return p.getDefaultValue();
+}
+}
+
+void keepOldDefaults (juce::ValueTree& state)
+{
+    for (const auto& [name, value] : oldDefaults)
+        if (! state.getChildWithProperty ("id", name).isValid())
+            state.appendChild ({ "PARAM", { { "id", name }, { "value", value } } }, nullptr);
+}
+
 juce::String Preset::toJson() const
 {
     auto* content = new juce::DynamicObject;
@@ -69,6 +102,10 @@ juce::String Preset::toJson() const
     content->setProperty ("name", name);
     if (artist.isNotEmpty())
         content->setProperty ("artist", artist);
+    if (! tags.isEmpty())
+        content->setProperty ("tags", tags);
+    if (description.isNotEmpty())
+        content->setProperty ("description", description);
     auto* list = new juce::DynamicObject;
     for (const auto& value : values)
         list->setProperty (value.name, value.value);
@@ -90,10 +127,16 @@ std::optional<Preset> Preset::fromJson (const juce::String& text)
     preset.values = values->getProperties();
     if (json.hasProperty ("connections"))
         preset.connections = LfoAmounts::fromVar (json["connections"]);
+    if (const auto* tags = json["tags"].getArray())
+        for (const auto& tag : presetTags())
+            if (std::any_of (tags->begin(), tags->end(), [&] (const juce::var& t) { return tag.equalsIgnoreCase (t.toString()); }))
+                preset.tags.add (tag);
+    if (json["description"].isString())
+        preset.description = cleaned (json["description"], longestDescription);
     return preset;
 }
 
-bool belongsToPresets (const juce::RangedAudioParameter& p) { return p.getParameterID() != id::freeze.getParamID(); }
+bool belongsToPresets (const juce::RangedAudioParameter& p) { return p.getParameterID() != id::freeze.getParamID() && p.getParameterID() != id::bypass.getParamID(); }
 
 juce::var presetValue (const juce::RangedAudioParameter& p)
 {
@@ -125,7 +168,7 @@ float placeInPreset (const juce::RangedAudioParameter& p, const Preset& preset)
         return 1.0f;
     const auto* stored = preset.values.getVarPointer (p.getParameterID());
     if (stored == nullptr)
-        return p.getDefaultValue();
+        return unnamedPlace (p);
     if (const auto* choice = dynamic_cast<const juce::AudioParameterChoice*> (&p))
     {
         const int index = choice->choices.indexOf (stored->toString(), true);
@@ -134,7 +177,7 @@ float placeInPreset (const juce::RangedAudioParameter& p, const Preset& preset)
     if (p.isBoolean() && stored->isBool())
         return static_cast<bool> (*stored) ? 1.0f : 0.0f;
     if (! (stored->isDouble() || stored->isInt() || stored->isInt64()) || ! std::isfinite (static_cast<double> (*stored)))
-        return p.getDefaultValue();
+        return unnamedPlace (p);
     const auto& range = p.getNormalisableRange();
     return p.convertTo0to1 (range.snapToLegalValue (static_cast<float> (juce::jlimit (static_cast<double> (range.start), static_cast<double> (range.end), static_cast<double> (*stored)))));
 }
@@ -210,6 +253,7 @@ juce::Result PresetLibrary::save (Preset& preset)
 {
     preset.name = cleaned (preset.name);
     preset.artist = cleaned (preset.artist);
+    preset.description = cleaned (preset.description, Preset::longestDescription);
     preset.group = {};
     if (preset.name.isEmpty() || preset.artist.isEmpty())
         return juce::Result::fail ("A preset needs a name and an artist");

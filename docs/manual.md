@@ -82,10 +82,12 @@ In FL Studio, a click in a plugin gives it the keyboard, so shortcuts such as Sp
 
 The name in the header opens the presets, in place of MAIN's controls. The name again, Escape or a click beside the panel closes them; while a preset is being saved, a click beside the panel does nothing. FACTORY is built into the plugin. ARTIST lists everyone's own presets, by artist.
 
-- SAVE asks for a name and an artist, and writes `Documents/ORBITAL SYSTEM/Nebula/Presets/Artist/<artist>/<name>.nebula`. When that preset exists, the button reads REPLACE.
+- Init, at the top, is where a new Nebula starts: every setting at its default. It is a way back from anything.
+- DRUMS, GUITAR, KEYS, VOCALS, PADS and TEXTURES are tags. A click on one shows only the presets that suit that source, in FACTORY and ARTIST, and the arrows in the header stay among them. A second click shows them all again. With the mouse on a preset, a line below the list says what it does.
+- SAVE asks for a name and an artist, and if you like for tags and a line of up to 58 characters, and writes `Documents/ORBITAL SYSTEM/Nebula/Presets/Artist/<artist>/<name>.nebula`. When that preset exists, the button reads REPLACE.
 - SHOW IN FOLDER shows the current preset's file, or the presets folder. To share a preset, send its file. A file received can go anywhere in the presets folder; the list is read again each time it opens.
-- A preset holds every setting of MAIN, ADV and FX except whether FREEZE is pressed. The window's size and the nebula's quality are not part of it.
-- The file is JSON: numbers as the plugin shows them, choices by name. A setting that it does not name takes its default value, so older presets keep their sound when Nebula gains settings. A choice's name in the plugin must therefore never change.
+- A preset holds every setting of MAIN, ADV and FX except whether FREEZE is pressed and BYPASS is on. The window's size and the nebula's quality are not part of it.
+- The file is JSON: numbers as the plugin shows them, choices by name. A setting that it does not name takes its default value, so older presets keep their sound when Nebula gains settings. A choice's name in the plugin must therefore never change. Two defaults have changed since: a preset or project that does not name TEXTURE or MONO LOW still gets the old ones, 25 % and off.
 - The project stores the current preset too. A dot beside the name means that a setting has moved since.
 
 To build presets into the plugin, put their files in `assets/presets/Factory/<group>/` or `assets/presets/Artist/<artist>/` and build again. A person's own file replaces a built-in preset of the same artist and name. Then check them:
@@ -98,6 +100,11 @@ It prints how much louder each preset is than the dry sound. The Factory presets
 
 ## Controls
 
+PANIC and BYPASS are in the lower corners of every view.
+
+- PANIC silences what Nebula is playing in 8 ms, empties the recording, the algorithms and the effects, and releases FREEZE. No setting moves, and the dry sound goes on.
+- BYPASS lets the sound through as it came in, as late as with Nebula on, with a 20 ms crossfade. The window dims. It is the plugin's own bypass for the DAW, can be automated and is saved in the project. Nebula keeps listening meanwhile, so it comes back in the middle of its sound.
+
 | Control | What it does now |
 | --- | --- |
 | SIZE | Grain length, 5 to 4000 ms |
@@ -105,10 +112,10 @@ It prints how much louder each preset is than the dry sound. The Factory presets
 | POSITION | How far back in time grains start |
 | PITCH | Transposes the whole processed sound. Grains have no pitch of their own, and the dry signal is never transposed |
 | FREEZE | Holds the moment heard when it is pressed, or repeats what has just played. Three menus in ADV choose which, when it starts and how much it repeats. Recording continues, so release returns to the live input |
-| TEXTURE | Irregular timing, up to 1.5 s of extra delay, varied grain lengths and levels, and stereo spread |
+| TEXTURE | Irregular timing, up to 1.5 s of extra delay, varied grain lengths and levels, and stereo spread. Its colour is gold: the gold arcs on SPREAD, JITTER and RANGE in ADV are what it adds to them. It starts at 0 |
 | SPREAD, JITTER, RANGE | Parts of TEXTURE on their own: stereo place; uneven lengths, levels and starts; and how much further back than POSITION grains read. TEXTURE adds to all three |
 | ROAM | The place where grains read moves slowly by itself, by up to 2 s in FREE and 1 bar in SYNC. It is not random. FREEZE on HOLD stops it |
-| WIDTH, PAN, MONO LOW | The stereo image of the processed sound. PAN folds one side into the other, so nothing is lost. MONO LOW centres everything below it |
+| WIDTH, PAN, MONO LOW | The stereo image of the processed sound. PAN folds one side into the other, so nothing is lost. MONO LOW centres everything below it. It starts at 40 Hz, and all the way down it is off |
 | IN, OUT | Level before the recording and the dry signal, and after MIX. The lowest place is silence. While either is above 0 dB, or MIX is between its ends, a limiter keeps the output below full scale. It sees peaks 1.5 ms ahead, as does the one on the processed sound. The plugin reports the 3 ms this takes to the host, which makes up for them |
 | SHAPE | The window of each grain, from a swell (-100 %) through even (0) to a sharp attack (100 %) |
 | REVERSE | Share of the grains that read their excerpt from its end to its start |

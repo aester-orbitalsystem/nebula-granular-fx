@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Three Three Two",
+  "tags": ["DRUMS", "GUITAR"],
+  "description": "A 3-3-2 pattern from any loop",
   "values": {
+    "monoLow": 40,
     "sync": true,
     "sizeNote": "1/8",
     "densityNote": "1/8",

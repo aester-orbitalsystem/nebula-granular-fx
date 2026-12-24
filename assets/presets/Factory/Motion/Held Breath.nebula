@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "Held Breath",
+  "tags": ["VOCALS", "PADS"],
+  "description": "Slow drift, for long held notes",
   "values": {
     "size": 500,
     "density": 20,

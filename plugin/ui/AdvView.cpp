@@ -285,6 +285,26 @@ void PositionPanel::paint (juce::Graphics& g)
     light.draw (g, area);
 }
 
+void GrainPanel::showTexture (float amount)
+{
+    const auto show = [&] (Knob& knob, const char* hint)
+    {
+        const float before = knob.proportion(), after = juce::jmin (1.0f, before + amount);
+        const bool adds = after - before > 0.004f;
+        knob.showAdded (adds ? after : -1.0f, adds ? hint + juce::String (". TEXTURE adds ") + inPercent (100.0f * (after - before)) : juce::String {});
+    };
+    show (spread, "Scatters the grains from left to right");
+    show (jitter, "Makes the grains uneven");
+}
+
+void PositionPanel::showTexture (double own, double seconds, double secondsPerQuarter)
+{
+    const auto& p = range.parameter();
+    const bool adds = seconds >= 0.0005;
+    range.showAdded (adds ? placeOfSeconds (p, synced, own + seconds, secondsPerQuarter) : -1.0f,
+                     adds ? "Picks from a wider stretch of the past. TEXTURE adds " + inMs (static_cast<float> (1000.0 * seconds)) : juce::String {});
+}
+
 SpatialPanel::SpatialPanel (NebulaProcessor& p, const Reading& reading)
     : now (reading), width ("WIDTH", p.parameter (id::width), inPercent, panelKnob),
       pan ("PAN", p.parameter (id::pan), asPan, centred (panelKnob)),
@@ -417,14 +437,17 @@ void AdvView::setSynced (bool synced)
 
 void AdvView::showModulation (const Modulation& m, const MovedTargets& movedByLfo)
 {
-    // TEXTURE adds to SPREAD, JITTER and RANGE, so their marks show the sum.
+    // TEXTURE adds to SPREAD, JITTER and RANGE. An arc shows how much, and the marks of the LFOs show the sum.
     auto shown = m;
-    auto moved = movedByLfo;
-    const float texture = juce::jlimit (0.0f, 1.0f, processor.settings().texture + m.texture);
+    const auto& moved = movedByLfo;
+    const auto settings = processor.settings();
+    const float texture = juce::jlimit (0.0f, 1.0f, settings.texture + m.texture);
     shown.spread += texture;
     shown.jitter += texture;
-    for (const auto target : { ModTarget::spread, ModTarget::jitter, ModTarget::range })
-        moved[static_cast<std::size_t> (target)] |= texture > 0.0f;
+    grain.showTexture (texture);
+    const double quarter = static_cast<double> (processor.visualFeed().zone().secondsPerQuarter);
+    position.showTexture (settings.sync ? settings.rangeNote.inQuarters (4.0) * quarter : 0.001 * static_cast<double> (settings.rangeMs),
+                          settings.sync ? textureStepsBack (texture) * settings.densityNote.inQuarters (4.0) * quarter : textureSeconds (texture), quarter);
     rangeIsMoved = moved[static_cast<std::size_t> (ModTarget::range)];
     grain.showModulation (shown, moved);
     position.showModulation (shown, moved);

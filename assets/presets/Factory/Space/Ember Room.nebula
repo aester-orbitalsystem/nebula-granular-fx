@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "Ember Room",
+  "tags": ["DRUMS", "GUITAR", "KEYS"],
+  "description": "A small warm room, close to the source",
   "values": {
     "size": 45,
     "density": 8,

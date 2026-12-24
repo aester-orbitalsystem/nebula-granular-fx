@@ -34,7 +34,11 @@ public:
     void setLinks (LfoLinks&);   // the window does this for every control
     void showLinks();            // redraws if an LFO's link to this control, or the gesture on it, changed
     void setAsleep (bool);       // dimmed, because what it sets is off. It still moves.
+    // Another control adds to this one: how far that goes, as a place on this one, and the hint that says so. Below zero,
+    // nothing is added.
+    void showAdded (float place, const juce::String& hint);
     ModTarget modTarget() const { return target; }
+    float added() const { return addedTo; }
     bool isOnLink() const { return hovered.has_value(); }   // the mouse is on a dot or an arc of an LFO
 
     // Hovered, focused, being dragged or typed.
@@ -127,6 +131,7 @@ private:
     void changed();
     void setProportion (float);        // inside a gesture
     void setHovered (std::optional<Grip>);
+    juce::String restingHint() const;
     void dragLink (const juce::MouseEvent&);
     void showMenu();
     void setInOneStep (float);
@@ -145,6 +150,8 @@ private:
     ModTarget target = ModTarget::off;
     float liveValue = -1.0f;
     float resetTo = -1.0f;
+    float addedTo = -1.0f;
+    juce::String addedHint;
     LfoLinks* links = nullptr;
     bool asleep = false;
     Look look;

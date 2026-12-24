@@ -64,6 +64,8 @@ TEST_CASE ("no memory allocation while processing")
         p.recast.on = i % 6 > 1;
         e.setParams (p);
         e.setTransport ({ .bpm = 100.0 + i, .playing = i % 5 != 0, .position = i * 0.7 });
+        if (i % 6 == 5)
+            e.panic();
         e.process (io, 2, io, 2, 4800);
     }
     e.reset();

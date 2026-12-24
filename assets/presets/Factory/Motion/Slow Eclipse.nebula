@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "Slow Eclipse",
+  "tags": ["KEYS", "PADS", "TEXTURES"],
+  "description": "A wide pad that turns very slowly",
   "values": {
     "lfo1Target": "Radius",
     "lfo1Shape": "Sine",

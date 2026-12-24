@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Tidal Triplets",
+  "tags": ["DRUMS", "KEYS"],
+  "description": "Rolling triplets over a straight beat",
   "values": {
+    "monoLow": 40,
     "sync": true,
     "sizeNote": "1/8T",
     "densityNote": "1/8T",

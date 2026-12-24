@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Breathing Halo",
+  "tags": ["KEYS", "PADS"],
+  "description": "A halo that breathes with the tempo",
   "values": {
+    "monoLow": 40,
     "lfo1Target": "Glow",
     "lfo1Shape": "Ramp up",
     "lfo1Depth": 40,

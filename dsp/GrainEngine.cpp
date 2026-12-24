@@ -22,13 +22,10 @@ constexpr double shortestFreezeStep = 0.01;   // quarter notes
 // SYNC starts fewer grains than asked, still on the grid, before it goes over this overlap.
 constexpr double mostSyncedOverlap = 64.0;
 constexpr double mixRampSeconds = 0.02;
+constexpr double panicFadeSeconds = 0.008;
 // Grains reading further apart than about this no longer add up like copies. Bass takes longer and noise
 // less, so this is a middle value, chosen on recordings of guitars and ambient sound.
 constexpr double relatedSeconds = 0.002;
-// How far back TEXTURE spreads the grains: gently at first, then up to 1.5 seconds.
-constexpr double textureSpreadSeconds = 0.3;
-constexpr double textureExtraSeconds = 1.2;
-constexpr double textureSteps = 4.0;     // in SYNC it goes back by whole steps instead
 constexpr float textureLevels = 0.7f;    // how much quieter some grains get
 constexpr double reverseSpreadSeconds = 0.02;
 constexpr double alignReachSeconds = 0.012;
@@ -60,11 +57,6 @@ constexpr float mostSinkSemitones = 24.0f;
 constexpr double shortestFxSeconds = 0.005, longestFxSeconds = 120.0;
 constexpr double longestFxDelaySeconds = 0.5;
 
-double textureSpread (float texture)
-{
-    const double t = static_cast<double> (texture);
-    return t * (textureSpreadSeconds + textureExtraSeconds * t);
-}
 
 // DRIFT moves into the past more slowly than time passes, so the reading as a whole still goes forwards.
 // With REVERSE it may go backwards, up to normal speed.
@@ -127,6 +119,7 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     waiting.assign (static_cast<std::size_t> (limiter.latency()), {});
     field.prepare (config.sampleRate);
     roamPhase.setCyclesPerSample (roamHz / config.sampleRate);
+    fadeLength = std::max (1, static_cast<int> (panicFadeSeconds * config.sampleRate));
     peakDecay = static_cast<float> (std::exp (-1.0 / (peakFallSeconds * config.sampleRate)));
     memory.prepare (config.sampleRate);
     orbitMixer.prepare (config.sampleRate);
@@ -191,6 +184,39 @@ void GrainEngine::reset()
     afterimageMixer.reset();
     stretchTime = 0.0;
     lanes.fill ({});
+    panicking = Panic::none;
+}
+
+void GrainEngine::panic()
+{
+    if (panicking != Panic::none)
+        return;
+    panicking = Panic::fading;
+    fadeLeft = fadeLength;
+}
+
+// Unlike reset(), it leaves the clocks, the LFOs and the limiters, which the dry sound goes through too.
+void GrainEngine::emptyAll()
+{
+    panicking = Panic::emptying;
+    params.freeze = wantsFreeze;   // no waiting for the next line
+    recorder.startToClear();
+    std::fill (grains.begin(), grains.end(), Grain {});
+    lanes.fill ({});
+    stretchTime = 0.0;
+    memory.reset();
+    orbitMixer.reset();
+    orbitTail = 0;
+    haloMixer.reset();
+    tideMixer.reset();
+    afterimageMixer.reset();
+    updateTiming();
+    transpose.reset();
+    effects.reset();
+    updateFx();
+    lateGrains.reset (effects.latency());
+    field.reset();
+    updateLookahead();
 }
 
 void GrainEngine::setParams (const EngineParams& p)
@@ -715,7 +741,7 @@ double GrainEngine::grainDelay() const
 
 double GrainEngine::spreadSeconds (bool frozen) const
 {
-    const double fromTexture = textureSpread (texture);
+    const double fromTexture = textureSeconds (texture);
     if (! frozen)
         return fromTexture;
     // Slow synced grains cannot buzz, so they repeat the frozen sound exactly.
@@ -729,7 +755,7 @@ double GrainEngine::spreadSeconds (bool frozen) const
 double GrainEngine::unrelatedSeconds() const
 {
     return params.sync ? relatedSeconds * std::log (1.0 + textureSteps * static_cast<double> (texture) + rangeSteps())
-                       : textureSpread (texture) + range / config.sampleRate;
+                       : textureSeconds (texture) + range / config.sampleRate;
 }
 
 // Only then does it help to line up the waves of the grains.
@@ -789,6 +815,8 @@ void GrainEngine::startFreezeOnLine()
 
 void GrainEngine::updateFreeze()
 {
+    if (panicking == Panic::emptying)
+        return;
     startFreezeOnLine();
     const auto readsHeld = [] (const Grain& g) { return g.active() && g.readsHeld; };
 
@@ -1136,6 +1164,7 @@ float GrainEngine::gainFor (const Shift& shift) const
 
 void GrainEngine::startGrain()
 {
+    const bool isSilent = panicking == Panic::emptying;
     // Always draw the same number of values, so one control never reshuffles the others.
     Draw draw {};
     for (float* value : { &draw.timing, &draw.place, &draw.side, &draw.direction, &draw.duration, &draw.loudness })
@@ -1144,6 +1173,8 @@ void GrainEngine::startGrain()
         clock.grainStarted();
     else
         scheduler.grainStarted (jitter, draw.timing);
+    if (isSilent)
+        return;
 
     if (playsTogether())
         for (int i = 0; i < orbit::numSatellites; ++i)
@@ -1250,7 +1281,7 @@ void GrainEngine::reportValues()
     feed->setValues ({ config.sampleRate, effectiveSizeMs(), static_cast<float> (overlap), texture, wetAmount,
                        params.pitchSemitones, holds(), stretch });
     const double start = std::min (grainDelay() + stretchDelay() + roamDelay(), longestDelay()) + (holds() ? 0.0 : wetDelay());
-    const double fromTexture = params.sync ? std::floor (textureSteps * static_cast<double> (texture)) * grainInterval : textureSpread (texture) * config.sampleRate;
+    const double fromTexture = params.sync ? textureStepsBack (texture) * grainInterval : textureSeconds (texture) * config.sampleRate;
     feed->setZone ({ static_cast<float> (start / config.sampleRate), static_cast<float> ((fromTexture + range) / config.sampleRate),
                      static_cast<float> (1.0 / (clock.quartersPerSample() * config.sampleRate)) });
     feed->setSize (effectiveSizeMs(), static_cast<float> (overlap));
@@ -1389,6 +1420,8 @@ void GrainEngine::process (const float* const* input, int numInputs,
     // Split at every grain start, so the result does not depend on the host's buffer size.
     for (int offset = 0; offset < numSamples;)
     {
+        if (panicking == Panic::fading && fadeLeft == 0)
+            emptyAll();
         updateLookahead();
         const bool grainIsDue = params.sync ? clock.isDue() : scheduler.isDue();
         followSong();
@@ -1409,6 +1442,10 @@ void GrainEngine::process (const float* const* input, int numInputs,
         if (freezeWaits())
             most = std::min (most, clock.untilLine (freezeStep(), freezeLookahead()));
         most = std::min (most, untilFreezeCanChange());
+        if (panicking == Panic::fading)
+            most = std::min (most, fadeLeft);
+        else if (panicking == Panic::emptying)
+            most = static_cast<int> (std::min<std::int64_t> (most, recorder.untilClear()));
         int n = 0;
         if (params.sync)
         {
@@ -1464,6 +1501,8 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
         recorder.write (inLeft[i] + returnedLeft, inRight[i] + returnedRight);
     }
     recorder.catchUp (numSamples);
+    if (panicking == Panic::emptying && ! recorder.clearMore (numSamples))
+        panicking = Panic::none;
     reportRecorded (numSamples);
 
     float wetLeft[maxSegment] {}, wetRight[maxSegment] {}, mono[maxSegment];
@@ -1522,6 +1561,13 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
     transpose.process (wetLeft, wetRight, numSamples);
     effects.process (wetLeft, wetRight, numSamples, feed != nullptr && feed->wantsFx() ? &meter : nullptr);
     field.process (wetLeft, wetRight, numSamples);
+    if (panicking == Panic::fading)
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float gain = static_cast<float> (--fadeLeft) / static_cast<float> (fadeLength);
+            wetLeft[i] *= gain;
+            wetRight[i] *= gain;
+        }
 
     if (params.inGain > 1.0f || params.outGain > 1.0f)
         boostLeft = static_cast<int> (mixRampSeconds * config.sampleRate) + 1 + limiter.latency();
@@ -1572,7 +1618,7 @@ double GrainEngine::tailSeconds() const
 {
     const double window = (params.sync ? params.stretchNote.inQuarters (clock.quartersPerBar()) / clock.quartersPerSample() / config.sampleRate
                                        : params.stretchMs / 1000.0) * octaves (modulation.returns);
-    const double spread = params.sync ? textureSteps * texture * grainInterval / config.sampleRate : textureSpread (texture);
+    const double spread = params.sync ? textureSteps * texture * grainInterval / config.sampleRate : textureSeconds (texture);
     const double wanders = (range + longestRoam()) / config.sampleRate;
     const double furthest = std::min ((effectivePositionMs() + effectiveReachMs()) / 1000.0 + (orbit::numSatellites - 1) * gap / config.sampleRate + stretch * window + spread + wanders, longestDelay() / config.sampleRate);
     // Enough passes through MEMORY to fall by 60 dB. Every pass takes one delay and one grain.

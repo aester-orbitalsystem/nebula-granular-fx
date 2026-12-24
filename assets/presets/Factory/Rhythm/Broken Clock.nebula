@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Broken Clock",
+  "tags": ["DRUMS"],
+  "description": "Loops that trip and catch themselves",
   "values": {
+    "monoLow": 40,
     "lfo1Target": "Range",
     "lfo1Shape": "Triangle",
     "lfo1Depth": 80,

@@ -19,6 +19,12 @@ public:
     void processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override;
     void processBlockBypassed (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override;
 
+    // BYPASS in the window and the host's own switch are one parameter. The host then calls processBlock all the time, and
+    // Nebula goes on working unheard, so it comes back as if it had never been away.
+    juce::AudioProcessorParameter* getBypassParameter() const override;
+    bool isBypassed() const { return parameter (nebula::id::bypass).getValue() >= 0.5f; }
+    void panic();   // from the window: ends all sound at once and lets go of FREEZE. No other setting changes.
+
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
@@ -48,7 +54,8 @@ public:
     double hostTempo() const { return tempo; }        // 0 until the host reports one
     nebula::VisualFeed& visualFeed() { return feed; }
 
-    // The preset loaded or saved last. Its name is empty if there is none. The project stores it, so the window
+    // The preset loaded or saved last. A new instance has Init. Its name is empty in projects from before Init that had
+    // none. The project stores it, so the window
     // can still name it and tell whether it was changed since.
     nebula::Preset preset() const;
     void loadPreset (const nebula::Preset&);
@@ -65,6 +72,8 @@ public:
 private:
     void updateTail();
     void keepInput (const juce::AudioBuffer<float>&);
+    void swapWithLatest (juce::AudioBuffer<float>& late, const juce::AudioBuffer<float>& input);
+    void processAndFade (juce::AudioBuffer<float>&);
     void resume();
     template <typename Visit> void visitPresetParameters (Visit&&) const;
 
@@ -76,10 +85,13 @@ private:
     juce::AudioBuffer<float> latest;   // the end of the input, as long as the latency, for when the host switches Nebula off
     int nextLatest = 0;
     bool switchedOff = false;
+    juce::AudioBuffer<float> dry;     // for BYPASS, a part of a block at a time
+    juce::LinearSmoothedValue<float> bypassed { 0.0f };
+    std::atomic<bool> panicWanted { false };
     std::atomic<float> tailSeconds { 1.0f };
     std::atomic<double> tempo { 0.0 };
     juce::CriticalSection presetLock;   // hosts may save and restore on any thread, never the audio thread
-    nebula::Preset currentPreset;
+    nebula::Preset currentPreset = nebula::initPreset();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NebulaProcessor)
 };

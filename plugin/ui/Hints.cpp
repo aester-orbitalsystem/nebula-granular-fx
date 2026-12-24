@@ -14,8 +14,9 @@ const std::map<juce::String, const char*> controls
     { "density", "How close together the grains start: separate dots or a thick cloud" },
     { "position", "How far back in the sound the grains are taken from" },
     { "pitch", "Transposes the whole processed sound" },
-    { "texture", "Loosens the grains in time, length, level and place" },
+    { "texture", "Scatters the grains, on top of SPREAD, JITTER and RANGE in ADV" },
     { "freeze", "Holds the sound, while the recording goes on" },
+    { "bypass", "Lets the sound through untouched" },
     { "mix", "From the dry sound to the processed sound" },
 
     { "shape", "Swells in slowly on the left, attacks sharply on the right" },

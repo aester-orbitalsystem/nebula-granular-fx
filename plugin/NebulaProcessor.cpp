@@ -5,6 +5,7 @@
 namespace
 {
 constexpr int stateVersion = 1;
+constexpr double bypassSeconds = 0.02;
 const juce::Identifier versionProperty { "version" };
 const juce::Identifier windowWidthProperty { "windowWidth" };
 const juce::Identifier nebulaModeProperty { "nebulaMode" };
@@ -66,6 +67,9 @@ void NebulaProcessor::prepareToPlay (double sampleRate, int)
     latest.clear();
     nextLatest = 0;
     switchedOff = false;
+    dry.setSize (2, 512);
+    bypassed.reset (sampleRate, bypassSeconds);
+    bypassed.setCurrentAndTargetValue (isBypassed() ? 1.0f : 0.0f);
     updateTail();
 }
 
@@ -110,16 +114,54 @@ void NebulaProcessor::resume()
 void NebulaProcessor::processBlockBypassed (juce::AudioBuffer<float>& audio, juce::MidiBuffer&)
 {
     switchedOff = true;
+    swapWithLatest (audio, audio);
+}
+
+// Keeps the input, and hands out what came in latency samples before. Both may be the same memory.
+void NebulaProcessor::swapWithLatest (juce::AudioBuffer<float>& late, const juce::AudioBuffer<float>& input)
+{
     const int inputs = getMainBusNumInputChannels(), outputs = getMainBusNumOutputChannels();
-    for (int i = 0; i < audio.getNumSamples(); ++i)
+    for (int i = 0; i < input.getNumSamples(); ++i)
     {
-        const float in[] { audio.getSample (0, i), audio.getSample (inputs - 1, i) };
+        const float in[] { input.getSample (0, i), input.getSample (inputs - 1, i) };
         for (int c = 0; c < outputs; ++c)
-            audio.setSample (c, i, latest.getSample (c, nextLatest));
+            late.setSample (c, i, latest.getSample (c, nextLatest));
         for (int c = 0; c < 2; ++c)
             latest.setSample (c, nextLatest, in[c]);
         nextLatest = nextLatest + 1 == latest.getNumSamples() ? 0 : nextLatest + 1;
     }
+}
+
+void NebulaProcessor::processAndFade (juce::AudioBuffer<float>& audio)
+{
+    const int outputs = getMainBusNumOutputChannels();
+    for (int from = 0; from < audio.getNumSamples();)
+    {
+        const int n = juce::jmin (dry.getNumSamples(), audio.getNumSamples() - from);
+        juce::AudioBuffer<float> part { audio.getArrayOfWritePointers(), audio.getNumChannels(), from, n };
+        swapWithLatest (dry, part);
+        engine.process (part.getArrayOfReadPointers(), getMainBusNumInputChannels(), part.getArrayOfWritePointers(), outputs, n);
+        for (int i = 0; i < n; ++i)
+        {
+            const float amount = bypassed.getNextValue();
+            for (int c = 0; c < outputs; ++c)
+                part.setSample (c, i, amount >= 1.0f ? dry.getSample (c, i) : part.getSample (c, i) + amount * (dry.getSample (c, i) - part.getSample (c, i)));
+        }
+        from += n;
+    }
+}
+
+juce::AudioProcessorParameter* NebulaProcessor::getBypassParameter() const { return &parameter (nebula::id::bypass); }
+
+void NebulaProcessor::panic()
+{
+    if (auto& freeze = parameter (nebula::id::freeze); freeze.getValue() > 0.0f)
+    {
+        freeze.beginChangeGesture();
+        freeze.setValueNotifyingHost (0.0f);
+        freeze.endChangeGesture();
+    }
+    panicWanted = true;   // last, so that the audio thread then finds FREEZE off
 }
 
 void NebulaProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer&)
@@ -128,10 +170,16 @@ void NebulaProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiB
     const auto transport = readTransport (getPlayHead());
     tempo = transport.bpm;
     engine.setTransport (transport);
+    const bool panics = panicWanted.exchange (false);
     engine.setParams (parameters.read());
+    if (panics)
+        engine.panic();
     updateTail();
     if (switchedOff)
         resume();
+    bypassed.setTargetValue (isBypassed() ? 1.0f : 0.0f);
+    if (bypassed.isSmoothing() || bypassed.getTargetValue() > 0.0f)
+        return processAndFade (audio);
     keepInput (audio);
     engine.process (audio.getArrayOfReadPointers(), getMainBusNumInputChannels(),
                     audio.getArrayOfWritePointers(), getMainBusNumOutputChannels(), audio.getNumSamples());
@@ -267,8 +315,15 @@ void NebulaProcessor::setStateInformation (const void* data, int size)
             for (int i = stored.getNumChildren(); --i >= 0;)
                 if (! std::isfinite (static_cast<float> (stored.getChild (i)["value"])))
                     stored.removeChild (i, nullptr);
+            nebula::keepOldDefaults (stored);
             state.replaceState (stored);
             connections.write (nebula::LfoAmounts::fromVar (juce::JSON::parse (xml->getStringAttribute (connectionsProperty))));
+            // Projects from before Init have no preset until one is loaded.
+            if (preset().name.isEmpty() && ! differsFrom (nebula::initPreset()))
+            {
+                const juce::ScopedLock lock { presetLock };
+                currentPreset = nebula::initPreset();
+            }
         }
 }
 

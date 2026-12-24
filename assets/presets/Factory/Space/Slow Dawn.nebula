@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Slow Dawn",
+  "tags": ["KEYS", "PADS", "TEXTURES"],
+  "description": "Turns a few notes into a slow swell",
   "values": {
+    "monoLow": 40,
     "lfo1Target": "Position",
     "lfo1Shape": "Sine",
     "lfo1Depth": 35,

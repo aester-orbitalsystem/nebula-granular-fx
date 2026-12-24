@@ -32,6 +32,7 @@ public:
     void placeGlass();
     void showHeld (float amount, juce::Colour);
     void followLogo (bool canHold);                // whether it is held
+    void followSwitches (float seconds);           // BYPASS dims the window, PANIC puts the nebula out for a moment
     void showStage (const visual::Stage&);         // what the window does meanwhile, see visual/README.md
     void stepPreset (int step);   // to the next or the previous one
     void showPreset();   // names the current preset, and marks it if it was changed
@@ -89,6 +90,7 @@ private:
     AdvView adv;
     FxView fx;
     SideLevels levels;
+    Corners corners;
     AboutPanel about;
     UpdateCheck* updates = nullptr;
     bool hasLooked = false;   // for a new version
@@ -105,6 +107,9 @@ private:
     ViewFade browserFade;   // from the controls of MAIN to the presets
     ViewFade aboutFade;
     visual::Stage stage;
+    float bypassed = 0.0f;                 // how far the window is dimmed
+    float sincePanic = 10.0f;              // seconds
+    float nebulaLight = 1.0f;
     bool isHolding = false;   // the logo, long enough
     StarWait starWait;
     double lastPresetCheck = 0.0;

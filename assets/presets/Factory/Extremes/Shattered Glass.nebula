@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Shattered Glass",
+  "tags": ["DRUMS", "KEYS"],
+  "description": "Scattered shards, a few at a time",
   "values": {
+    "monoLow": 40,
     "size": 28,
     "density": 3,
     "position": 150,

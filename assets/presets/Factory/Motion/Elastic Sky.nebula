@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Elastic Sky",
+  "tags": ["GUITAR", "KEYS"],
+  "description": "Notes that stretch and spring back",
   "values": {
+    "monoLow": 40,
     "lfo1Target": "Spread",
     "lfo1Shape": "Sine",
     "lfo1Depth": 40,

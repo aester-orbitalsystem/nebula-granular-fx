@@ -17,6 +17,7 @@ public:
         juce::String name;
         bool chosen = false;
         std::function<void()> onClick;
+        std::function<void (bool)> onHover = {};
     };
     struct Column
     {
@@ -48,7 +49,20 @@ private:
     float scrolled = 0.0f;
 };
 
-// The presets, in place of MAIN's controls: Factory and the artists on the left, their presets beside them, and the
+// One of the tags that say what a preset works best on. On = chosen.
+class TagButton final : public PushButton
+{
+public:
+    TagButton (const juce::String& tag, const juce::String& idPrefix);
+    int bestWidth() const;
+    void setLit (bool);   // the preset under the mouse has it
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    bool lit = false;
+};
+
+// The presets, in place of MAIN's controls: Init, Factory and the artists on the left, their presets beside them, and the
 // form that saves one. It covers the whole view, so that every place is in design pixels of the window.
 // A click beside the panel closes it, unless the form is open: what was typed would be lost.
 class PresetBrowser final : public juce::Component, public juce::AsyncUpdater
@@ -61,6 +75,7 @@ public:
     bool isOpen() const { return opened; }
     bool isSaving() const { return opened && saving; }
     void follow();   // shows the current preset, if open
+    std::vector<Preset> steps() const;   // what the header's arrows go through: Init, then every preset with the chosen tag
 
     std::function<void()> onChange;   // another preset is loaded, or the form opened or closed
     std::function<void()> onClose;    // it asks to be closed
@@ -86,6 +101,8 @@ private:
     void rebuild (bool showChosen);
     void checkForm();
     void savePreset();
+    bool passes (const Preset&) const;   // the chosen tag
+    void point (const juce::String& description, const juce::StringArray& tags, bool isOver);
     void showInFolder();
 
     NebulaProcessor& processor;
@@ -94,9 +111,13 @@ private:
     juce::String artist;    // whose presets are shown; empty for Factory
     std::function<void()> clicked;   // waits for handleAsyncUpdate
     juce::String message;   // beside the form's buttons
-    NameList factory, artists, presets;
+    juce::String tag;       // only presets with it are shown; empty for all
+    juce::String pointed;   // the description of what is under the mouse
+    bool isPointing = false;
+    NameList init, factory, artists, presets;
+    juce::OwnedArray<TagButton> filters, marks;   // marks are in the form
     BoxButton show { "SHOW IN FOLDER" }, cancel { "CANCEL" }, confirm { "SAVE PRESET", true };
-    Field name { "Name" }, by { "Artist" };
+    Field name { "Name" }, by { "Artist" }, about { "Description" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PresetBrowser)
 };

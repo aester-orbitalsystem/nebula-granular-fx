@@ -16,6 +16,7 @@ inline const juce::ParameterID density { "density", 1 };
 inline const juce::ParameterID position { "position", 1 };
 inline const juce::ParameterID pitch { "pitch", 1 };
 inline const juce::ParameterID texture { "texture", 1 };
+inline const juce::ParameterID bypass { "bypass", 1 };   // the host's own switch too
 inline const juce::ParameterID freeze { "freeze", 1 };
 inline const juce::ParameterID mix { "mix", 1 };
 inline const juce::ParameterID sync { "sync", 1 };

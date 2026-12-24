@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Three Moons",
+  "tags": ["GUITAR", "KEYS", "VOCALS"],
+  "description": "Three moving echoes around the source",
   "values": {
+    "monoLow": 40,
     "size": 220,
     "density": 12,
     "position": 150,

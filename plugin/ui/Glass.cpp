@@ -43,11 +43,16 @@ uniform vec4 panels[12];   // centre and half size
 uniform float shown[12];
 uniform int count;
 uniform vec4 cover;        // the same, for a panel over MAIN
-uniform float corner, dark, coverOpen;
+uniform float corner, dark, coverOpen, light, grey;
 uniform bool plain;        // nothing lies over the nebula
 uniform vec3 background;
 out vec4 colour;
 float noise (vec2 p) { return fract (sin (dot (p, vec2 (12.9898, 78.233))) * 43758.5453) * .98 - .49; }
+// The nebula while Nebula is bypassed, or comes back after PANIC. At light 1 and grey 0 nothing changes.
+vec3 dimmed (vec3 c)
+{
+    return mix (background, mix (c, vec3 (dot (c, vec3 (.299, .587, .114))), grey), light);
+}
 float within (vec4 panel)
 {
     vec2 d = abs (gl_FragCoord.xy - panel.xy) - panel.zw + corner;
@@ -57,7 +62,7 @@ void main()
 {
     vec2 p = gl_FragCoord.xy, at = (p - place.xy) / place.zw;
     bool inside = all (greaterThanEqual (at, vec2 (0.))) && all (lessThanEqual (at, vec2 (1.)));
-    vec3 sharp = inside ? texture (source, at).rgb : background;
+    vec3 sharp = inside ? dimmed (texture (source, at).rgb) : background;
     if (plain)
     {
         colour = vec4 (sharp, 1.);
@@ -68,7 +73,7 @@ void main()
         glass = max (glass, shown[i] * within (panels[i]));
     // The panels below the nebula catch its glow, turned over as in a mirror and fading downwards.
     float below = max (0., -at.y);
-    vec3 frosted = mix (background, texture (soft, vec2 (at.x, abs (at.y))).rgb, .6 * clamp (1. - below, 0., 1.) + .4 * float (inside));
+    vec3 frosted = mix (background, dimmed (texture (soft, vec2 (at.x, abs (at.y))).rgb), .6 * clamp (1. - below, 0., 1.) + .4 * float (inside));
     // Faint places are lifted a little, and no colour ever passes .34, so text stays readable whatever the nebula shows.
     float brightest = max (frosted.r, max (frosted.g, frosted.b));
     frosted *= .34 * (1. - exp (-4.6 * brightest)) / max (brightest, .001);
@@ -174,6 +179,8 @@ void Glass::finish (unsigned framebuffer, int width, int height, const Layout& l
     show->setUniform ("corner", layout.corner);
     glUniform1fv (show->getUniformIDFromName ("shown"), mostPanels, layout.shown.data());
     show->setUniform ("dark", layout.dark);
+    show->setUniform ("light", layout.light);
+    show->setUniform ("grey", layout.grey);
     show->setUniform ("plain", plain ? 1 : 0);
     show->setUniform ("cover", cover[0], cover[1], cover[2], cover[3]);
     show->setUniform ("coverOpen", layout.coverOpen);

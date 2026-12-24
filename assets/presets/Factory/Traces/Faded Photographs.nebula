@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Faded Photographs",
+  "tags": ["GUITAR", "KEYS"],
+  "description": "Soft memories of single notes",
   "values": {
+    "monoLow": 40,
     "size": 180,
     "density": 10,
     "position": 150,

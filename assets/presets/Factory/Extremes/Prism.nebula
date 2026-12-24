@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Prism",
+  "tags": ["DRUMS", "KEYS"],
+  "description": "Splits the sound into moving bands",
   "values": {
+    "monoLow": 40,
     "sync": true,
     "sizeNote": "1/16",
     "densityNote": "1/32",

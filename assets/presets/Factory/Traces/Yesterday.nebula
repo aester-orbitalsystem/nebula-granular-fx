@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Yesterday",
+  "tags": ["GUITAR", "VOCALS"],
+  "description": "What you played a few seconds ago",
   "values": {
+    "monoLow": 40,
     "lfo1Target": "Position",
     "lfo1Shape": "Sine",
     "lfo1Depth": 20,

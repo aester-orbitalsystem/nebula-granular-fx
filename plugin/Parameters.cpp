@@ -189,7 +189,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
             id::pitch, "Pitch", -12, 12, 0,
             juce::AudioParameterIntAttributes().withLabel ("st").withStringFromValueFunction (
                 [] (int value, int) { return (value > 0 ? "+" : "") + juce::String (value); })),
-        number (id::texture, "Texture", { 0.0f, 100.0f, 0.1f }, 25.0f, "%"),
+        number (id::texture, "Texture", { 0.0f, 100.0f, 0.1f }, 0.0f, "%"),
         std::make_unique<SwitchParameter> (id::freeze, "Freeze"),
         number (id::mix, "Mix", { 0.0f, 100.0f, 0.1f }, 50.0f, "%"),
         std::make_unique<SwitchParameter> (id::sync, "Sync"),
@@ -239,7 +239,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         number (id::pan, "Pan", { -100.0f, 100.0f, 0.1f }, 0.0f, "%"),
         // The lowest place is off.
         std::make_unique<juce::AudioParameterFloat> (
-            id::monoLow, "Mono Low", range (StereoField::lowestHz, StereoField::highestHz, 120.0f, 1.0f), StereoField::lowestHz,
+            id::monoLow, "Mono Low", range (StereoField::lowestHz, StereoField::highestHz, 120.0f, 1.0f), 40.0f,
             juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction (
                 [] (float hz, int) { return hz <= StereoField::lowestHz ? juce::String ("Off") : juce::String (juce::roundToInt (hz)); })),
         level (id::inLevel, "In"),
@@ -282,6 +282,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                 number (id::auroraRate, "Aurora Rate", { 0.0f, 100.0f, 0.1f }, 35.0f, "%"));
     addLfoBank (layout, 1);
     addLfoBank (layout, 2);
+    layout.add (std::make_unique<SwitchParameter> (id::bypass, "Bypass"));
     return layout;
 }
 

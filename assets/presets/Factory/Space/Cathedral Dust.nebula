@@ -1,6 +1,8 @@
 {
   "nebulaPreset": 1,
   "name": "Cathedral Dust",
+  "tags": ["GUITAR", "KEYS", "VOCALS", "TEXTURES"],
+  "description": "Tiny grains in a large, dusty hall",
   "values": {
     "size": 60,
     "density": 20,

@@ -1,7 +1,10 @@
 {
   "nebulaPreset": 1,
   "name": "Backwards Bar",
+  "tags": ["DRUMS", "GUITAR"],
+  "description": "Every slice comes back reversed",
   "values": {
+    "monoLow": 40,
     "sync": true,
     "sizeNote": "1/4",
     "densityNote": "1/4",

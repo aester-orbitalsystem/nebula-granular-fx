@@ -573,7 +573,9 @@ TEST_CASE ("a new Nebula is on Init, and a project keeps its own settings and na
     CHECK (shown (w.processor, nebula::id::monoLow) == "40");
 
     // Init brings all of it back, from any preset.
-    NebulaProcessor untouched;
+    // Kept off the stack: with the window's own, three of them nearly fill the 1 MB of Windows.
+    const auto untouchedOwner = std::make_unique<NebulaProcessor>();
+    auto& untouched = *untouchedOwner;
     w.click ("presets");
     w.click ("preset:Supernova");
     w.click ("preset:Init");
@@ -585,7 +587,8 @@ TEST_CASE ("a new Nebula is on Init, and a project keeps its own settings and na
     set (w.processor, nebula::id::size, "432");
     juce::MemoryBlock project;
     w.processor.getStateInformation (project);
-    NebulaProcessor copy;
+    const auto copyOwner = std::make_unique<NebulaProcessor>();
+    auto& copy = *copyOwner;
     copy.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
     CHECK (copy.preset().isInit());
     CHECK (shown (copy, nebula::id::size) == "432");

@@ -131,6 +131,13 @@ float placeOfSeconds (const juce::RangedAudioParameter&, bool synced, double sec
 ModTarget targetOf (float parameterValue);
 
 // Reads the current values without locking, for the audio thread.
+// An LFO's shape is in two parameters: the five first ones in Shape, and the bank after them in Bank, which wins unless
+// it is at 0. A bank inside Shape would have moved the automation of older projects to other shapes.
+LfoShape shapeOf (float shape, float bank);
+struct LfoPlace { int shape, bank; };   // the values of both. Shape is -1 when it makes no difference.
+LfoPlace placeOf (LfoShape);
+juce::String nameOf (LfoShape);
+
 class ParameterReader
 {
 public:
@@ -151,6 +158,10 @@ private:
         const std::atomic<float>& rateNote;
         const std::atomic<float>& depth;
         const std::atomic<float>& phase;
+        const std::atomic<float>& bank;
+        const std::atomic<float>& lean;
+        const std::atomic<float>& smooth;
+        const std::atomic<float>& wild;
     };
 
     const std::atomic<float>& size;

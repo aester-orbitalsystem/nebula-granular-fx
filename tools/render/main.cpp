@@ -38,7 +38,7 @@ const char* usage =
     "  --position-note n  (1/4), or 0\n"
     "  --lfo-target 0..19  off, size, density, position, texture, mix, reach, wander,\n"
     "                     shape, reverse, memory, stretch, radius, gap, glow, diffuse, tint, flow, swell, waves (0)\n"
-    "  --lfo-shape 0..4   sine, triangle, ramp up, ramp down, square (0)\n"
+    "  --lfo-shape 0..23  sine, triangle, ramp up, ramp down, square, then as in the plugin (0)\n"
     "  --lfo-rate Hz      (0.5), or with --bpm: --lfo-note n (1 BAR)\n"
     "  --lfo-depth -1..1  (0.5)\n"
     "  --drift-reach ms   turns DRIFT on: how far past --position it goes (0 = off), or with --bpm:\n"
@@ -206,7 +206,7 @@ int main (int argc, char** argv)
     params.afterimage.lingerMs = static_cast<float> (options["--after-linger"]);
     params.afterimage.blur = static_cast<float> (options["--after-blur"]);
     params.lfos[0].target = static_cast<nebula::ModTarget> (std::clamp (static_cast<int> (options["--lfo-target"]), 0, static_cast<int> (nebula::numModTargets) - 1));
-    params.lfos[0].shape = static_cast<nebula::LfoShape> (std::clamp (static_cast<int> (options["--lfo-shape"]), 0, 4));
+    params.lfos[0].shape = static_cast<nebula::LfoShape> (std::clamp (static_cast<int> (options["--lfo-shape"]), 0, nebula::numLfoShapes - 1));
     params.lfos[0].rateHz = static_cast<float> (options["--lfo-rate"]);
     params.lfos[0].depth = static_cast<float> (options["--lfo-depth"]);
     engine.setParams (params);

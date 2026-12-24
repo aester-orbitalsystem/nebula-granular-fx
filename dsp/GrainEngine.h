@@ -247,7 +247,8 @@ private:
     void reportGrain (double delay, float pan, int length, float level, bool backwards, bool isPlain = true);
     void reportValues();
     void reportAlgorithm();
-    double lfoCycles (std::size_t lfo, double samplesAhead) const;   // since the start, without PHASE
+    double lfoCycles (std::size_t lfo, double samplesAhead) const;   // since the start, without START
+    void followSong();
     void reportRecorded (int numSamples);
     void processSegment (const float* const* input, int numInputs,
                          float* const* output, int numOutputs, int offset, int numSamples);
@@ -264,6 +265,8 @@ private:
     float wetAmount = 0.0f;
     float shape = 0.0f, reverse = 0.0f, stretch = 0.0f, returned = 0.0f;   // after modulation
     std::array<FreePhase, 2> phases;
+    std::array<FreePhase, 2> livingPhases;   // the same, but they start again from the place in the song
+    unsigned seenJumps = 0;
     double reach = 0.0;             // samples, after modulation and limits
     double reachStep = 0.0;         // samples, or 0 to glide
     double driftCycles = 0.0;       // cycles per sample

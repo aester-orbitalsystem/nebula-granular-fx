@@ -85,7 +85,7 @@ struct AlgorithmNow
     float tideCycle = 0.0f, flowSeconds = 0.0f, swell = 0.0f, waves = 1.0f;
     float expose = 0.0f;
     std::array<float, drift::numCurrents> delays {}, speeds {};   // seconds back, and seconds a second into the past
-    std::array<float, 2> lfoCycles {};          // without PHASE
+    std::array<float, 2> lfoCycles {}, lfoTurns {};   // without START: the part of the cycle, and the whole cycles before
 };
 
 // Where grains read now, with everything that moves it, in seconds before the present.

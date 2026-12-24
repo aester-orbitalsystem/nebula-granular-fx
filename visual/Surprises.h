@@ -16,7 +16,7 @@ struct Visitors
 struct Surprises
 {
     bool hold = false;   // the logo is held with the version panel open: the gas falls into the star, then bursts
-    bool sky = false;    // the colours of 20 October
+    bool sky = false;    // the other colours
     bool calm = false;   // the system asks for less motion: no flash and no shaking
     Visitors visitors;
 };

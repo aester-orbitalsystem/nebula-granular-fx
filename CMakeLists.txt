@@ -40,7 +40,7 @@ target_include_directories(nebula_tests SYSTEM PRIVATE third_party)
 target_link_libraries(nebula_tests PRIVATE nebula_dsp nebula_warnings)
 add_test(NAME nebula_tests COMMAND nebula_tests)
 add_test(NAME render_tool COMMAND ${CMAKE_COMMAND}
-  -DRENDER=$<TARGET_FILE:nebula-render> -DINPUT=${CMAKE_SOURCE_DIR}/tests/audio/trumpet.wav
+  -DRENDER=$<TARGET_FILE:nebula-render> -DINPUT=${CMAKE_SOURCE_DIR}/tests/audio/phrase.wav
   -DWORK=${CMAKE_BINARY_DIR} -P ${CMAKE_SOURCE_DIR}/tests/render_test.cmake)
 
 option(NEBULA_BUILD_PLUGIN "Build the VST3 plugin. Downloads JUCE unless FETCHCONTENT_SOURCE_DIR_JUCE is set." ON)

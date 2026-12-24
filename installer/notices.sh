@@ -12,6 +12,11 @@ part() # title, file
 }
 
 cat <<'INTRO'
+Nebula is free software under the GNU Affero General Public License v3 (see
+LICENSE.txt). As its section 7(e) allows, the licence gives no trademark rights
+on the names ORBITAL SYSTEM and Nebula or on their logo. Music by AESTER,
+OKA and WAVSESSION is not under this licence: all rights reserved.
+
 Nebula contains the software and fonts below. Their licences follow.
 
 JUCE 9.0.7, Copyright (c) Raw Material Software Limited, is used under the

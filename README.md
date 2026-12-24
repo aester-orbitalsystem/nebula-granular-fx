@@ -64,9 +64,11 @@ GitHub builds the Windows installer from this source and tests it; 0.1.0-alpha.1
 
 ## Licence
 
-Nebula is free software under the [GNU Affero General Public License v3](LICENSE). Copyright © 2026 ORBITAL SYSTEM.
+Nebula is free software under the [GNU Affero General Public License v3](LICENSE). Copyright © 2026 ORBITAL SYSTEM. You may use, change and share its code, even in a product you sell, as long as you keep the copyright notices and share the complete source under the same licence.
 
-It uses [JUCE](https://github.com/juce-framework/JUCE) (AGPLv3), [Signalsmith Stretch and Linear](https://github.com/Signalsmith-Audio/signalsmith-stretch) (MIT), and the fonts [Inter](https://github.com/rsms/inter) and [Gilda Display](https://github.com/etunni/gilda-display) (SIL Open Font License 1.1). The tests use [doctest](https://github.com/doctest/doctest) and [dr_wav](https://github.com/mackron/dr_libs), and a [trumpet recording](tests/audio/CREDITS.md) under CC BY 4.0. Each release includes every licence in `THIRD-PARTY-NOTICES.txt`.
+**The code is free. The name, the logo and the music are not.** As section 7(e) of the licence allows, it gives no trademark rights on the names ORBITAL SYSTEM and Nebula or on their logo, so a modified version needs a name and a logo of its own. You may still say that it is based on Nebula. Music by AESTER, OKA and WAVSESSION, such as in the trailers, is not under this licence: all rights reserved.
+
+It uses [JUCE](https://github.com/juce-framework/JUCE) (AGPLv3), [Signalsmith Stretch and Linear](https://github.com/Signalsmith-Audio/signalsmith-stretch) (MIT), and the fonts [Inter](https://github.com/rsms/inter) and [Gilda Display](https://github.com/etunni/gilda-display) (SIL Open Font License 1.1). The tests use [doctest](https://github.com/doctest/doctest) and [dr_wav](https://github.com/mackron/dr_libs). Each release includes every licence in `THIRD-PARTY-NOTICES.txt`.
 
 <img src="docs/images/vst-compatible.png" alt="VST compatible" width="110">
 

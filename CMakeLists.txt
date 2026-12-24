@@ -106,6 +106,8 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/ui/NebulaView.cpp
     plugin/ui/Panel.cpp
     plugin/ui/PresetBrowser.cpp
+    plugin/ui/SkyCaption.cpp
+    plugin/ui/SkyDates.cpp
     plugin/ui/Theme.cpp
     plugin/ui/TypedValue.cpp
     plugin/ui/ValueControl.cpp
@@ -136,7 +138,7 @@ if(NEBULA_BUILD_PLUGIN)
     PRIVATE nebula_dsp nebula_visual nebula_fonts nebula_presets juce::juce_audio_utils juce::juce_opengl
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
-  add_executable(nebula_plugin_tests tests/plugin_tests.cpp tests/editor_tests.cpp tests/picture_tests.cpp tests/preset_tests.cpp tests/typing_tests.cpp tests/menu_tests.cpp tests/update_tests.cpp tests/manual_tests.cpp)
+  add_executable(nebula_plugin_tests tests/plugin_tests.cpp tests/editor_tests.cpp tests/picture_tests.cpp tests/preset_tests.cpp tests/typing_tests.cpp tests/menu_tests.cpp tests/update_tests.cpp tests/manual_tests.cpp tests/sky_tests.cpp)
   target_include_directories(nebula_plugin_tests PRIVATE plugin)
   target_compile_definitions(nebula_plugin_tests PRIVATE "NEBULA_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
   target_include_directories(nebula_plugin_tests SYSTEM PRIVATE third_party)

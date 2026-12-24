@@ -40,7 +40,8 @@ public:
     // The hidden moments, see visual/README.md.
     void setHeld (bool);
     void setSky (bool isOn) { sky = isOn; }
-    void sendStar() { starWanted = true; }   // clears NebulaOpening::star if it passes
+    void setVisitors (const visual::Visitors&);
+    void sendStar() { starWanted = true; }   // takes one from NebulaOpening::stars if it passes
     visual::Stage stage() const;             // the usual one when no picture came for a while, so the controls always come back
 
 private:
@@ -71,6 +72,7 @@ private:
     mutable juce::SpinLock stageLock;
     visual::Stage shownStage;
     double stageTime = 0.0;
+    visual::Visitors visitors;   // under stageLock too
 
     // Used only on the OpenGL thread.
     visual::Nebula nebula;

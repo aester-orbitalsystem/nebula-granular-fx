@@ -3,15 +3,25 @@
 namespace nebula::visual
 {
 
+// What some days of the year bring, from 0 to 1. The renderer eases them in and out.
+struct Visitors
+{
+    float heart = 0.0f;   // a star is born deep in the gas and stays
+    float ring = 0.0f;    // a ring of light opens slowly around the middle, again and again
+    float comet = 0.0f;   // a comet crosses the picture in a minute and a half, again and again
+    float leanX = 0.0f, leanY = 0.0f;   // -1 to 1: the light comes a little more from that side
+};
+
 // What starts the hidden moments of the picture. They never touch the sound. With all of it off, the picture is the usual one.
 struct Surprises
 {
     bool hold = false;   // the logo is held with the version panel open: the gas falls into the star, then bursts
     bool sky = false;    // the colours of 20 October
     bool calm = false;   // the system asks for less motion: no flash and no shaking
+    Visitors visitors;
 };
 
-// What the window does during a supernova. Without one, everything keeps these values.
+// What the window does during a supernova. Without one, everything but the visitors keeps these values.
 struct Stage
 {
     bool running = false;
@@ -21,6 +31,7 @@ struct Stage
     float shakeX = 0.0f, shakeY = 0.0f;  // how far the nebula is moved, in heights of its view
     float starTurn = 0.0f;               // the star of the logo in the header leaves its place for the ellipse: its angle, clockwise from the bottom,
     float starAway = 0.0f;               // and how far it is on its way there, 0 to 1
+    Visitors seen;                       // how much of each visitor the picture shows now, the comet only while it is well inside
 };
 
 // The nebula's view in the window, in pixels, from the lower left corner.

@@ -51,6 +51,8 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
     for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &levels, &adv, &fx, &corners })
         view->setInterceptsMouseClicks (false, true);
     header.setBounds (whole.withHeight (76));
+    main.addAndMakeVisible (caption);
+    caption.setBounds (48, 358, 640, 60);
     about.onClose = [this] { showAbout (false); };
     about.onLooksForVersions = [this] (bool on)
     {
@@ -319,13 +321,7 @@ void NebulaEditor::timerCallback()
     followLogo (nebula.isDrawn());
     showStage (nebula.stage());
     followSwitches (juce::jmin (0.25f, passed));
-    if (processor.nebulaOpening.star)
-    {
-        const bool isMain = view == View::main && ! fade.isMoving() && ! browser.isOpen() && ! about.isOpen();
-        const bool isWatched = isShowing() && getLocalBounds().contains (getMouseXYRelative());
-        if (starWait.advance (juce::jmin (0.25f, passed), isMain && isWatched && ! isMouseButtonDownAnywhere()))
-            nebula.sendStar();
-    }
+    nameSky (juce::jmin (0.25f, passed));
     menu.advance (juce::jmin (0.05f, passed));
     header.settings.advance (juce::jmin (0.05f, passed));
     fx.fade (juce::jmin (0.05f, passed));
@@ -341,8 +337,10 @@ void NebulaEditor::timerCallback()
         lastPresetCheck = now;
         if (about.isOpen())
             showSetup();
-        const auto today = juce::Time::getCurrentTime();
-        nebula.setSky (today.getMonth() == 9 && today.getDayOfMonth() == 20);
+        const auto today = skyTime();
+        nebula.setSky (sky::hasColours (today));
+        caption.setBreathing (sky::hasColours (today));
+        nebula.setVisitors (sky::visitors (today));
         showPreset();
     }
     showLfos (juce::jmin (0.25f, passed));
@@ -470,6 +468,34 @@ void NebulaEditor::followLogo (bool canHold)
         aboutFade.go (about.isOpen());
     }
     nebula.setHeld (isHolding && about.isOpen());
+}
+
+juce::Time NebulaEditor::skyTime() const { return juce::Time::getCurrentTime(); }
+
+// Lets the shooting stars pass, and names what can be seen, each thing once per loading of the plugin.
+void NebulaEditor::nameSky (float seconds)
+{
+    auto& opening = processor.nebulaOpening;
+    const bool isMain = view == View::main && ! fade.isMoving() && ! browser.isOpen() && ! about.isOpen();
+    const bool isWatched = isMain && isShowing() && getLocalBounds().contains (getMouseXYRelative());
+    const auto today = skyTime();
+    sky::Words words;
+    const int stars = opening.stars;
+    if (stars < std::exchange (starsSeen, stars))
+    {
+        starWait.passed();
+        words = sky::wordsOfShower (today);
+    }
+    if (starWait.advance (seconds, isWatched && ! isMouseButtonDownAnywhere()) && stars > 0)
+        nebula.sendStar();
+    if (words.name == nullptr && isWatched && nebula.isDrawn())
+        words = sky::wordsOf (today, nebula.stage().seen);
+    if (words.name != nullptr && ! sky::hasColours (today) && ! caption.isSpeaking() && (opening.named >> words.number & 1u) == 0)
+    {
+        opening.named |= 1u << words.number;
+        caption.say (words);
+    }
+    caption.advance (seconds);
 }
 
 void NebulaEditor::showStage (const visual::Stage& now)

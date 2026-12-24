@@ -6,6 +6,7 @@
 #include "ui/FxView.h"
 #include "ui/NebulaView.h"
 #include "ui/PresetBrowser.h"
+#include "ui/SkyCaption.h"
 #include "ui/ViewFade.h"
 #include "ui/Views.h"
 
@@ -113,6 +114,10 @@ private:
     float nebulaLight = 1.0f;
     bool isHolding = false;   // the logo, long enough
     StarWait starWait;
+    SkyCaption caption;
+    void nameSky (float seconds);
+    juce::Time skyTime() const;   // the day that the sky goes by
+    int starsSeen = 0;   // still to pass, the last time we looked
     double lastPresetCheck = 0.0;
     double lastTick = 0.0, lastPicture = 0.0;
 

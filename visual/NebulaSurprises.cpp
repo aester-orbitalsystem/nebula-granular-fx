@@ -13,6 +13,7 @@ namespace
 {
 constexpr float dark = 0.9f;        // seconds of black before the blast
 constexpr float holeLives = 21.0f;  // seconds
+constexpr float ringLives = 75.0f, ringEvery = 180.0f, cometCrosses = 95.0f, cometEvery = 260.0f;   // seconds
 constexpr float shaking = 0.007f;   // of the view's height, at the blast
 
 float unit (float x) { return std::clamp (x, 0.0f, 1.0f); }
@@ -186,6 +187,51 @@ void NebulaRenderer::fly (float seconds)
         comet.reset();
 }
 
+// The visitors of the calendar. They wait for the opening to end, and a supernova sends them away until it is over.
+void NebulaRenderer::welcome (float seconds)
+{
+    auto& g = guests;
+    const auto& asked = surprises.visitors;
+    const bool isFree = ! orbit && ! nova;
+    const auto ease = [&] (float& value, float goal, float time) { value += (goal - value) * (1.0f - std::exp (-seconds / time)); if (std::abs (value - goal) < 0.0005f) value = goal; };
+    // The heart is born in about a minute and fades much faster.
+    ease (g.heart, isFree ? asked.heart : 0.0f, isFree && asked.heart > 0.0f ? 14.0f : 0.8f);
+    ease (g.ring, isFree ? asked.ring : 0.0f, 0.8f);
+    ease (g.comet, isFree ? asked.comet : 0.0f, 0.8f);
+    ease (g.leanX, asked.leanX, 6.0f);
+    ease (g.leanY, asked.leanY, 6.0f);
+    g.ringAge = g.ring > 0.0f ? std::fmod (g.ringAge + seconds, ringEvery) : 0.0f;
+    g.cometAge = g.comet > 0.0f ? std::fmod (g.cometAge + seconds, cometEvery) : 0.0f;
+    // It stays in the heart of the gas, slowly enough not to be seen moving.
+    if (! std::exchange (g.placed, true))
+    {
+        g.x = eyeX;
+        g.y = eyeY;
+    }
+    g.x += (eyeX - g.x) * (1.0f - std::exp (-seconds / 5.0f));
+    g.y += (eyeY - g.y) * (1.0f - std::exp (-seconds / 5.0f));
+}
+
+float NebulaRenderer::heartNow() const { return guests.heart * (1.0f + 0.10f * std::sin (time * 0.55f)); }
+
+std::array<float, 2> NebulaRenderer::ringNow() const
+{
+    const float t = guests.ringAge - 4.0f;
+    if (guests.ring <= 0.0f || t <= 0.0f || t >= ringLives)
+        return {};
+    return { 0.03f + 0.62f * (1.0f - std::exp (-t / 34.0f)), guests.ring * smooth (t / 7.0f) * (1.0f - smooth ((t - 0.45f * ringLives) / (0.55f * ringLives))) };
+}
+
+std::array<float, 4> NebulaRenderer::cometNow() const
+{
+    const float along = (guests.cometAge - 3.0f) / cometCrosses;
+    if (guests.comet <= 0.0f || along <= 0.0f || along >= 1.0f)
+        return {};
+    // From the right to the left, on a wide curve.
+    const float u = 1.0f - 2.0f * along;
+    return { u * (aspect * 0.5f + 0.25f), 0.08f - 0.13f * u * u, 0.35f + 0.65f * guests.comet, guests.comet };
+}
+
 // The picture goes into a field first, because the hole bends the light of all of it.
 void NebulaRenderer::showHole (unsigned framebuffer, int width, int height)
 {
@@ -249,6 +295,8 @@ void NebulaRenderer::drawOverWindow (unsigned framebuffer, int width, int height
 Stage NebulaRenderer::stage() const
 {
     Stage s;
+    const auto far = cometNow();
+    s.seen = { guests.heart, ringNow()[1], std::abs (far[0]) < 0.42f * aspect ? far[3] : 0.0f, guests.leanX, guests.leanY };
     if (! nova)
         return s;
     const auto& n = *nova;

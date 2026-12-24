@@ -4,6 +4,8 @@
 // FORM (any number) and ORBIT=1 for the opening, SOUND=from,to: sound only between these seconds, SERIES=a,b,..: also writes out.ppm-a.ppm at these seconds.
 // RECORD=file: sound, grains, controls and signature recorded by ../prototype/record.js instead of all of these, 30 pictures a second.
 // HOLD=from,to: the logo is held between these seconds, SKY=1: the colours of 20 October, STAR=second: a shooting star, CALM=1: less motion, LIGHT=1: the light quality.
+// HEART, RING, COMET (0 to 1), LEANX, LEANY (-1 to 1): the visitors of the calendar.
+// FILM=file: every picture as raw 24-bit colour, from FILMFROM seconds on, one in FILMSTEP.
 // STAGE=1 also draws what fills the window and prints what the window has to do.
 // With turnAtSecond the knobs start at SIZE 20 ms, DENSITY 2, TEXTURE 0, the grains read 0.1 s back, and all jump to the given values then; prints how much the pictures change.
 #include "../Nebula.h"
@@ -107,6 +109,11 @@ int main (int argc, char** argv)
     const double starAt = option ("STAR", 1.0e9f);
     const bool festive = std::getenv ("SKY") != nullptr, calm = std::getenv ("CALM") != nullptr, withStage = std::getenv ("STAGE") != nullptr;
 
+    std::ofstream filmed;
+    if (const char* path = std::getenv ("FILM")) filmed.open (path, std::ios::binary);
+    const double filmFrom = option ("FILMFROM", 0.0f);
+    const int filmStep = (int) option ("FILMSTEP", 1.0f);
+
     std::vector<float> record;
     if (const char* path = std::getenv ("RECORD"))
     {
@@ -169,7 +176,7 @@ int main (int argc, char** argv)
             input.mono = mono.data(); input.numSamples = (int) mono.size();
             input.grains = grains.data(); input.numGrains = (int) grains.size();
         }
-        input.surprises = { (double) k / rate >= holdFrom && (double) k / rate < holdTo, festive, calm };
+        input.surprises = { (double) k / rate >= holdFrom && (double) k / rate < holdTo, festive, calm, { option ("HEART", 0.0f), option ("RING", 0.0f), option ("COMET", 0.0f), option ("LEANX", 0.0f), option ("LEANY", 0.0f) } };
         nebula.render (input, target, width, height);
         if (k == (int) std::lround (starAt * rate) && ! nebula.shootingStar()) std::puts ("no shooting star now");
         if (withStage)
@@ -187,6 +194,14 @@ int main (int argc, char** argv)
             change /= (double) now.size();
             (k < turnAt ? still : moving) = std::max (k < turnAt ? still : moving, change);
             earlier = now;
+        }
+        if (filmed.is_open() && k >= filmFrom * rate && k % filmStep == 0)
+        {
+            std::vector<unsigned char> pixels ((size_t) (width * height * 3));
+            glBindFramebuffer (GL_FRAMEBUFFER, target);
+            glPixelStorei (GL_PACK_ALIGNMENT, 1);
+            glReadPixels (0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+            for (int y = height; --y >= 0;) filmed.write ((const char*) pixels.data() + y * width * 3, width * 3);
         }
         for (const double at : series)
             if (k == (int) std::lround (at * rate)) { char name[40]; std::snprintf (name, sizeof name, "-%g.ppm", at); write (argv[3] + std::string (name)); }

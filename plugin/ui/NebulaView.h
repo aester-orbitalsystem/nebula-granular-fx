@@ -43,6 +43,7 @@ public:
     void setHand (const visual::Surprises::Hand&);   // the mouse, where no control is
     // The same place for the mouse: from the middle of the nebula, up and right, in its heights.
     juce::Point<float> placeOf (juce::Point<float> inThis) const;
+    void setFeed (VisualFeed&);   // the plugin that it shows
     void sendStar() { starWanted = true; }   // clears NebulaOpening::star if it passes
     visual::Stage stage() const;             // the usual one when no picture came for a while, so the controls always come back
 
@@ -61,7 +62,8 @@ private:
     juce::CriticalSection cardLock;
     juce::String card;
 
-    VisualFeed& feed;
+    juce::CriticalSection feedLock;           // while the picture reads
+    VisualFeed* feed;
     NebulaOpening& opening;
     juce::OpenGLContext context;
     NebulaMode mode = NebulaMode::off;
@@ -80,7 +82,7 @@ private:
     visual::Nebula nebula;
     Glass glass;
     visual::Quality usedQuality = visual::Quality::full;
-    bool ready = false;
+    std::atomic<bool> ready { false };
     double lastTime = 0.0;
     float secondsWithoutSound = 0.0f;
     std::vector<float> audio;

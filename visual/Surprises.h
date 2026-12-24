@@ -21,6 +21,8 @@ struct Surprises
 struct Stage
 {
     bool running = false;
+    float heart = 0.0f;                  // how far the beats are, 0 to 1
+    bool isFromHeart = false;            // they have ended in a blast
     bool exploded = false;               // from the dark before the blast on: too late to let go, and the version panel stays closed
     float controls = 1.0f, logo = 1.0f;  // how visible the controls are, and the logo, which goes last
     bool reachable = true;               // whether the controls answer to the mouse and the keyboard

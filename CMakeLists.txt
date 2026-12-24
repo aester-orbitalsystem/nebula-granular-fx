@@ -81,7 +81,9 @@ if(NEBULA_BUILD_PLUGIN)
   target_sources(Nebula PRIVATE
     plugin/About.cpp
     plugin/Connections.cpp
+    plugin/Interlude.cpp
     plugin/NebulaEditor.cpp
+    plugin/NebulaGuest.cpp
     plugin/NebulaProcessor.cpp
     plugin/Parameters.cpp
     plugin/Presets.cpp
@@ -126,6 +128,18 @@ if(NEBULA_BUILD_PLUGIN)
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/assets/presets" DEPENDS ${NEBULA_PRESETS} VERBATIM)
   juce_add_binary_data(nebula_presets HEADER_NAME NebulaPresets.h NAMESPACE presets SOURCES "${NEBULA_PRESETS_ZIP}")
   set_target_properties(nebula_presets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+  # Recordings that are not in this repository and not under its licence. Without the file the plugin does without them.
+  set(NEBULA_ASIDE "" CACHE FILEPATH "Recordings that are built into the plugin")
+  if(NEBULA_ASIDE)
+    configure_file("${NEBULA_ASIDE}" "${CMAKE_BINARY_DIR}/aside.bin" COPYONLY)
+    juce_add_binary_data(nebula_aside HEADER_NAME NebulaAsideData.h NAMESPACE asideData SOURCES "${CMAKE_BINARY_DIR}/aside.bin")
+    set_target_properties(nebula_aside PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    file(WRITE "${CMAKE_BINARY_DIR}/aside/NebulaAside.h" "#pragma once\n#include <NebulaAsideData.h>\nnamespace aside { inline const void* data() { return asideData::aside_bin; } inline int size() { return asideData::aside_binSize; } }\n")
+    target_include_directories(Nebula PRIVATE "${CMAKE_BINARY_DIR}/aside")
+    target_compile_definitions(Nebula PRIVATE NEBULA_HAS_ASIDE=1)
+    target_link_libraries(Nebula PRIVATE nebula_aside)
+  endif()
 
   target_compile_definitions(Nebula PUBLIC
     JUCE_WEB_BROWSER=0

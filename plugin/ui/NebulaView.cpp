@@ -115,7 +115,7 @@ double secondsNow() { return juce::Time::getMillisecondCounterHiRes() / 1000.0; 
 }
 
 NebulaView::NebulaView (VisualFeed& f, NebulaOpening& o)
-    : feed (f), opening (o), audio (VisualFeed::audioCapacity), events (VisualFeed::grainCapacity), grains (VisualFeed::grainCapacity)
+    : feed (&f), opening (o), audio (VisualFeed::audioCapacity), events (VisualFeed::grainCapacity), grains (VisualFeed::grainCapacity)
 {
     setInterceptsMouseClicks (false, true);
     setTitle ("Nebula");
@@ -181,6 +181,17 @@ void NebulaView::setHeld (bool isHeld)
     if (isHeld && ! held)
         calm = wantsLessMotion();
     held = isHeld;
+}
+
+void NebulaView::setFeed (VisualFeed& other)
+{
+    const juce::ScopedLock lock (feedLock);
+    if (feed == &other)
+        return;
+    feed->close();
+    feed = &other;
+    if (ready)
+        feed->open();
 }
 
 void NebulaView::setHand (const visual::Surprises::Hand& now)
@@ -260,7 +271,8 @@ void NebulaView::newOpenGLContextCreated()
     {
         nebula.setQuality (usedQuality = quality);
         nebula.open (opening.form, ! opening.seen);
-        feed.open();
+        const juce::ScopedLock lock (feedLock);
+        feed->open();
     }
     else
         triggerAsyncUpdate();
@@ -268,9 +280,12 @@ void NebulaView::newOpenGLContextCreated()
 
 void NebulaView::openGLContextClosing()
 {
-    feed.close();
+    {
+        const juce::ScopedLock lock (feedLock);
+        feed->close();
+    }
     averageSeconds = 0.0f;
-    if (std::exchange (ready, false))
+    if (ready.exchange (false))
         nebula.release();
     const juce::SpinLock::ScopedLockType lock (stageLock);
     shownStage = {};
@@ -287,20 +302,20 @@ void NebulaView::handleAsyncUpdate()
 // What the nebula shows of the algorithm in use.
 visual::Signature NebulaView::signatureNow()
 {
-    const auto now = feed.algorithm();
+    const auto now = feed->algorithm();
     visual::Signature s;
     s.algorithm = static_cast<visual::Signature::Algorithm> (juce::roundToInt (now.algorithm));   // both have the same order
     static_assert (static_cast<int> (nebula::Algorithm::afterimage) == static_cast<int> (visual::Signature::Algorithm::afterimage));
     if (s.algorithm == visual::Signature::Algorithm::none)
         return s;
-    feed.readPeaks (peaks);
+    feed->readPeaks (peaks);
     // The loudest moment of the recording, over 40 ms from there.
     const auto heardAt = [this] (float seconds)
     {
         const int from = juce::jlimit (0, VisualFeed::numPeaks - 4, static_cast<int> (seconds * VisualFeed::peaksPerSecond));
         return *std::max_element (peaks.begin() + from, peaks.begin() + from + 4);
     };
-    const float start = feed.zone().start;
+    const float start = feed->zone().start;
     for (std::size_t i = 0; i < s.drift.currents.size(); ++i)
         s.drift.currents[i] = { now.delays[i], now.speeds[i] };
     s.orbit = { now.orbitRadius, juce::roundToInt (now.resonance), now.orbitCycle, {} };
@@ -310,7 +325,7 @@ visual::Signature NebulaView::signatureNow()
     s.tide = { now.flowSeconds, now.swell, now.waves, now.tideCycle };
     s.afterimage.expose = now.expose;
     s.afterimage.heard = s.orbit.heard[0];
-    const auto images = feed.images();
+    const auto images = feed->images();
     static_assert (std::tuple_size_v<afterimage::Pictures> == std::tuple_size_v<decltype (s.afterimage.images)>);
     std::transform (images.begin(), images.end(), s.afterimage.images.begin(), [] (const auto& i) { return visual::Signature::Afterimage::Image { i.pan, i.level, i.blur }; });
     return s;
@@ -353,8 +368,9 @@ void NebulaView::renderOpenGL()
     const float average = averageSeconds;
     averageSeconds = average > 0.0f ? average + juce::jmin (1.0f, seconds) * (seconds - average) : seconds;
 
-    const auto values = feed.values();
-    int samples = feed.readAudio (audio.data(), static_cast<int> (audio.size()));
+    juce::ScopedLock reading (feedLock);
+    const auto values = feed->values();
+    int samples = feed->readAudio (audio.data(), static_cast<int> (audio.size()));
     secondsWithoutSound = samples > 0 ? 0.0f : secondsWithoutSound + seconds;
     if (secondsWithoutSound > 0.2f)
     {
@@ -362,7 +378,7 @@ void NebulaView::renderOpenGL()
         samples = juce::jlimit (0, static_cast<int> (audio.size()), juce::roundToInt (seconds * values.sampleRate));
         std::fill_n (audio.begin(), samples, 0.0f);
     }
-    const int started = feed.readGrains (events.data(), static_cast<int> (events.size()));
+    const int started = feed->readGrains (events.data(), static_cast<int> (events.size()));
     std::transform (events.begin(), events.begin() + started, grains.begin(),
                     [] (const GrainEvent& e) { return visual::GrainStart { e.delaySeconds, juce::jlimit (-1.0f, 1.0f, e.pan), e.seconds, e.level, e.isImage }; });
 

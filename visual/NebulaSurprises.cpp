@@ -383,12 +383,14 @@ Stage NebulaRenderer::stage() const
         s.running = true;
         s.controls = heartLeaves (heart->charge * heart->on);
         s.logo = 1.0f;
+        s.heart = heart->isHeld ? heart->charge : 0.0f;
     }
     if (! nova)
         return s;
     const auto& n = *nova;
     const float t = n.burst - dark, returned = smooth (t - 2.3f);
     s.running = true;
+    s.isFromHeart = n.isFromHeart;
     s.exploded = n.burst >= 0.0f;
     s.controls = s.exploded ? returned : 1.0f - smooth ((n.held - 0.06f) / 0.4f);
     s.logo = s.exploded ? returned : 1.0f - smooth ((n.held - 0.55f) / 0.35f);

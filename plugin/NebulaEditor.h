@@ -16,7 +16,8 @@ namespace nebula::ui
 class NebulaEditor final : public juce::AudioProcessorEditor, public KeyboardUser, public MenuWindow, private juce::Timer, private juce::ChangeListener
 {
 public:
-    explicit NebulaEditor (NebulaProcessor&, const juce::File& presetsFolder = PresetLibrary::defaultFolder());
+    // With a view given, the controls lie on that one, which belongs to another window: see Guest.
+    explicit NebulaEditor (NebulaProcessor&, const juce::File& presetsFolder = PresetLibrary::defaultFolder(), NebulaView* shared = nullptr);
     ~NebulaEditor() override;
 
     void paint (juce::Graphics& g) override { g.fillAll (colour::background); }
@@ -83,7 +84,8 @@ private:
     NebulaProcessor& processor;
     juce::SharedResourcePointer<Typefaces> typefaces;
     LfoLinks links { processor };
-    NebulaView nebula;         // not scaled, because it draws at the screen's own resolution. Everything lies on it.
+    const std::unique_ptr<NebulaView> ownView;
+    NebulaView& nebula;        // not scaled, because it draws at the screen's own resolution. Everything lies on it.
     Header header;
     MainView main;
     PresetLibrary library;
@@ -114,6 +116,17 @@ private:
     float nebulaLight = 1.0f;
     bool isHolding = false;   // the logo, long enough
     StarWait starWait;
+    // Another plugin's controls that take the place of these for a while, NebulaGuest.cpp.
+    struct Guest;
+    struct EndGuest { void operator() (Guest*) const; };
+    void followGuest (const visual::Stage&, float seconds);
+    void endGuest();
+    void resizeGuest();
+    bool isSeen() const { return isGuest || isShowing(); }
+    const bool isGuest;
+    bool isAway = false;        // the picture shows another window's controls
+    float presence = 1.0f;      // of the controls, 0 while they are away
+    std::unique_ptr<Guest, EndGuest> guest;
     double lastPresetCheck = 0.0;
     double lastTick = 0.0, lastPicture = 0.0;
 

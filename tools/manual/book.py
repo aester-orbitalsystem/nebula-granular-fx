@@ -120,8 +120,8 @@ page(7, "Start", "Setting a value", "The same moves work on every ring of the pl
 marks = [(1, 50, 0, 28), (2, 454, 0, 30), (3, 620, 0, 34), (4, 686, 0, 34), (5, 837, 0, 34), (6, 958, 0, 28), (7, 430, 330, None)] + [(8 + i, 164 + 168.4 * i, 672, None) for i in range(5)]
 marks += [(13, 38.5, 1000, -22), (14, 120.5, 1000, -68), (15, 516, 1000, -92), (16, 961.5, 1000, -22)]
 page(8, "MAIN", "The MAIN view", "Everything you need to play is on this first view.",
-     plate(main_view(), marks) + key((1, "Logo and name", "Version, updates, help.", 34), (2, "Preset", "All the sounds, by name.", 32), (3, "SAVE", "Keeps your sound as a preset.", 33), (4, "SYNC", "Grains on the song’s grid.", 13),
-         (5, "MAIN, ADV, FX", "The three views.", 14), (6, "Gear", "Size and drawing quality.", 11), (7, "The nebula", "Your sound, drawn as it plays.", 11), ("8–12", "The five rings", "What shapes the grains.", 9),
+     plate(main_view(), marks) + key((1, "Logo and name", "Version, updates, help.", 34), (2, "Preset", "All the presets, by name.", 32), (3, "SAVE", "Keeps your sound as a preset.", 33), (4, "SYNC", "Grains on the song’s grid.", 13),
+         (5, "MAIN, ADV, FX", "The three views.", 14), (6, "Settings", "Size and drawing quality.", 11), (7, "The nebula", "Your sound, drawn as it plays.", 11), ("8–12", "The five rings", "What shapes the grains.", 9),
          (13, "PANIC", "Quiets it all. Settings stay.", 10), (14, "FREEZE", "Stops time for the grains.", 12), (15, "MIX", "Dry sound to processed.", 10), (16, "BYPASS", "Your track, untouched.", 10)))
 
 under = recording() + floor()
@@ -158,12 +158,12 @@ gear = box(1, 1, 190, 226, 6, 1.4) + text(14, 24, "WINDOW SIZE", 11, "start") + 
      + text(14, 138, "NEBULA, 60 FRAMES/S", 11, "start") + f'<rect x="8" y="146" width="174" height="22" rx="4" fill="{S}" fill-opacity=".45"/>' + "".join(text(14, 162 + 24 * i, t, 13, "start", 400) for i, t in enumerate(("Full", "Light", "Off")))
 page(11, "MAIN", "The nebula and the window", "The nebula is not a film. Each grain that starts gives it light, and the sound moves its gas. The left is the past, the right is now.",
      "<p>Without sound the nebula rests, dimmer and slower. It is a light sleeper, and does not like to be rushed.</p>"
-     "<p>Its colours run from blue to violet to pink, most days. And once a sound is good, take your hands off for a moment, stay in MAIN and just look. We made it for that as well.</p>"
+     "<p>Its colours run from blue to violet to pink, most days. And once a sound is good, take your hands off for a moment, stay in MAIN and just look. It is there for that as well.</p>"
      + '<div class="four">' + figure("Small patches", "".join(cloud(x, y, .13) for x, y in ((0, 6), (58, 28), (100, 2), (6, 46), (102, 44))), "SIZE sets how large its shapes are.", 200, 90)
      + figure("A dense drawing", "".join(cloud(-26 + 3.6 * i, -4 + 1.5 * i, .33 - .02 * i) for i in range(8)), "DENSITY, how much gas there is.", 200, 90)
      + figure("A cloud on the left", cloud(-20, 10, .24) + now(192, 8, 82) + arrow(184, 80, 60, 80), "POSITION, how far to the left it gathers.", 200, 90)
      + figure("A torn cloud", "".join(line(f"M{20 + 11 * i} {45 + 22 * sin(i * 2.4):.0f}c8 {-14 + 5 * (i % 4)} 16 {12 - 6 * (i % 3)} 26 {-8 + 5 * (i % 5)}", 1.4, S) for i in range(14)), "TEXTURE, how torn it is.", 200, 90) + "</div>"
-     + f'<div class="beside">{figure("The menu of the gear", gear, "", 192, 228)}<div><h3>The gear</h3><p><b>Window size</b> goes from 75 to 150 %. You can also pull the window’s corner.</p><p><b>Nebula</b> chooses how it is drawn: Full, Light for a modest graphics card, or Off. The sound is the same in all three.</p><p>Both are saved with the project.</p></div></div>')
+     + f'<div class="beside">{figure("The settings menu", gear, "", 192, 228)}<div><h3>Settings</h3><p><b>Window size</b> goes from 75 to 150 %. You can also pull the window’s corner.</p><p><b>Nebula</b> chooses how it is drawn: Full, Light for a modest graphics card, or Off. The sound is the same in all three.</p><p>Both are saved with the project.</p></div></div>')
 
 # --- Time
 def held(): return recording(4, 480, 50, 36, S, 4, 1.4) + now(488, 6, 94) + line("M180 6V94", 2) + "".join(grain(180 + d, 46, 1, 94, 80, fill=.45) for d in (-5, 0, 5))
@@ -189,9 +189,9 @@ page(13, "Time", "SYNC", "One click in the header, and grains start on the song�
 # --- ADV
 page(14, "ADV", "The ADV view", "The same sound as in MAIN, with everything that MAIN keeps simple.",
      plate(adv_view(), [(1, 87, 170, None), (2, 504, 170, None), (3, 87, 546, None), (4, 379, 546, None), (5, 673, 546, None), (6, 38.5, 0, 126), (7, 961.5, 0, 126)])
-     + key((1, "GRAIN ENGINE", "How each grain is made.", 15), (2, "POSITION", "Where grains come from.", 16), (3, "ALGORITHM", "How they behave together.", 18), (4, "MODULATION", "The two LFOs.", 24), (5, "SPATIAL", "Where you hear them.", 17), ("6, 7", "IN and OUT", "The levels.", 17))
+     + key((1, "GRAIN ENGINE", "How each grain is made.", 15), (2, "POSITION", "Where grains come from.", 16), (3, "ALGORITHM", "How they behave together.", 18), (4, "MODULATION", "The two LFOs.", 24), (5, "SPATIAL", "Their place in the stereo field.", 17), ("6, 7", "IN and OUT", "The levels.", 17))
      + "<p>In ADV and FX, one line at the top of the window says what the control under your mouse does.</p>"
-     + note("The gold in the window", "On screen, TEXTURE has a colour of its own, gold. You find it again on SPREAD, JITTER and RANGE: the gold arc shows how much TEXTURE adds to each. Set those three as you like, then play TEXTURE on top."))
+     + note("The gold arc", "TEXTURE, in MAIN, raises three settings of ADV at once: SPREAD, JITTER and RANGE. On each, the gold arc shows what TEXTURE adds to your setting. With TEXTURE at 0, only your settings count."))
 
 def field(spots): return line("M100 78L12 14M100 78L188 14M100 78V8", 1.2, S) + dot(100, 78, 4.5) + "".join(dot(x, y, 6, Y, f' stroke="{I}" stroke-width="1.2"') for x, y in spots) + text(8, 80, "L", 12) + text(192, 80, "R", 12)
 def ways(part):
@@ -220,7 +220,7 @@ def width(a): return dot(100, 78, 4.5) + f'<path d="M100 78L{100 - a} 14H{100 + 
 def lean(a): return dot(100, 78, 4.5) + f'<path d="M100 78L{a - 34} 14H{a + 34}Z" fill="{Y}" fill-opacity=".6" stroke="{I}" stroke-width="1.3"/>' + text(8, 80, "L", 12) + text(192, 80, "R", 12)
 def mono(x): return floor() + f'<path d="M0 45H{x}V12H200V76H{x}V47H0Z" fill="{Y}" fill-opacity=".6" stroke="{I}" stroke-width="1.3"/>'
 def clean(on): return (recording(2, 72, 44, 30, I) + line("M72 8V78", 1.4) if on else "") + floor() + grains(*(range(92, 190, 18) if on else range(20, 190, 18)), w=34)
-page(17, "ADV", "Spatial, IN and OUT", "Where you hear the grains. The first three only work on the processed sound.",
+page(17, "ADV", "Spatial, IN and OUT", "The place of the grains in the stereo field. The first three only work on the processed sound.",
      rows(("WIDTH", reach("width"), "From mono, at 0, to extra wide, at 200 %.", ("A narrow beam", width(8), "Low: mono"), ("A wide beam", width(82), "High: wide")),
           ("PAN", reach("pan"), "Leans the processed sound to one side. The other side folds into it, so nothing is lost.", ("A beam to the left", lean(44), "Left"), ("A beam to the right", lean(156), "Right")),
           ("MONO LOW", reach("monoLow"), "Keeps everything below this frequency in the centre, where bass belongs. It starts at 40 Hz.", ("A thin line at the lows, wide above", mono(40), "Low: only the deepest bass"), ("A thin line far up", mono(120), "High: more in the centre")),
@@ -276,7 +276,7 @@ one, bank = settings["lfo1Shape"], settings["lfo1Bank"]
 names = list(zip(one["choices"], one["choiceHints"])) + list(zip(bank["choices"], bank["choiceHints"]))[1:]
 assert len(names) == len(v), "The bank and its drawings differ"
 shape = lambda i: f'<li>{figure(names[i][0] + ", drawn", values(v[i], 2, 108, 20, 15, 1.6), "", 110, 40)}<b>{names[i][0].upper()}</b><span>{html.escape(names[i][1])}</span></li>'
-page(26, "LFOs", "The bank of shapes", "Click the shape’s name or its drawing to open the bank. It stays open while you try. A double-click chooses one and closes it.",
+page(26, "LFOs", "The LFO bank", "Click the shape’s name or its drawing to open the bank. It stays open while you try. A double-click chooses one and closes it.",
      '<ol class="shapes">' + "".join(shape(i) for i in range(21)) + '<li class="living"><h3>The living ones</h3><p>These never repeat a cycle. Yet the same place in the song always gives the same movement, so your export sounds like what you heard.</p></li>' + "".join(shape(i) for i in range(21, 24)) + "</ol>")
 
 # --- FX
@@ -298,10 +298,12 @@ page(29, "FX", "SIFT, SMEAR and AURORA", "Three effects that work on frequencies
      + f'<section><h3>AURORA</h3><p>Gives each frequency its own place from left to right. Best with headphones.</p><div class="two">{figure("Frequencies in the centre", field(((100, 60), (100, 46), (100, 32), (100, 18))), "Before")}{figure("Highs to the sides, lows in the centre", field(((100, 60), (76, 44), (132, 36), (44, 24), (160, 22))), "After: the lows stay")}</div>'
      + controls(c("WIDTH", "auroraWidth", "How far each one leaves the centre."), c("RATE", "auroraRate", "How fast they travel. At 0 they keep their places.")) + "</section></div>", False)
 teeth = line("M0 160H500", 1.5) + "".join(line(f"M{40 + 58 * i} 160V{160 - 130 * .84 ** i:.0f}", 3) + curve(lambda t, i=i: 160 - 120 * .84 ** i * math.exp(-((t - .5) * 7) ** 2), 12 + 58 * i, 68 + 58 * i, 1.2, S) for i in range(8))
+# From A at 440 Hz, the three lowest notes of each name that are easy to tune to.
+tones = "".join(f'<tr><th scope="row">{n}</th>' + "".join(f"<td>{number(55 * 2 ** (k + s / 12))} Hz</td>" for k in range(3)) + "</tr>" for n, s in zip("ACDEFG", (0, 3, 5, 7, 8, 10)))
 page(30, "FX", "COMB", "Makes the sound ring like a tuned string.",
      big("One frequency and its even multiples, each lower than the last", teeth + text(40, 178, "FREQ", 13), 500, 184, "Tune FREQ to a note of your song, and everything that passes makes it sing.")
      + controls(c("FREQ", "combFreq", "The frequency it rings at."), c("RING", "combRing", "How long it goes on ringing."), c("AMOUNT", "combAmount", "How much of the ringing you hear."))
-     + note("Which number for which note", "A 55, 110 or 220 Hz. C 65.4, 130.8 or 261.6 Hz. D 73.4, 146.8 or 293.7 Hz. E 82.4, 164.8 or 329.6 Hz. F 87.3, 174.6 or 349.2 Hz. G 98, 196 or 392 Hz."), False)
+     + f'<div class="note"><h3>Which number for which note</h3><table class="tones"><tbody>{tones}</tbody></table></div>', False)
 sunk = line("M0 24H500", 1.2, S) + line("M2 14V160M250 14V160M498 14V160", 1.2, S) + curve(lambda t: 24 + 58 * (1 - cos(4 * pi * t)), 2, 498, 2.4) + arrow(125, 30, 125, 132, 1.4) + text(135, 88, "DEPTH", 13, "start") + arrow(250, 170, 494, 170, 1.4) + arrow(494, 170, 254, 170, 1.4) + text(372, 162, "CYCLE", 13)
 page(31, "FX", "SINK", "The pitch sinks slowly, then climbs back, always in time with the song.",
      big("The pitch goes down and up again, twice", sunk, 500, 178, "It is the one effect that follows the tempo with SYNC on or off.")
@@ -316,12 +318,12 @@ browser = box(1, 48, 999, 359) + line("M352 17l-6 6 6 6M648 17l6 6-6 6", 1.8) + 
     + text(24, 166, "FACTORY", 18, "start", 700) + text(24, 226, "ARTIST", 18, "start") + f'<g transform="translate(66 6) scale(1.36 1.28)">{"".join(tag(*t) for t in ((208, 66, "DRUMS"), (282, 70, "GUITAR"), (360, 56, "KEYS"), (424, 72, "VOCALS"), (504, 54, "PADS")))}</g>' \
     + "".join(text(352 + 126 * i, 160, g.upper(), 15, "start") + "".join(text(352 + 126 * i, 194 + 30 * k, p, 16, "start", 400) for k, p in enumerate(ps)) for i, (g, ps) in enumerate(found.items())) \
     + line("M350 270H980", 1.2, S) + text(352, 316, "Turns a few notes into a slow swell", 17, "start", 400)
-page(32, "Presets", "Choosing a sound", "Click the name at the top of the window to open the list. The arrows beside it go from one to the next.",
+page(32, "Presets", "Choosing a preset", "Click the name at the top of the window to open the list. The arrows beside it go from one to the next.",
      plate(f'<svg viewBox="0 0 1000 360" role="img" aria-label="The list of presets, drawn in outline, with numbered parts">{browser}</svg>', [(1, 692, 64, None), (2, 86, 250, None), (4, 146, 445, None), (5, 126, 611, None), (6, 868, 250, None), (7, 666, 861, None)] + [(3, 270, 250, None)])
      + key((1, "Name and arrows", "A dot means that something has moved since you loaded it.", 0), (2, "Init", "Every setting where it starts. The way back from anything.", 0),
            # random: a proposal. Without it, take out this line, its number above and its word and arrow in the drawing.
            (3, "Random", "A new sound at each click, within musical limits. It leaves your levels, MIX, PITCH and SYNC alone. Its arrow takes back the last draw.", 0),
-           (4, "FACTORY", "Ours.", 0), (5, "ARTIST", "Everyone else’s, yours included.", 33), (6, "Tags", "Keep only what suits a source. The arrows then stay among those. A second click shows everything.", 0), (7, "The line below", "What the preset under your mouse does.", 0)))
+           (4, "FACTORY", "The ones that come with Nebula FX.", 0), (5, "ARTIST", "All the others, yours included.", 33), (6, "Tags", "Keep only what suits a source. The arrows then stay among those. A second click shows everything.", 0), (7, "The line below", "What the preset under your mouse does.", 0)))
 form = box(1, 1, 999, 229) + text(24, 34, "SAVE PRESET", 14, "start") + text(24, 62, "NAME", 11, "start") + box(24, 70, 480, 100, 4, 1.4) + text(36, 90, "Grey Morning", 15, "start", 400) + text(520, 62, "ARTIST", 11, "start") + box(520, 70, 976, 100, 4, 1.4, S) + text(532, 90, "You", 15, "start", 400) \
     + text(24, 130, "WORKS BEST ON", 11, "start") + f'<g transform="translate(-60 60)">{"".join(tag(*t) for t in ((208, 66, "DRUMS"), (282, 70, "GUITAR"), (360, 56, "KEYS"), (424, 72, "VOCALS"), (504, 54, "PADS"), (566, 86, "TEXTURES")))}</g>' + text(24, 164, "DESCRIPTION, OPTIONAL", 11, "start") + box(24, 172, 700, 202, 4, 1.4, S) + text(36, 192, "One short line", 14, "start", 400) + box(780, 180, 870, 210, 4, 1.4, S) + text(825, 200, "CANCEL", 12) + box(886, 180, 976, 210, 4, 1.8) + text(931, 200, "SAVE", 12)
 page(33, "Presets", "Saving and sharing yours", "SAVE, in MAIN, keeps the sound you hear under a name.",
@@ -340,17 +342,17 @@ page(34, "Reference", "Behind the logo", "The logo and the name open a small pan
                 ("Copy these details", "", "Copies what the panel shows, for a message to someone who helps you."),
                 ("Look for new versions", "", "At most once a day, Nebula FX asks GitHub whether a newer version is out. If so, a star twinkles beside its name, and a line here opens the download page. It installs nothing. The request says nothing about you, but GitHub sees your IP address. Clear the box and Nebula FX never goes online.")))
 page(35, "Reference", "If something is off", "", '<dl class="help">' + "".join(f"<div><dt>{q}</dt><dd>{a}</dd></div>\n" for q, a in (
-     ("I hear nothing", "Look at BYPASS, IN and OUT first. If FREEZE is on, it may have frozen a silence: release it. With SIFT on, a high AMOUNT lets very little through. Init brings a sound back for sure."),
+     ("No sound", "Look at BYPASS, IN and OUT first. If FREEZE is on, it may have frozen a silence: release it. With SIFT on, a high AMOUNT lets very little through. Init brings a sound back for sure."),
      ("It got loud, or it won’t stop", "PANIC, at the bottom left. Then lower MEMORY."),
      ("The sound comes late", "POSITION is a delay: bring it to 0. PITCH away from 0 adds up to 92 ms, and TIDE up to 96 ms when POSITION is lower than that."),
      ("A knob does nothing", "LENGTH only works with LOOP BAR, PLAY only in SYNC, RETURN only with STRETCH above 0. An effect’s knobs wait for its switch."),
-     ("The nebula’s place is empty", "It needs a graphics card with OpenGL 3.2. Check that the gear’s menu is not on Off, and update your graphics driver. The sound works without it."),
-     ("My computer struggles", "If it is the picture, choose Light in the gear’s menu. If it is the sound, lower DENSITY, or use larger audio buffers in your DAW."),
-     ("Will my projects sound the same in the next version?", "We try hard, but this is still an alpha. Render the tracks you want to keep as they are."),
-     ("Something else", '<a class="link" href="https://aester-orbitalsystem.github.io/nebula-feedback/#problem">Tell us</a>. No account needed, in English or French.'))) + "</dl>")
+     ("The nebula’s place is empty", "It needs a graphics card with OpenGL 3.2. Check that the settings menu is not on Off, and update your graphics driver. The sound works without it."),
+     ("The computer struggles", "If it is the picture, choose Light in the settings menu. If it is the sound, lower DENSITY, or use larger audio buffers in your DAW."),
+     ("Will projects sound the same in the next version?", "That is the aim, but this is still an alpha. Render the tracks you want to keep as they are."),
+     ("Something else", '<a class="link" href="https://aester-orbitalsystem.github.io/nebula-feedback/#problem">Report it</a>. No account needed, in English or French.'))) + "</dl>")
 page(36, "Reference", "The keyboard in FL Studio", "A click in a plugin gives it the keyboard, and Space no longer starts the song. One option hands FL Studio the keys that Nebula FX does not use.",
      '<ol class="shots">' + "".join(f'<li><p><span class="n">{i}</span>{t}</p><img src="img/fl-studio-{i}.png" width="{w}" height="{h}" alt="{a}" loading="lazy"></li>' for i, t, w, h, a in (
-         (1, "Click FL Studio’s own gear, at the top left of the window’s frame. It is not Nebula’s gear, which is at the top right.", 422, 80, "FL Studio's gear, at the left of the name Nebula in the window's frame"),
+         (1, "Click FL Studio’s own gear, at the top left of the window’s frame. It is not the settings icon of Nebula, which is at the top right.", 422, 80, "FL Studio's gear, at the left of the name Nebula in the window's frame"),
          (2, "Click the plug with a gear, in the bar that appears.", 422, 69, "The icon of a plug with a gear, the second one in the bar"),
          (3, "Open Troubleshooting, then switch on “Allow FL Studio to process keyboard presses when the keyboard focus option is on”.", 555, 295, "The Troubleshooting tab, with the option at the bottom of the list"))) + "</ol>")
 
@@ -386,8 +388,8 @@ for n, tables in groups.items():
          f'<table class="all"><thead><tr><th scope="col">Name</th><th scope="col"><span>Range</span><small>Starts at</small></th><th scope="col"><span>In SYNC</span><small>Starts at</small></th><th scope="col">LFO</th></tr></thead>{body}</table>' + ("<p class='quiet'>Target only serves projects from alpha 1, where an LFO moved a single control.</p>" if n == 40 else ""), n == 37)
 if missing := settings.keys() - seen: sys.exit(f"Give these settings a place in tools/manual/book.py: {', '.join(sorted(missing))}")
 
-index = {"AFTERIMAGE": 23, "Algorithms": 18, "AURORA": 29, "Bank of shapes": 26, "BLOOM": 21, "BLUR": 23, "BRIGHT": 28, "BYPASS": 10, "CHAOS": 26, "CLEAN LOW": 17, "COMB": 30, "CYCLE": 31, "DENSITY": 9, "DEPTH, LFO": 25, "DEPTH, SINK": 31, "DIFFUSE": 21, "DRIFT": 19,
-         "EXPOSE": 23, "FFT": 29, "FL Studio": 36, "FLARE": 25, "FLOAT": 26, "FLOW": 22, "FREEZE": 12, "FREQ": 30, "GAP": 20, "Gear": 11, "GLOW": 21, "Grain": 6, "HALO": 21, "HOLD": 12, "IN": 17, "Init": 32, "Installing": 4, "JITTER": 15, "Keyboard": 7, "LEAN": 25, "LEAPS": 26,
+index = {"AFTERIMAGE": 23, "Algorithms": 18, "AURORA": 29, "LFO bank": 26, "BLOOM": 21, "BLUR": 23, "BRIGHT": 28, "BYPASS": 10, "CHAOS": 26, "CLEAN LOW": 17, "COMB": 30, "CYCLE": 31, "DENSITY": 9, "DEPTH, LFO": 25, "DEPTH, SINK": 31, "DIFFUSE": 21, "DRIFT": 19,
+         "EXPOSE": 23, "FFT": 29, "FL Studio": 36, "FLARE": 25, "FLOAT": 26, "FLOW": 22, "FREEZE": 12, "FREQ": 30, "GAP": 20, "Settings": 11, "GLOW": 21, "Grain": 6, "HALO": 21, "HOLD": 12, "IN": 17, "Init": 32, "Installing": 4, "JITTER": 15, "Keyboard": 7, "LEAN": 25, "LEAPS": 26,
          "LENGTH, FREEZE": 12, "LENGTH, SMEAR": 29, "LFO": 24, "LINGER": 23, "Links": 24, "LOOP BAR": 12, "MATTER": 28, "MEMORY": 16, "MIX": 10, "MONO LOW": 17, "NOTES": 28, "ORBIT": 20, "OUT": 17, "PAN": 17, "PANIC": 10, "PITCH": 9, "PLAY": 20, "POSITION": 9, "Presets": 32,
          "RADIUS": 20, "Random": 32, "RANGE": 16, "RATE, LFO": 25, "REACH": 19, "RECAST": 28, "RESONANCE": 20, "RETURN": 16, "REVERSE": 15, "RING": 30, "ROAM": 16, "Sharing": 33, "SHAPE": 15, "SIFT": 29, "SINK": 31, "SIZE": 9, "SMEAR": 29, "SMOOTH": 25, "SPREAD": 15,
          "START, FREEZE": 12, "START, LFO": 25, "STRETCH": 16, "SWELL": 22, "SYNC": 13, "TAIL": 31, "Tags": 32, "TEXTURE": 9, "TIDE": 22, "TILT": 29, "TINT": 21, "Typing a value": 7, "Updates": 34, "WANDER": 19, "WAVES": 22, "WIDTH, AURORA": 29, "WIDTH, SPATIAL": 17, "Window size": 11,
@@ -404,7 +406,7 @@ switcher = '<p class="choices" hidden><button type="button" class="language">Fra
 first = f'''<section class="page cover left" id="cover">
 {switcher}
 <h1>Nebula FX</h1>
-<p class="what">The manual</p>
+<p class="what">Manual</p>
 {cover()}
 <p class="maker"><b>AESTER</b> from <b>ORBITAL SYSTEM</b><br>Version {version}</p>
 </section>
@@ -426,11 +428,12 @@ in_french, missing, unused = translate(english.replace(index_of({}), index_of(fr
 if missing: sys.exit("Translate these in tools/manual/fr.txt:\n" + "\n".join(missing))
 if unused: print("No longer in the manual, take out of fr.txt:", *unused, sep="\n")
 in_french = re.sub(r'(id="|href="#)(p\d|cover|contents)', r"\1fr-\2", in_french).replace(">Français</button>", ">English</button>").replace("Dark pages", "Pages sombres").replace("Light pages", "Pages claires")
+in_french = re.sub(r'(<th scope="row">)([A-G])(?=</th>)', lambda m: m[1] + dict(A="La", C="Do", D="Ré", E="Mi", F="Fa", G="Sol")[m[2]], in_french)
 (root / "docs/manual/index.html").write_text(f'''<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>The Nebula FX manual</title>
+<title>Nebula FX manual</title>
 <meta name="description" content="Every control of Nebula FX, explained page by page with drawings.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; img-src 'self' file: data:; font-src 'self' file:; style-src 'self' file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">

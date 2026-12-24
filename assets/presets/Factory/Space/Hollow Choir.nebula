@@ -1,0 +1,38 @@
+{
+  "nebulaPreset": 1,
+  "name": "Hollow Choir",
+  "tags": ["GUITAR", "KEYS", "VOCALS"],
+  "description": "A soft organ answers from the back of the room",
+  "values": {
+    "monoLow": 40,
+    "texture": 0,
+    "mix": 100,
+    "size": 300,
+    "density": 14,
+    "position": 250,
+    "shape": -40,
+    "recastOn": true,
+    "recastMatter": "ORGAN",
+    "recastAmount": 80,
+    "recastNotes": 4,
+    "recastBright": 30,
+    "smearOn": true,
+    "smearAmount": 55,
+    "smearLength": 1600,
+    "algorithm": "Halo",
+    "haloGlow": 52,
+    "haloDiffuse": 14,
+    "haloBloom": 3500,
+    "haloTint": -10,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Breath",
+    "lfo1Rate": 0.1,
+    "outLevel": -0.6
+  },
+  "connections": {
+    "lfo1": {
+      "recastBright": 25,
+      "haloGlow": 12
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "nebulaPreset": 1,
+  "name": "Loose Wires",
+  "tags": ["DRUMS", "GUITAR"],
+  "description": "A metal string that jumps from note to note",
+  "values": {
+    "monoLow": 40,
+    "texture": 0,
+    "mix": 100,
+    "size": 60,
+    "density": 8,
+    "position": 20,
+    "spread": 40,
+    "combOn": true,
+    "combFreq": 180,
+    "combAmount": 55,
+    "combRing": 350,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Leaps",
+    "lfo1Rate": 1.6,
+    "lfo1Wild": 100,
+    "lfo2Depth": 100,
+    "lfo2Bank": "Bounce",
+    "lfo2Rate": 0.4,
+    "outLevel": -4.1
+  },
+  "connections": {
+    "lfo1": {
+      "combFreq": 80
+    },
+    "lfo2": {
+      "combRing": 50,
+      "pan": 30
+    }
+  }
+}

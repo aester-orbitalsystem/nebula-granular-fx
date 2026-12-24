@@ -1,0 +1,31 @@
+{
+  "nebulaPreset": 1,
+  "name": "Saw Engine",
+  "tags": ["GUITAR", "KEYS"],
+  "description": "Your chords as a pulsing saw synth",
+  "values": {
+    "monoLow": 40,
+    "texture": 0,
+    "mix": 100,
+    "sync": true,
+    "sizeNote": "1/16",
+    "densityNote": "1/16",
+    "positionNote": "1/16",
+    "shape": 20,
+    "recastOn": true,
+    "recastMatter": "SAW",
+    "recastAmount": 100,
+    "recastNotes": 6,
+    "recastBright": 60,
+    "lfo1Depth": 100,
+    "lfo1Bank": "3-3-2",
+    "lfo1RateNote": "1 BAR",
+    "outLevel": 2.8
+  },
+  "connections": {
+    "lfo1": {
+      "recastBright": 30,
+      "width": 40
+    }
+  }
+}

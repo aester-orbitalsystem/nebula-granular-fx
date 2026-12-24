@@ -1,0 +1,30 @@
+{
+  "nebulaPreset": 1,
+  "name": "Iron Horse",
+  "tags": ["DRUMS"],
+  "description": "A galloping string tuned under the beat",
+  "values": {
+    "monoLow": 40,
+    "texture": 0,
+    "mix": 100,
+    "sync": true,
+    "sizeNote": "1/16",
+    "densityNote": "1/16",
+    "positionNote": "0",
+    "shape": 40,
+    "combOn": true,
+    "combFreq": 55,
+    "combAmount": 60,
+    "combRingNote": "1/8",
+    "lfo1Depth": 100,
+    "lfo1Bank": "Gallop",
+    "lfo1RateNote": "1/2",
+    "outLevel": -0.6
+  },
+  "connections": {
+    "lfo1": {
+      "combAmount": 35,
+      "size": 50
+    }
+  }
+}

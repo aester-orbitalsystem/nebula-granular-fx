@@ -15,12 +15,12 @@
     "texture": 30,
     "mix": 100,
     "stretch": 70,
-    "stretchTime": 8000,
+    "stretchTime": 4000,
     "algorithm": "Drift",
-    "driftReach": 2600,
+    "driftReach": 1200,
     "driftRate": 0.07,
     "driftWander": 60,
     "driftReverse": true,
-    "outLevel": -0.4
+    "outLevel": -1.7
   }
 }

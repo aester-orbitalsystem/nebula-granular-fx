@@ -13,7 +13,7 @@
 - **SYNC**: grains, movements and LFOs lock to the tempo and the bar.
 - **FREEZE**: holds an instant, or loops from a beat to four bars, starting right away or on the beat.
 - **A nebula drawn live** from the sound and the grains themselves.
-- **40 presets**, and a folder for your own.
+- **55 presets**, and a folder for your own.
 
 ![Nebula's MAIN view](docs/images/main.png)
 

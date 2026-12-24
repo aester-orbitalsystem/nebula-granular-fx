@@ -1,0 +1,53 @@
+{
+  "nebulaPreset": 1,
+  "name": "Quasar",
+  "tags": ["DRUMS", "KEYS"],
+  "description": "Chaos drives the effects, one jump at a time",
+  "values": {
+    "monoLow": 40,
+    "texture": 0,
+    "mix": 100,
+    "size": 50,
+    "density": 8,
+    "position": 80,
+    "range": 300,
+    "spread": 80,
+    "siftOn": true,
+    "siftAmount": 50,
+    "siftTilt": 20,
+    "siftSize": "512",
+    "combOn": true,
+    "combFreq": 440,
+    "combAmount": 40,
+    "combRing": 200,
+    "recastOn": true,
+    "recastMatter": "SAW",
+    "recastAmount": 50,
+    "recastNotes": 4,
+    "recastBright": 70,
+    "auroraOn": true,
+    "auroraWidth": 100,
+    "auroraRate": 70,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Leaps",
+    "lfo1Rate": 2.5,
+    "lfo1Wild": 100,
+    "lfo2Depth": 100,
+    "lfo2Bank": "Chaos",
+    "lfo2Rate": 0.6,
+    "inLevel": -3,
+    "outLevel": -0.7
+  },
+  "connections": {
+    "lfo1": {
+      "combFreq": 90,
+      "siftAmount": 30,
+      "recastNotes": 40
+    },
+    "lfo2": {
+      "recastAmount": 50,
+      "position": 80,
+      "size": 60
+    }
+  }
+}

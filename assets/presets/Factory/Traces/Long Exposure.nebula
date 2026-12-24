@@ -4,10 +4,6 @@
   "tags": ["GUITAR", "PADS", "TEXTURES"],
   "description": "Images that pile up into a blur",
   "values": {
-    "lfo1Target": "Blur",
-    "lfo1Shape": "Sine",
-    "lfo1Depth": 25,
-    "lfo1Rate": 0.04,
     "size": 250,
     "density": 14,
     "position": 200,
@@ -21,6 +17,19 @@
     "afterBlur": 35,
     "width": 130,
     "monoLow": 120,
-    "outLevel": -4.1
+    "outLevel": -3.2,
+    "smearOn": true,
+    "smearAmount": 65,
+    "smearLength": 3200,
+    "inLevel": -6,
+    "lfo1Depth": 100,
+    "lfo1Rate": 0.04,
+    "lfo1Shape": "Sine"
+  },
+  "connections": {
+    "lfo1": {
+      "afterBlur": 25,
+      "smearAmount": 20
+    }
   }
 }

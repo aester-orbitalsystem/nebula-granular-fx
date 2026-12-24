@@ -2,13 +2,9 @@
   "nebulaPreset": 1,
   "name": "Yesterday",
   "tags": ["GUITAR", "VOCALS"],
-  "description": "What you played a few seconds ago",
+  "description": "What you played seconds ago, as pure tones",
   "values": {
     "monoLow": 40,
-    "lfo1Target": "Position",
-    "lfo1Shape": "Sine",
-    "lfo1Depth": 20,
-    "lfo1Rate": 0.03,
     "size": 700,
     "density": 10,
     "position": 2600,
@@ -18,6 +14,20 @@
     "range": 1200,
     "roam": 60,
     "spread": 35,
-    "outLevel": -1.8
+    "outLevel": -1.7,
+    "recastOn": true,
+    "recastMatter": "SINE",
+    "recastAmount": 70,
+    "recastNotes": 6,
+    "recastBright": 45,
+    "lfo1Depth": 100,
+    "lfo1Rate": 0.03,
+    "lfo1Shape": "Sine"
+  },
+  "connections": {
+    "lfo1": {
+      "position": 20,
+      "recastAmount": 25
+    }
   }
 }

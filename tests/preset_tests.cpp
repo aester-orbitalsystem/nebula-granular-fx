@@ -305,7 +305,7 @@ TEST_CASE ("every built-in preset names real parameters with values they accept,
 {
     const TemporaryFolder temporary;
     const PresetLibrary library { temporary.presets };
-    CHECK (library.presets().size() >= 30);
+    CHECK (library.presets().size() >= 55);
     std::set<juce::String> names;
     for (const auto& preset : library.presets())
     {
@@ -522,6 +522,45 @@ TEST_CASE ("SAVE writes what is heard, warns before it replaces, and shows the f
     w.click ("save");
     CHECK (name.getText().isEmpty());
     CHECK (artist.getText() == "oka");
+}
+
+TEST_CASE ("a preset from before tags gets them from SAVE, without a change to its sound")
+{
+    PresetWindow w;
+    const auto file = w.temporary.presets.getChildFile ("Artist/Mina/Old Friend.nebula");
+    REQUIRE (file.getParentDirectory().createDirectory().wasOk());
+    // As alpha 3 wrote them, but with neither TEXTURE nor MONO LOW, whose defaults have changed since.
+    file.replaceWithText (R"({"nebulaPreset": 1, "name": "Old Friend", "artist": "Mina", "values": {"size": 333, "mix": 80, "outLevel": -3.5,
+        "siftOn": true, "siftAmount": 61, "lfo1Target": "Position", "lfo1Shape": "Triangle", "lfo1Depth": 40}, "connections": {"lfo2": {"siftTilt": 35}}})");
+    w.click ("presets");
+    w.click ("preset:Mina");
+    w.click ("preset:Old Friend");
+    CHECK (w.processor.preset().tags.isEmpty());
+    CHECK_FALSE (w.processor.differsFrom (w.processor.preset()));
+    CHECK (shown (w.processor, nebula::id::texture) == "25");
+    CHECK (shown (w.processor, nebula::id::monoLow) == "Off");
+    std::vector<float> before;
+    for (auto* parameter : w.processor.getParameters())
+        before.push_back (parameter->getValue());
+    const auto moved = w.processor.lfoAmounts();
+
+    w.click ("save");
+    CHECK (w.get<juce::TextEditor> ("presetName").getText() == "Old Friend");
+    CHECK (w.get<juce::TextEditor> ("presetArtist").getText() == "Mina");
+    w.get<juce::Button> ("mark:VOCALS").setToggleState (true, juce::dontSendNotification);
+    w.get<juce::TextEditor> ("presetDescription").setText ("Soft and close", true);
+    CHECK (w.get<juce::Button> ("confirmSave").getButtonText() == "REPLACE");
+    w.click ("confirmSave");
+
+    const auto written = Preset::fromJson (file.loadFileAsString());
+    REQUIRE (written.has_value());
+    CHECK (written->tags == juce::StringArray { "VOCALS" });
+    CHECK (written->description == "Soft and close");
+    NebulaProcessor other;
+    other.loadPreset (*written);
+    for (int i = 0; i < other.getParameters().size(); ++i)
+        CHECK (other.getParameters()[i]->getValue() == doctest::Approx (before[static_cast<std::size_t> (i)]).epsilon (0.001));
+    CHECK (other.lfoAmounts().isCloseTo (moved));
 }
 
 TEST_CASE ("a new Nebula is on Init, and a project keeps its own settings and name")

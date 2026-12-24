@@ -2,7 +2,7 @@
   "nebulaPreset": 1,
   "name": "Lit From Behind",
   "tags": ["KEYS", "VOCALS"],
-  "description": "Keeps the voice clear, with light behind it",
+  "description": "A bright halo that lifts the voice",
   "values": {
     "monoLow": 40,
     "lfo1Target": "Glow",

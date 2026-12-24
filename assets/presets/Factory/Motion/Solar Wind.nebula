@@ -2,13 +2,9 @@
   "nebulaPreset": 1,
   "name": "Solar Wind",
   "tags": ["GUITAR", "KEYS", "PADS"],
-  "description": "A wave that sweeps from lows to highs",
+  "description": "A wave that sweeps lows and highs across the space",
   "values": {
     "monoLow": 40,
-    "lfo1Target": "Waves",
-    "lfo1Shape": "Sine",
-    "lfo1Depth": 40,
-    "lfo1Rate": 0.06,
     "size": 140,
     "density": 16,
     "position": 150,
@@ -20,6 +16,22 @@
     "tideSwell": 70,
     "tideWaves": 2.5,
     "width": 130,
-    "outLevel": -3.2
+    "outLevel": -3.2,
+    "siftOn": true,
+    "siftAmount": 50,
+    "siftTilt": 0,
+    "siftSize": "2048",
+    "auroraOn": true,
+    "auroraWidth": 60,
+    "auroraRate": 45,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Float",
+    "lfo1Rate": 0.12
+  },
+  "connections": {
+    "lfo1": {
+      "siftTilt": 50,
+      "tideWaves": 40
+    }
   }
 }

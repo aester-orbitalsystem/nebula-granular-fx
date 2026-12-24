@@ -2,22 +2,35 @@
   "nebulaPreset": 1,
   "name": "Tidal Triplets",
   "tags": ["DRUMS", "KEYS"],
-  "description": "Rolling triplets over a straight beat",
+  "description": "Rolling, ringing triplets over a straight beat",
   "values": {
     "monoLow": 40,
     "sync": true,
-    "sizeNote": "1/8T",
+    "sizeNote": "1/16T",
     "densityNote": "1/8T",
-    "positionNote": "1/8",
+    "positionNote": "0",
     "texture": 0,
     "mix": 100,
-    "shape": 30,
+    "shape": 45,
     "spread": 30,
     "algorithm": "Tide",
-    "tideFlowNote": "1/8",
+    "tideFlowNote": "1/16",
     "tideRateNote": "1 BAR",
-    "tideSwell": 85,
+    "tideSwell": 100,
     "tideWaves": 3,
-    "outLevel": 1.7
+    "outLevel": 2.9,
+    "combOn": true,
+    "combFreq": 110,
+    "combAmount": 38,
+    "combRingNote": "1/8",
+    "lfo1Depth": 100,
+    "lfo1Bank": "Ripple",
+    "lfo1RateNote": "1 BAR"
+  },
+  "connections": {
+    "lfo1": {
+      "combAmount": 25,
+      "pan": 20
+    }
   }
 }

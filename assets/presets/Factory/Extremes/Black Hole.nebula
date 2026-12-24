@@ -1,0 +1,38 @@
+{
+  "nebulaPreset": 1,
+  "name": "Black Hole",
+  "tags": ["GUITAR", "PADS", "TEXTURES"],
+  "description": "Everything falls an octave, then climbs back out",
+  "values": {
+    "monoLow": 120,
+    "texture": 0,
+    "mix": 100,
+    "size": 700,
+    "density": 24,
+    "position": 400,
+    "spread": 30,
+    "sinkOn": true,
+    "sinkCycle": "8 BARS",
+    "sinkDepth": 12,
+    "sinkTail": 14000,
+    "smearOn": true,
+    "smearAmount": 70,
+    "smearLength": 2500,
+    "algorithm": "Halo",
+    "haloGlow": 70,
+    "haloDiffuse": 45,
+    "haloBloom": 10000,
+    "haloTint": -30,
+    "width": 140,
+    "lfo1Depth": 100,
+    "lfo1Bank": "Eclipse",
+    "lfo1Rate": 0.06,
+    "outLevel": -2.5
+  },
+  "connections": {
+    "lfo1": {
+      "haloTint": -30,
+      "width": 40
+    }
+  }
+}

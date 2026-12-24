@@ -1,0 +1,175 @@
+"""The drawings of the manual: lines, and one shade of grey for the grains. Everything is SVG, in the shades of the page."""
+import math
+
+I, S, P, Y = "var(--ink)", "var(--soft)", "var(--paper)", "var(--grain)"
+W, H, B = 200, 84, 46   # a small figure, and the line its recording lies on
+pi, sin, cos = math.pi, math.sin, math.cos
+
+
+def line(d, width=1.5, colour=I, extra=""): return f'<path d="{d}" fill="none" stroke="{colour}" stroke-width="{width}"{extra}/>'
+def dot(x, y, r, colour=I, extra=""): return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{colour}"{extra}/>'
+def text(x, y, t, size=12, anchor="middle", weight=500, colour=I):
+    return f'<text x="{x}" y="{y}" font-size="{size}" text-anchor="{anchor}" font-weight="{weight}" fill="{colour}">{t}</text>'
+def through(points, width=1.8, colour=I, extra=""):
+    return line("M" + " ".join(f"{x:.1f} {y:.1f}" for x, y in points), width, colour, extra + ' stroke-linejoin="round"')
+def curve(f, x0=0, x1=W, width=1.8, colour=I, steps=200, extra=""):
+    return through([(x0 + (x1 - x0) * i / steps, f(i / steps)) for i in range(steps + 1)], width, colour, extra)
+def values(v, x0=2, x1=198, y=42, tall=28, width=1.8, colour=I):
+    return through([(x0 + (x1 - x0) * i / (len(v) - 1), y - tall * a) for i, a in enumerate(v)], width, colour)
+def arrow(x0, y0, x1, y1, width=1.5, colour=I, size=6):
+    a = math.atan2(y1 - y0, x1 - x0)
+    ends = "".join(f"M{x1 - size * cos(a + t):.1f} {y1 - size * sin(a + t):.1f}L{x1} {y1}" for t in (.7, -.7))
+    return line(f"M{x0} {y0}L{x1} {y1}{ends}", width, colour)
+
+
+# The recording, and the grains cut from it.
+def wave(x):
+    strength = .25 + .75 * abs(sin(x * .045 + .4)) ** 1.5 * (.6 + .4 * sin(x * .013 + 1))
+    return max(.08, strength * abs(sin(x * .71) * .55 + sin(x * .29 + 1) * .45))
+def recording(x0=2, x1=W, y=B, tall=26, colour=S, step=3, width=1.2):
+    return line("".join(f"M{x} {y - wave(x) * tall:.1f}V{y + wave(x) * tall:.1f}" for x in range(x0, x1, step)), width, colour)
+def grain(x, w, h=1, floor=B + 30, tall=64, lean=0, fill=.75):
+    top, a = floor - tall * h, w / 2
+    peak = x + lean * a * .8
+    d = f"M{x - a:.1f} {floor}C{x - a * .45:.1f} {floor} {(x - a + peak) / 2:.1f} {top:.1f} {peak:.1f} {top:.1f}S{x + a * .45:.1f} {floor} {x + a:.1f} {floor}"
+    return f'<path d="{d}Z" fill="{Y}" fill-opacity="{fill}"/>' + line(d, 1.2)
+def floor(y=B + 30, x0=0, x1=W): return line(f"M{x0} {y}H{x1}", 1.5)
+def now(x=192, y0=6, y1=B + 30): return line(f"M{x} {y0}V{y1}", 2)
+def grains(*places, w=34, **how): return "".join(grain(x, w, **how) for x in places)
+
+def figure(label, body, caption="", w=W, h=H):
+    said = f"<figcaption>{caption}</figcaption>" if caption else ""
+    return f'<figure><svg viewBox="0 0 {w} {h}" role="img" aria-label="{label}">{body}</svg>{said}</figure>'
+
+# A ring of the plugin: 270 degrees, from the lower left.
+def dial(x, y, part, r=36, width=5, middle=False, mark=""):
+    at = lambda t, q=r: f"{x + q * sin((t - .5) * 1.5 * pi):.1f} {y - q * cos((t - .5) * 1.5 * pi):.1f}"
+    a, b = sorted((.5, part)) if middle else (0, part)
+    arc = line(f"M{at(a)}A{r} {r} 0 {int((b - a) * 1.5 > 1)} 1 {at(b)}", width) if b > a else ""
+    return line(f"M{at(0)}A{r} {r} 0 1 1 {at(1)}", width, S) + arc + (text(x, y + r * .13, mark, r * .38) if mark else "")
+def slider(x0, x1, y, part, width=6): return line(f"M{x0} {y}H{x1}", width, S) + line(f"M{x0} {y}H{x0 + (x1 - x0) * part}", width)
+def button(x, y, kind, size=33):
+    r = f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="5" fill="none" stroke="{I}" stroke-width="1.6"/>'
+    cx, cy, u = x + size / 2, y + size / 2, size / 33
+    if kind == "panic": return r + line(f"M{cx} {cy - 9 * u}v{10 * u}M{cx} {cy + 7 * u}v.5", 1.8 * u, I, ' stroke-linecap="round"')
+    if kind == "freeze": return r + line("".join(f"M{cx - 9 * u * cos(t):.1f} {cy - 9 * u * sin(t):.1f}L{cx + 9 * u * cos(t):.1f} {cy + 9 * u * sin(t):.1f}" for t in (pi / 2, pi / 6, -pi / 6)), 1.5 * u)
+    return r + line(f"M{cx} {cy - 9 * u}v{8 * u}M{cx - 5.5 * u} {cy - 5 * u}a{8 * u} {8 * u} 0 1 0 {11 * u} 0", 1.6 * u)
+def box(x, y, x1, y1, r=7, width=1.4, colour=I): return f'<rect x="{x}" y="{y}" width="{x1 - x}" height="{y1 - y}" rx="{r}" fill="none" stroke="{colour}" stroke-width="{width}"/>'
+def menu(x, y, w, t, size=11): return box(x, y, x + w, y + 22, 4, 1.1, S) + text(x + 9, y + 15, t, size, "start") + line(f"M{x + w - 17} {y + 9}l4 4 4-4", 1.2)
+def switch(x, y, on):
+    return (f'<rect x="{x}" y="{y}" width="26" height="14" rx="7" fill="{I if on else "none"}" stroke="{I}" stroke-width="1.2"/>' + dot(x + (19 if on else 7), y + 7, 4, P if on else I))
+
+LOGO = "M27 46C12 53 0 51 5 41 12 27 47 9 72 8 89 8 88 17 70 28"
+STAR = "M0-13C.6-4.5 1.6-2.4 11-1 1.6 0 .4 2.4-1.5 15-2.1 2.6-3.4.6-13 .6-3.8-1.2-2-3.6 0-13Z"
+
+# The plugin's window, 1000 x 500.
+def window(tab, inside, label):
+    w = box(1, 1, 999, 499)
+    w += line("M157 12V42M730 16V37M930 16V37", 1.4, S)
+    w += f'<g transform="translate(30 12) scale(.42)">{line(LOGO, 3.6)}<path transform="translate(46 28) scale(1.15)" d="{STAR}" fill="{I}"/></g>'
+    w += text(77, 24, "ORBITAL", 12, "start") + text(77, 38, "SYSTEM", 12, "start")
+    w += f'<text x="180" y="35" font-size="26" font-family="Gilda Display" fill="{I}">Nebula</text>' + line("M271 26l5 5 5-5", 1.6)
+    if tab == "MAIN": w += line("M332 21l-5 5 5 5M574 21l5 5-5 5", 1.6) + text(454, 31, "Init", 15) + text(620, 31, "SAVE", 13)
+    w += text(686, 31, "SYNC", 13)
+    for x, t in ((772, "MAIN"), (837, "ADV"), (895, "FX")):
+        w += text(x, 31, t, 13) + (line(f"M{x - 25} 40H{x + 25}", 1.6) if t == tab else "")
+    w += f'<circle cx="958" cy="26" r="6" fill="none" stroke="{I}" stroke-width="1.6"/>' + line("M958 16v3M958 33v3M948 26h3M965 26h3M951 19l2 2M963 31l2 2M965 19l-2 2M953 31l-2 2", 1.6)
+    w += button(22, 429, "panic") + text(38.5, 480, "PANIC") + button(945, 429, "bypass") + text(961.5, 480, "BYPASS")
+    if tab != "MAIN":
+        for x, t in ((38.5, "IN"), (961.5, "OUT")): w += line(f"M{x} 70V390", 6, S) + line(f"M{x} 170V390", 6) + text(x, 418, t)
+    return f'<svg viewBox="0 0 1000 500" role="img" aria-label="{label}">{w}{inside}</svg>'
+
+def cloud(dx=0, dy=0, size=1):
+    stroke = 1.6 if size > .5 else 1.3 / size
+    return (f'<g transform="translate({dx} {dy}) scale({size})">'
+            + line("M150 92C230 58 300 98 400 88S560 118 620 104 740 128 700 172 640 246 560 238 440 262 370 232 250 220 210 172 96 124 150 92Z", stroke, S)
+            + line("M250 118C320 92 380 128 450 122S580 144 590 170 520 212 460 202 350 208 310 172 208 142 250 118Z", stroke, S) + "</g>")
+
+def main_view():
+    x = lambda i: 164 + 168.4 * i
+    w = cloud() + "".join(dial(x(i), 336, v) + text(x(i), 399, t, 13) for i, (v, t) in enumerate(((.47, "SIZE"), (.5, "DENSITY"), (.37, "POSITION"), (.5, "PITCH"), (.28, "TEXTURE"))))
+    w += button(104, 429, "freeze") + text(148, 451, "FREEZE", 13, "start") + slider(216, 820, 446, .5) + text(884, 451, "MIX", 13)
+    return window("MAIN", w, "The MAIN view, drawn in outline, with sixteen numbered parts")
+
+def small_dials(x0, x1, y, *named, r=23):
+    step = (x1 - x0) / len(named)
+    return "".join(dial(x0 + step * (i + .5), y, v, r, 4) + text(round(x0 + step * (i + .5), 1), y + r + 18, t, 10.5) for i, (t, v) in enumerate(named))
+
+def adv_view():
+    panels = ((67, 64, 474, 241, "GRAIN ENGINE"), (484, 64, 936, 241, "POSITION"), (67, 252, 348, 479, "ALGORITHM"), (359, 252, 642, 479, "MODULATION"), (653, 252, 936, 479, "SPATIAL"))
+    w = "".join(box(a, b, c, d) + text(a + 52, b + 25, t, 12, "start") for a, b, c, d, t in panels)
+    w += grain(330, 90, 1, 138, 52)
+    w += small_dials(80, 461, 180, ("SHAPE", .5), ("SIZE", .47), ("DENSITY", .5), ("SPREAD", 0), ("JITTER", 0), ("REVERSE", 0))
+    w += menu(505, 104, 92, "HOLD") + menu(605, 104, 68, "FREE") + menu(681, 104, 74, "1 BAR") + recording(776, 918, 112, 22) + line("M850 88V136", 2)
+    w += small_dials(497, 923, 180, ("POSITION", .37), ("RANGE", 0), ("ROAM", 0), ("STRETCH", 0), ("RETURN", .6), ("MEMORY", 0))
+    w += menu(218, 262, 112, "ORBIT") + orbit(145, 340, .42) + small_dials(77, 338, 424, ("RADIUS", .6), ("RATE", .35), ("GAP", .45))
+    w += box(496, 262, 624, 284, 4, 1.1, S) + line("M560 262V284", 1.1, S) + text(528, 277, "LFO 1", 11) + text(592, 277, "LFO 2", 11)
+    w += curve(lambda t: 340 - 28 * sin(4 * pi * t), 362, 640, 1.6) + small_dials(366, 510, 424, ("RATE", .4), ("DEPTH", 1))
+    w += "".join(text(520, y + 4, t, 10.5, "start") + slider(576, 624, y, v, 4) for y, t, v in ((408, "LEAN", 0), (430, "SMOOTH", 0), (452, "START", 0)))
+    w += text(918, 277, "CLEAN LOW", 11, "end") + fan(795, 380, 58) + small_dials(666, 923, 424, ("WIDTH", .5), ("PAN", 0), ("MONO LOW", .25))
+    return window("ADV", w, "The ADV view, drawn in outline, with numbered panels")
+
+def fx_view():
+    panels = ((67, 253, 270, 480, "RECAST"), (280, 253, 721, 480, "SPECTRAL"))
+    w = cloud(60, -6, .88) + "".join(box(a, b, c, d) + text(a + 52, b + 25, t, 12, "start") for a, b, c, d, t in panels)
+    w += box(789, 78, 917, 101, 4, 1.1, S) + line("M853 78V101", 1.1, S) + text(821, 94, "LFO 1", 11) + text(885, 94, "LFO 2", 11)
+    w += switch(226, 268, True) + menu(86, 294, 80, "SAW") + "".join(through([(86 + 28 * i + d, y + e) for i in range(6) for d, e in ((0, 0), (20, -9), (22, 0))], 1.3) for y in (344, 358, 372))
+    w += small_dials(74, 263, 424, ("AMOUNT", 1), ("NOTES", .6), ("BRIGHT", .55))
+    w += threads(400, 700, 316) + menu(300, 298, 72, "1024")
+    for x, t, a, b in ((288, "SIFT", ("AMOUNT", .7), ("TILT", .6)), (433, "SMEAR", ("AMOUNT", .55), ("LENGTH", .6)), (578, "AURORA", ("WIDTH", .65), ("RATE", .35))):
+        w += text(x + 12, 388, t, 11, "start") + switch(x + 104, 377, True) + small_dials(x, x + 138, 424, a, b)
+    for a, t in ((732, "COMB"), (839, "SINK")): w += box(a, 253, a + 97, 480) + text(a + 48.5, 308, t, 12) + switch(a + 35.5, 318, False)
+    w += line("M770 352V456" + "".join(f"M770 {y}h{12 + (y % 3)}" for y in range(356, 456, 9)), 1.3) + curve(lambda t: 352 + 104 * t, 880, 880, 1.3, S) + through([(880 + 18 * sin(pi * t / 40), 352 + 104 * t / 40) for t in range(41)], 1.6)
+    return window("FX", w, "The FX view, drawn in outline, with numbered panels")
+
+# What the algorithms do.
+def orbit(x, y, size=1, comets=True):
+    w = dot(x, y, 5 * size + 1.5)
+    for r, a in ((46, 2.6), (84, .5), (122, 3.9)):
+        w += f'<ellipse cx="{x}" cy="{y}" rx="{r * size:.1f}" ry="{r * size * .42:.1f}" fill="none" stroke="{S}" stroke-width="1.4"/>'
+        w += dot(x + r * size * cos(a), y + r * size * .42 * sin(a), 9 * size + 1.5, Y, f' stroke="{I}" stroke-width="1.2"')
+    return w
+def fan(x, y, r):
+    return line("".join(f"M{x} {y}L{x + r * 1.15 * sin(a):.1f} {y - r * cos(a):.1f}" for a in (-.9, -.45, 0, .45, .9)), 1.3, S) + dot(x, y, 4) + "".join(dot(x + r * q * 1.1 * sin(a), y - r * q * cos(a), 4, Y, f' stroke="{I}"') for a, q in ((-.7, .8), (.2, .6), (.65, .9)))
+def threads(x0, x1, y, n=7, spread=30):
+    return "".join(curve(lambda t, k=k: y + spread * k * sin(pi * min(1, t * 1.05) * .55) * (1 + .12 * sin(5 * t + 9 * k)), x0, x1, 1.3) for k in [2 * i / (n - 1) - 1 for i in range(n)])
+
+def drift():
+    w = recording(10, 480, 96, 34) + now(486, 20, 168)
+    for i, (y, depth) in enumerate(((44, .72), (78, .5), (112, .86), (146, .38))):
+        w += curve(lambda t, y=y, d=depth, i=i: y + 13 * sin(2 * pi * t + i), 486 - 470 * depth, 478, 1.6)
+        x = 486 - 470 * depth * .8
+        w += dot(x, y + 13 * sin(2 * pi * .19 + i), 8, Y, f' stroke="{I}" stroke-width="1.2"')
+    return w
+def halo():
+    w = floor(170, 0, 500)
+    for x, h in ((60, .75), (155, 1), (250, .8), (345, .62), (440, .45)):
+        w += "".join(curve(lambda t, h=h, q=q: 170 - 118 * h * q * math.exp(-((t - .5) * 5) ** 2), x - 14 - 38 * (1.05 - q), x + 14 + 38 * (1.05 - q), 1.2, S) for q in (.35, .55, .75))
+        w += line(f"M{x} 170V{170 - 140 * h}", 3)
+    return w
+def tide():
+    w = "".join(curve(lambda t, y=y, i=i: y - 16 * math.exp(-(((t - .22 - .13 * i) * 7) ** 2)), 60, 490, 1.8) for i, y in enumerate((158, 126, 94, 62)))
+    return w + arrow(154, 166, 356, 26, 1.4, S) + text(2, 162, "lows", 14, "start", 400) + text(2, 66, "highs", 14, "start", 400)
+def afterimage():
+    shape = lambda t: 118 * (math.exp(-((t - .3) * 9) ** 2) * .95 + math.exp(-((t - .62) * 6) ** 2) * .55)
+    w = ""
+    for k in range(5, -1, -1):
+        w += curve(lambda t, k=k: 170 - 15 * k * .7 - shape(t) * (1 - .09 * k), 14 + 30 * k, 330 + 30 * k, 2.2 if k == 0 else 1.3, I if k == 0 else S, extra=f' opacity="{1 - .12 * k:.2f}"')
+    return w + arrow(352, 150, 486, 108, 1.4, S) + text(414, 160, "older", 14, "middle", 400)
+
+def cover():
+    """A thin recording that comes apart into grains."""
+    w, luck = "", lambda n: abs(sin(n * 12.9898 + 4.1) * 43758.5453) % 1
+    for i in range(0, 500, 5):
+        tall = 34 * wave(i * .62 + 7)
+        if i < 235: w += f"M{i + 1} {60 - tall:.1f}V{60 + tall:.1f}"
+    w = line(w, 1.1)
+    for i in range(235, 500, 5):
+        far = (i - 235) / 265
+        tall = 34 * wave(i * .62 + 7)
+        for k in range(int(2 + tall / 7)):
+            if luck(i * 7 + k) < far * .72: continue
+            y = 60 + (2 * luck(i + k * 31) - 1) * (tall + 46 * far * far)
+            piece = (1 - far) * 9 * luck(i * 3 + k) + .1
+            w += line(f"M{i + 1 + 5 * far * luck(k + i * 5):.1f} {y - piece:.1f}v{2 * piece:.1f}", 1.1 + .8 * far, I, ' stroke-linecap="round"')
+    return f'<svg viewBox="0 0 500 120" aria-hidden="true">{w}</svg>'

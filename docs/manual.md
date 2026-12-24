@@ -1,6 +1,6 @@
 # The Nebula manual
 
-**[Open the manual](https://aester-orbitalsystem.github.io/nebula-granular-fx/manual/)**: every control, in pictures and sound.
+**[Open the manual](https://aester-orbitalsystem.github.io/nebula-granular-fx/manual/)**: every control, explained page by page.
 
 It also comes with Nebula, for when you are offline: the installer puts "Nebula manual" in the Start menu, and the `.zip` has it in its `Manual` folder. Its source is in [docs/manual](manual/).
 

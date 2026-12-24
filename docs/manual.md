@@ -84,6 +84,7 @@ The name in the header opens the presets, in place of MAIN's controls. The name 
 
 - Init, at the top, is where a new Nebula starts: every setting at its default. It is a way back from anything.
 - DRUMS, GUITAR, KEYS, VOCALS, PADS and TEXTURES are tags. A click on one shows only the presets that suit that source, in FACTORY and ARTIST, and the arrows in the header stay among them. A second click shows them all again. With the mouse on a preset, a line below the list says what it does.
+- Random, beside Init, draws a new sound at each click, within ranges chosen to stay musical (`plugin/RandomSound.cpp`). IN, OUT, MIX, PITCH, SYNC, MONO LOW, FREEZE, BYPASS and CLEAN LOW never move. The arrow beside it takes back one draw per click, until another preset is loaded.
 - SAVE asks for a name and an artist, and if you like for tags and a line of up to 58 characters, and writes `Documents/ORBITAL SYSTEM/Nebula/Presets/Artist/<artist>/<name>.nebula`. When that preset exists, the button reads REPLACE.
 - SHOW IN FOLDER shows the current preset's file, or the presets folder. To share a preset, send its file. A file received can go anywhere in the presets folder; the list is read again each time it opens.
 - A preset holds every setting of MAIN, ADV and FX except whether FREEZE is pressed, BYPASS and CLEAN LOW. The window's size and the nebula's quality are not part of it.

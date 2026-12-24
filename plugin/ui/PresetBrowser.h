@@ -62,6 +62,14 @@ private:
     bool lit = false;
 };
 
+// Takes back the last draw of RANDOM.
+class BackButton final : public PushButton
+{
+public:
+    BackButton();
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+};
+
 // The presets, in place of MAIN's controls: Init, Factory and the artists on the left, their presets beside them, and the
 // form that saves one. It covers the whole view, so that every place is in design pixels of the window.
 // A click beside the panel closes it, unless the form is open: what was typed would be lost.
@@ -104,6 +112,8 @@ private:
     bool passes (const Preset&) const;   // the chosen tag
     void point (const juce::String& description, const juce::StringArray& tags, bool isOver);
     void showInFolder();
+    void drawSound();       // RANDOM
+    void takeBackDraw();
 
     NebulaProcessor& processor;
     PresetLibrary& library;
@@ -116,6 +126,10 @@ private:
     bool isPointing = false;
     NameList init, factory, artists, presets;
     juce::OwnedArray<TagButton> filters, marks;   // marks are in the form
+    // The sounds before each draw, with the preset they came from. Empty again as soon as another preset is loaded.
+    struct Before { Preset sound, preset; };
+    std::vector<Before> draws;
+    BackButton back;
     BoxButton show { "SHOW IN FOLDER" }, cancel { "CANCEL" }, confirm { "SAVE PRESET", true };
     Field name { "Name" }, by { "Artist" }, about { "Description" };
 

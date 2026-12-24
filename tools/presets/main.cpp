@@ -1,5 +1,6 @@
 // Plays WAV files through presets and prints how loud each one is, to keep their levels even.
 #include "NebulaProcessor.h"
+#include "RandomSound.h"
 
 #define DR_WAV_IMPLEMENTATION
 #include <dr_wav.h>
@@ -68,7 +69,7 @@ int main (int argc, char** argv)
 {
     if (argc < 3)
     {
-        std::puts ("nebula-presets all|name.nebula|preset-name sound.wav [sound.wav ...] [--write folder]\n"
+        std::puts ("nebula-presets all|name.nebula|preset-name|random:count sound.wav [sound.wav ...] [--write folder]\n"
                    "Prints, for each sound, the loudness against the dry sound in dB, then the peak in dBFS.\n"
                    "--write also saves what is heard as WAV files.");
         return 1;
@@ -97,6 +98,18 @@ int main (int argc, char** argv)
     {
         if (auto preset = nebula::Preset::fromJson (file.loadFileAsString()))
             presets.push_back (*preset);
+    }
+    else if (wanted.startsWith ("random:"))
+    {
+        for (int i = 0; i < wanted.fromFirstOccurrenceOf (":", false, false).getIntValue(); ++i)
+        {
+            NebulaProcessor from;
+            from.parameter (nebula::id::mix).setValueNotifyingHost (1.0f);
+            from.parameter (nebula::id::sync).setValueNotifyingHost (static_cast<float> (i % 2));
+            juce::Random random { static_cast<juce::int64> (static_cast<juce::uint64> (i + 1) * 0x5deece66d1234567u) };   // the first numbers of close seeds are alike
+            presets.push_back (nebula::randomSound (from.capturePreset ({}, {}), random));
+            presets.back().name << " " << i;
+        }
     }
     else
     {

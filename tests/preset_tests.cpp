@@ -1,4 +1,5 @@
 #include "NebulaEditor.h"
+#include "RandomSound.h"
 
 #include <doctest.h>
 
@@ -737,4 +738,90 @@ TEST_CASE ("no preset stores CLEAN LOW or changes it, and a project keeps it")
     NebulaProcessor again;
     again.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
     CHECK (again.settings().cleanLowHz == doctest::Approx (90.0f));
+}
+
+TEST_CASE ("a random sound names real settings with values they accept, and leaves level, key and time alone")
+{
+    NebulaProcessor p;
+    set (p, nebula::id::mix, "73");
+    set (p, nebula::id::inLevel, "-4");
+    set (p, nebula::id::outLevel, "2");
+    set (p, nebula::id::pitch, "5");
+    set (p, nebula::id::monoLow, "90");
+    p.parameter (nebula::id::sync).setValueNotifyingHost (1.0f);
+    p.parameter (nebula::id::cleanLowOn).setValueNotifyingHost (1.0f);
+    p.parameter (nebula::id::freeze).setValueNotifyingHost (1.0f);
+    p.parameter (nebula::id::bypass).setValueNotifyingHost (1.0f);
+    std::set<juce::String> known;
+    for (auto* each : p.getParameters())
+        known.insert (dynamic_cast<juce::RangedAudioParameter*> (each)->getParameterID());
+    for (int seed = 0; seed < 300; ++seed)
+    {
+        CAPTURE (seed);
+        juce::Random random { static_cast<juce::int64> (static_cast<juce::uint64> (seed + 1) * 0x5deece66d1234567u) };
+        const auto sound = nebula::randomSound (p.capturePreset ({}, {}), random);
+        p.loadPreset (sound);
+        for (const auto& value : sound.values)
+        {
+            const auto id = value.name.toString();
+            CAPTURE (id.toStdString());
+            REQUIRE (known.count (id) == 1);
+            const auto now = nebula::presetValue (p.parameter ({ id, 1 }));
+            if (now.isDouble())
+                CHECK (std::abs (static_cast<double> (value.value) - static_cast<double> (now)) <= 0.51 * p.parameter ({ id, 1 }).getNormalisableRange().interval + 0.001);
+            else
+                CHECK (value.value.toString() == now.toString());
+        }
+        CHECK (p.lfoAmounts().count (0) > 0);
+        CHECK (shown (p, nebula::id::mix) == "73");
+        CHECK (shown (p, nebula::id::inLevel) == "-4.0");
+        CHECK (shown (p, nebula::id::outLevel) == "2.0");
+        CHECK (shown (p, nebula::id::pitch) == "+5");
+        CHECK (shown (p, nebula::id::monoLow) == "90");
+        for (const auto& id : { nebula::id::sync, nebula::id::cleanLowOn, nebula::id::freeze, nebula::id::bypass })
+            CHECK (p.parameter (id).getValue() == 1.0f);
+    }
+}
+
+TEST_CASE ("RANDOM draws a sound, and each draw can be taken back")
+{
+    PresetWindow w;
+    w.click ("presets");
+    w.click ("preset:Three Moons");
+    set (w.processor, nebula::id::size, "333");
+    CHECK_FALSE (w.isVisible ("undoRandom"));
+    const auto values = [&]
+    {
+        std::vector<float> all;
+        for (auto* parameter : w.processor.getParameters())
+            all.push_back (parameter->getValue());
+        return all;
+    };
+    const auto isAt = [&] (const std::vector<float>& wanted)
+    {
+        const auto now = values();
+        for (std::size_t i = 0; i < now.size(); ++i)
+            if (std::abs (now[i] - wanted[i]) > 0.0005f)
+                return false;
+        return true;
+    };
+    const auto start = values();
+    w.click ("preset:Random");
+    const auto first = values();
+    CHECK_FALSE (isAt (start));
+    CHECK (w.processor.preset().name == "Random");
+    CHECK (w.isVisible ("undoRandom"));
+    w.click ("preset:Random");
+    CHECK_FALSE (isAt (first));
+    w.click ("undoRandom");
+    CHECK (isAt (first));
+    w.click ("undoRandom");
+    CHECK (isAt (start));
+    CHECK (w.processor.preset().name == "Three Moons");
+    CHECK (w.processor.differsFrom (w.processor.preset()));   // its SIZE was moved before the draw
+    CHECK_FALSE (w.isVisible ("undoRandom"));
+
+    w.click ("preset:Random");
+    w.click ("preset:Three Moons");   // another preset ends it
+    CHECK_FALSE (w.isVisible ("undoRandom"));
 }

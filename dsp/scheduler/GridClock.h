@@ -104,6 +104,11 @@ public:
     // Quarter notes since the start of the song's first bar.
     double songPosition (double samplesAhead) const { return position() + samplesAhead * quartersPerSample() - origin; }
 
+    // Seconds since the start of the song, at its tempo now.
+    double seconds() const { return position() * 60.0 / song.bpm; }
+    // Changes when the song starts, is moved to another place, or starts its loop again.
+    unsigned jumps() const { return numJumps; }
+
     // Samples since the last line of another grid, seen from this many samples ahead. The step is in quarter notes.
     double sinceLine (double quarters, double samplesAhead) const
     {
@@ -171,6 +176,7 @@ private:
     {
         moveTo (quarters);
         lastPlayed = never;
+        ++numJumps;
     }
 
     double lineAt (double samplesAhead) const
@@ -203,6 +209,7 @@ private:
     double anchor = 0.0;    // song position when elapsed was zero
     double elapsed = 0.0;   // whole samples
     double nextLine = 0.0;
+    unsigned numJumps = 0;
     double lastPlayed = never;   // song position of the last line that started a grain
 };
 

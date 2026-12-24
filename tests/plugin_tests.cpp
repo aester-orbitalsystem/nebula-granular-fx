@@ -145,9 +145,13 @@ TEST_CASE ("a project from before FX opens with every effect off, and the old pa
                                  "combRing", "combRingNote", "combAmount", "sinkOn", "sinkCycle", "sinkDepth", "sinkTail", "sinkTailNote",
                                  "recastOn", "recastMatter", "recastAmount", "recastNotes", "recastBright", "auroraOn", "auroraWidth", "auroraRate" };
     const auto& all = a.getParameters();
-    REQUIRE (all.size() > fx.size());
-    for (int i = 0; i < fx.size(); ++i)
-        CHECK (dynamic_cast<juce::AudioProcessorParameterWithID*> (all[all.size() - fx.size() + i])->paramID == fx[i]);
+    // Every new parameter goes after the older ones: first FX, then the bank of the LFOs.
+    auto added = fx;
+    for (const char* id : { "lfo1Bank", "lfo1Lean", "lfo1Smooth", "lfo1Wild", "lfo2Bank", "lfo2Lean", "lfo2Smooth", "lfo2Wild" })
+        added.add (id);
+    REQUIRE (all.size() > added.size());
+    for (int i = 0; i < added.size(); ++i)
+        CHECK (dynamic_cast<juce::AudioProcessorParameterWithID*> (all[all.size() - added.size() + i])->paramID == added[i]);
 
     for (const char* id : { "siftOn", "smearOn", "combOn", "sinkOn", "recastOn", "auroraOn" })
         set (b, id, "On");

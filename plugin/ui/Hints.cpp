@@ -79,10 +79,14 @@ const std::map<juce::String, const char*> controls
     { "sinkDepth", "How far the pitch sinks" },
     { "sinkTail", "How long the sound keeps sinking after it was played" },
 
-    { "lfoShape", "The path that the LFO follows" },
+    { "lfoShape", "Every shape, and the living LFOs" },
     { "lfoRate", "How fast the LFO moves" },
     { "lfoDepth", "Scales all that this LFO moves. Below zero, it goes the other way" },
-    { "lfoPhase", "Shifts where the LFO starts in its cycle" },
+    { "lfoPhase", "Shifts where the shape starts. On a living LFO, it picks another passage" },
+    { "lfoBank", "The shapes after the first five" },
+    { "lfoLean", "Leans the shape to one side" },
+    { "lfoSmooth", "Rounds off the corners and the jumps" },
+    { "lfoWild", "From almost calm to completely wild" },
 
     { "width", "From mono to extra wide, without touching the dry sound" },
     { "pan", "Leans the processed sound to one side without losing the other" },
@@ -112,6 +116,11 @@ const std::map<juce::String, std::vector<const char*>> choices
     { "siftSize", { "The quickest and the most blurred", "Quick, with a rough lofi edge", "Clearer notes, softer attacks", "The clearest notes, the softest attacks" } },
     { "lfoShape", { "Round and smooth, back and forth", "Straight and even, back and forth", "Rises steadily, then drops at once",
                     "Falls steadily, then jumps back up", "Jumps between two values" } },
+    { "lfoBank", { "One of the five first shapes", "Gathers slowly, then lets go", "Strikes at once and dies away", "In, a pause, out, a pause", "Two beats and a rest",
+                   "Falls and bounces lower each time", "A short push at the start of each cycle", "Three uneven hits, as in ORBIT", "Climbs in four steps",
+                   "Climbs in steps and comes back", "One long step, two short ones", "Shakes, then calms down", "A slow wave that trembles",
+                   "Turns faster and faster", "One hit and its softer repeats", "Stays high, with one deep dip", "A small hill, then a big one",
+                   "Wanders slowly, like a current", "Circles, then swings to the other side without warning", "A new place at every cycle, by chance" } },
 };
 
 // "lfo2Rate" and "lfo1Rate" are both "lfoRate".

@@ -174,7 +174,7 @@ void TargetsButton::showCount()
 {
     const auto targets = links.targetsOf (lfo);
     const int count = static_cast<int> (targets.size());
-    const auto now = count == 0 ? juce::String { "NONE" } : juce::String (count) + (count == 1 ? " KNOB" : " KNOBS");
+    const auto now = count == 0 ? juce::String { "NO KNOB" } : juce::String (count) + (count == 1 ? " KNOB" : " KNOBS");
     juce::StringArray names;
     for (int i = 0; i < juce::jmin (4, count); ++i)
         names.add (fullTargetName (targets[static_cast<std::size_t> (i)]));
@@ -187,13 +187,13 @@ void TargetsButton::showCount()
 void TargetsButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
     const auto area = getLocalBounds().toFloat();
-    drawField (g, area, colour::field, highlighted ? colour::muted : colour::line);
-    drawText (g, text, textFont (16.0f, 0.05f), colour::ink, area.withTrimmedLeft (13.0f), juce::Justification::centredLeft);
+    const auto ink = highlighted ? colour::ink : colour::muted;
+    drawText (g, text, textFont (15.0f, 0.05f), ink, area.withTrimmedRight (18.0f), juce::Justification::centredRight);
     juce::Path arrow;
-    arrow.startNewSubPath (area.getRight() - 19.5f, area.getCentreY() - 4.5f);
-    arrow.lineTo (area.getRight() - 15.0f, area.getCentreY());
-    arrow.lineTo (area.getRight() - 19.5f, area.getCentreY() + 4.5f);
-    g.setColour (colour::ink);
+    arrow.startNewSubPath (area.getRight() - 9.0f, area.getCentreY() - 4.5f);
+    arrow.lineTo (area.getRight() - 4.5f, area.getCentreY());
+    arrow.lineTo (area.getRight() - 9.0f, area.getCentreY() + 4.5f);
+    g.setColour (ink);
     g.strokePath (arrow, juce::PathStrokeType { 1.4f });
     drawFocus (g, *this, area, 6.0f);
 }
@@ -374,11 +374,11 @@ void TargetList::paint (juce::Graphics& g)
         g.drawLine ({ x.getTopLeft(), x.getBottomRight() }, 1.6f);
         g.drawLine ({ x.getTopRight(), x.getBottomLeft() }, 1.6f);
     }
-    if (narrow)
-        return;
     if (count > rows())
         drawText (g, juce::String (first + 1) + "-" + juce::String (juce::jmin (count, first + rows())) + " / " + juce::String (count), textFont (15.0f), colour::muted,
-                  back().withLeft (area.getRight() - 128.0f).withRight (area.getRight() - 28.0f), right);
+                  area.withTop (area.getHeight() - 52.0f).withHeight (40.0f).withTrimmedRight (28.0f), right);
+    if (narrow)
+        return;
     const auto button = back();
     juce::Path arrow;
     arrow.startNewSubPath (button.getX() + 14.0f, button.getCentreY() - 6.0f);

@@ -12,7 +12,14 @@
 namespace nebula
 {
 
-enum class LfoShape { sine, triangle, rampUp, rampDown, square };
+// The last three are living LFOs: every cycle is different, and the place in the song says which one plays. Projects
+// store the index, so add new shapes at the end.
+enum class LfoShape { sine, triangle, rampUp, rampDown, square,
+                      rise, pluck, breath, heart, bounce, pulse, threeThreeTwo, stairs, pyramid, gallop, ripple, tremor, spiral, echoes, eclipse, hills,
+                      floating, chaos, leaps };
+inline constexpr int numLfoShapes = 24, firstLivingShape = 21;
+constexpr bool isLiving (LfoShape shape) { return static_cast<int> (shape) >= firstLivingShape; }
+
 enum class ModTarget { off, size, density, position, texture, mix, reach, wander, shape, reverse, memory, stretch, radius, gap, glow, diffuse, tint, flow, swell, waves, expose, blur, spread, jitter, range, roam, width, pan,
                        driftRate, orbitRate, tideRate, imageRate, bloom, linger, returns, monoLow,
                        siftAmount, siftTilt, smearAmount, smearLength, combFreq, combRing, combAmount, sinkDepth, sinkTail,
@@ -26,13 +33,17 @@ struct LfoParams
     float rateHz = 0.5f;                  // in FREE
     NoteLength rateNote { .bars = 1.0 };  // length of one cycle in SYNC
     float depth = 0.0f;                   // -1 to 1
-    float phase = 0.0f;                   // 0 to 1 cycle
+    float phase = 0.0f;                   // START, 0 to 1 cycle
+    float lean = 0.0f;                    // -1 to 1, moves the middle of the cycle. Not for the living ones,
+    float smooth = 0.0f;                  // 0 to 1
+    float wild = 0.75f;                   // 0 to 1, which have this instead
     std::array<float, numModTargets> amounts {};   // more targets, each with its own share of the depth, -1 to 1
 
     bool moves (ModTarget t) const { return depth != 0.0f && (target == t || amounts[static_cast<std::size_t> (t)] != 0.0f); }
 };
 
-// From -1 to 1. cycles is any number of cycles; only its fraction matters.
+// One of the five shapes that are formulas, from -1 to 1. cycles is any number of cycles; only its fraction matters.
+// LfoShapes.h has the others, and the settings that bend them.
 inline float lfoValue (LfoShape shape, double cycles)
 {
     const double x = cycles - std::floor (cycles);
@@ -43,6 +54,7 @@ inline float lfoValue (LfoShape shape, double cycles)
         case LfoShape::rampUp:   return static_cast<float> (2.0 * x - 1.0);
         case LfoShape::rampDown: return static_cast<float> (1.0 - 2.0 * x);
         case LfoShape::square:   return x < 0.5 ? 1.0f : -1.0f;
+        default: break;
     }
     return 0.0f;
 }
@@ -53,6 +65,12 @@ class FreePhase
 {
 public:
     void reset() { start = turns = 0.0; elapsed = 0; }
+    void restartAt (double cycles)
+    {
+        turns = std::floor (cycles);
+        start = cycles - turns;
+        elapsed = 0;
+    }
 
     void setCyclesPerSample (double value)
     {

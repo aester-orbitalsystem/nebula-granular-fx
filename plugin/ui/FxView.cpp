@@ -482,7 +482,10 @@ void FxView::openModulation (bool shouldOpen)
     isOpen = shouldOpen;
     lastChosen = modulation.tabs.chosen();
     if (! isOpen)
+    {
         modulation.showList (false);
+        modulation.showBank (false);
+    }
     for (int i = 0; i < numLfos; ++i)
         modulation.tabs.setHint (i, "Drag LFO " + juce::String (i + 1) + " onto a knob, or click to " + (isOpen && i == lastChosen ? "close" : "open") + " its settings");
     opening.go (isOpen);
@@ -597,7 +600,7 @@ void FxView::advance (float seconds)
     for (auto* effect : effects)
         effect->advance (now, seconds);
     if (isOpen)
-        modulation.showCycles (feed.algorithm().lfoCycles);
+        modulation.advance (feed.algorithm(), seconds);
 }
 
 std::vector<juce::Rectangle<float>> FxView::panels() const

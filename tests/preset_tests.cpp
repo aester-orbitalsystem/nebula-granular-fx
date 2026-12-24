@@ -179,6 +179,47 @@ TEST_CASE ("what the LFOs move is saved in the project and in presets")
     CHECK (preset.settings().lfos[0].amounts[static_cast<std::size_t> (ModTarget::size)] == 0.31f);
 }
 
+TEST_CASE ("LFOs from before the bank keep their shape, and a new shape is saved")
+{
+    using nebula::LfoShape;
+    const auto old = Preset::fromJson (R"({ "nebulaPreset": 1, "name": "Old", "artist": "Zoe", "values": { "lfo1Shape": "Ramp down", "lfo1Phase": 90 }, "connections": {} })");
+    REQUIRE (old.has_value());
+    NebulaProcessor p;
+    set (p, nebula::id::lfo (1, "Bank"), "Chaos");
+    set (p, nebula::id::lfo (1, "Lean"), "40");
+    set (p, nebula::id::lfo (1, "Smooth"), "40");
+    p.loadPreset (*old);
+    const auto check = [] (const nebula::LfoParams& lfo)
+    {
+        CHECK (lfo.shape == LfoShape::rampDown);
+        CHECK (lfo.phase == 0.25f);
+        CHECK (lfo.lean == 0.0f);
+        CHECK (lfo.smooth == 0.0f);
+    };
+    check (p.settings().lfos[0]);
+
+    // A project without the new parameters, and automation of the old one.
+    juce::MemoryBlock data;
+    p.getStateInformation (data);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (data.getData(), static_cast<int> (data.getSize()));
+    for (const char* name : { "lfo1Bank", "lfo1Lean", "lfo1Smooth", "lfo1Wild" })
+        xml->removeChildElement (xml->getChildByAttribute ("id", name), true);
+    juce::AudioProcessor::copyXmlToBinary (*xml, data);
+    NebulaProcessor project;
+    set (project, nebula::id::lfo (1, "Bank"), "Leaps");
+    project.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
+    check (project.settings().lfos[0]);
+    project.parameter (nebula::id::lfo (1, "Shape")).setValueNotifyingHost (1.0f);
+    CHECK (project.settings().lfos[0].shape == LfoShape::square);
+
+    set (project, nebula::id::lfo (1, "Bank"), "3-3-2");
+    const auto saved = Preset::fromJson (project.capturePreset ("New", "Zoe").toJson());
+    REQUIRE (saved.has_value());
+    p.loadPreset (*saved);
+    CHECK (p.settings().lfos[0].shape == LfoShape::threeThreeTwo);
+    CHECK_FALSE (p.differsFrom (*saved));
+}
+
 TEST_CASE ("an LFO from alpha 1 keeps its target and its DEPTH")
 {
     using nebula::ModTarget;

@@ -1,12 +1,15 @@
 #pragma once
 
+#include "LfoBank.h"
+#include "LfoDisplay.h"
 #include "LfoTabs.h"
 #include "Panel.h"
 
 namespace nebula::ui
 {
 
-// Both LFOs, one at a time. In FX it is wide, with the list of targets in place of the curve only.
+// Both LFOs, one at a time: its light, and under it its settings, the bank of shapes or the list of targets. In FX it
+// is wide, with the light on the right.
 class ModulationPanel final : public juce::Component
 {
 public:
@@ -14,7 +17,11 @@ public:
     void setSynced (bool);
     void showLinks();
     void showList (bool);
-    void showCycles (const std::array<float, numLfos>&);   // where the LFOs are, from 0 to 1
+    void showBank (bool);
+    bool isBankOpen() const { return part == Part::bank; }
+    // A click anywhere in the window. One outside the panel closes the bank.
+    void clickedOn (const juce::Component&);
+    void advance (const AlgorithmNow&, float seconds);   // about 30 times a second
     void resized() override;
     void paint (juce::Graphics&) override;
 
@@ -22,24 +29,30 @@ public:
     std::function<void (int)> onChoose;
 
 private:
+    enum class Part { settings, bank, list };
     struct Lfo
     {
-        Lfo (NebulaProcessor&, int number, MenuLook&, LfoLinks&);
-        std::array<juce::Component*, 5> parts() { return { &shape, &targets, &rate, &depth, &phase }; }
+        Lfo (NebulaProcessor&, int number, LfoLinks&, bool isWide);
+        std::array<juce::Component*, 6> settings() { return { &rate, &depth, &lean, &wild, &smooth, &start }; }
 
-        ChoiceBox shape;
+        ShapeChoice shape;
+        ShapeName name;
+        ShapeBank bank;
         TargetsButton targets;
-        Knob rate, depth, phase;
+        Knob rate, depth;
+        SettingBar lean, wild, smooth, start;   // a living LFO has WILD in the place of LEAN
     };
-    juce::Rectangle<float> curveArea() const;
-    void drawCurve (juce::Graphics&, int lfo, bool inFront) const;
+    Lfo& chosen() { return lfos[static_cast<std::size_t> (tabs.chosen())]; }
+    void show (Part);
     void showChosen();
 
+    NebulaProcessor& processor;
     LfoLinks& links;
     const bool wide;
+    Part part = Part::settings;
     std::array<Lfo, numLfos> lfos;
-    std::array<float, numLfos> cycles {};
-    std::array<bool, numLfos> isMoving {};   // whether each one moves anything
+    LfoDisplay display;
+    ChevronButton previous { "previous shape", false }, next { "next shape", true };
     TargetList list;
 };
 

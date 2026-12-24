@@ -18,7 +18,7 @@ else()
 endif()
 
 # The engine. No JUCE. Its only dependency is the header-only transposer.
-add_library(nebula_dsp STATIC dsp/GrainEngine.cpp dsp/algorithms/Afterimage.cpp dsp/algorithms/Halo.cpp dsp/algorithms/Tide.cpp dsp/fx/Aurora.cpp dsp/fx/Comb.cpp dsp/fx/FxChain.cpp dsp/fx/Recast.cpp dsp/fx/Sift.cpp dsp/fx/Sink.cpp dsp/fx/Smear.cpp dsp/output/GlobalTranspose.cpp)
+add_library(nebula_dsp STATIC dsp/GrainEngine.cpp dsp/algorithms/Afterimage.cpp dsp/algorithms/Halo.cpp dsp/algorithms/Tide.cpp dsp/fx/Aurora.cpp dsp/fx/Comb.cpp dsp/fx/FxChain.cpp dsp/fx/Recast.cpp dsp/fx/Sift.cpp dsp/fx/Sink.cpp dsp/fx/Smear.cpp dsp/modulation/LfoShapes.cpp dsp/output/GlobalTranspose.cpp)
 target_include_directories(nebula_dsp PUBLIC dsp)
 target_include_directories(nebula_dsp SYSTEM PRIVATE third_party/signalsmith)
 set_target_properties(nebula_dsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -35,7 +35,7 @@ target_include_directories(nebula-render SYSTEM PRIVATE third_party)
 target_link_libraries(nebula-render PRIVATE nebula_dsp)
 
 enable_testing()
-add_executable(nebula_tests tests/main.cpp tests/engine_tests.cpp tests/limiter_tests.cpp tests/freeze_tests.cpp tests/sync_tests.cpp tests/modulation_tests.cpp tests/connection_tests.cpp tests/colour_tests.cpp tests/drift_tests.cpp tests/orbit_tests.cpp tests/halo_tests.cpp tests/tide_tests.cpp tests/afterimage_tests.cpp tests/fx_tests.cpp tests/fx_sound_tests.cpp tests/space_tests.cpp tests/realtime_tests.cpp tests/visual_feed_tests.cpp)
+add_executable(nebula_tests tests/main.cpp tests/engine_tests.cpp tests/limiter_tests.cpp tests/freeze_tests.cpp tests/sync_tests.cpp tests/modulation_tests.cpp tests/lfo_tests.cpp tests/connection_tests.cpp tests/colour_tests.cpp tests/drift_tests.cpp tests/orbit_tests.cpp tests/halo_tests.cpp tests/tide_tests.cpp tests/afterimage_tests.cpp tests/fx_tests.cpp tests/fx_sound_tests.cpp tests/space_tests.cpp tests/realtime_tests.cpp tests/visual_feed_tests.cpp)
 target_include_directories(nebula_tests SYSTEM PRIVATE third_party)
 target_link_libraries(nebula_tests PRIVATE nebula_dsp nebula_warnings)
 add_test(NAME nebula_tests COMMAND nebula_tests)
@@ -95,6 +95,8 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/ui/Glass.cpp
     plugin/ui/HeardBands.cpp
     plugin/ui/Hints.cpp
+    plugin/ui/LfoBank.cpp
+    plugin/ui/LfoDisplay.cpp
     plugin/ui/LfoLinks.cpp
     plugin/ui/LfoTabs.cpp
     plugin/ui/Light.cpp

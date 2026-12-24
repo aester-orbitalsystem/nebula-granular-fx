@@ -482,7 +482,7 @@ void AdvView::advance (float seconds)
     position.advance (rangeIsMoved && running);
     spatial.advance();
     algorithm.advance();
-    modulation.showCycles (reading.algorithm.lfoCycles);
+    modulation.advance (reading.algorithm, seconds);
 }
 
 std::vector<juce::Rectangle<float>> AdvView::panels() const

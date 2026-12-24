@@ -1,4 +1,5 @@
 #include "GrainEngine.h"
+#include "modulation/LfoShapes.h"
 
 #include <algorithm>
 #include <bit>
@@ -110,6 +111,7 @@ float variedLevel (float texture, float random)
 void GrainEngine::prepare (const EngineConfig& newConfig)
 {
     config = newConfig;
+    prepareLfoShapes();
     clock.prepare (config.sampleRate);
     recorder.prepare (static_cast<std::size_t> (std::ceil (config.bufferSeconds * config.sampleRate)), static_cast<int> (loopFadeSeconds * config.sampleRate));
     grains.assign (static_cast<std::size_t> (std::max (1, config.maxGrains)), Grain {});
@@ -148,8 +150,10 @@ void GrainEngine::reset()
     std::fill (grains.begin(), grains.end(), Grain {});
     scheduler.reset();
     clock.reset();
-    for (auto& phase : phases)
-        phase.reset();
+    for (auto* set : { &phases, &livingPhases })
+        for (auto& phase : *set)
+            phase.reset();
+    seenJumps = clock.jumps();
     driftPhase.reset();
     orbitPhase.reset();
     tidePhase.reset();
@@ -283,9 +287,14 @@ void GrainEngine::setParams (const EngineParams& p)
         lfo.rateHz = limit (lfo.rateHz, 0.001f, 100.0f, fallback.rateHz);
         lfo.depth = limit (lfo.depth, -1.0f, 1.0f, fallback.depth);
         lfo.phase = limit (lfo.phase, 0.0f, 1.0f, fallback.phase);
+        lfo.lean = limit (lfo.lean, -1.0f, 1.0f, fallback.lean);
+        lfo.smooth = limit (lfo.smooth, 0.0f, 1.0f, fallback.smooth);
+        lfo.wild = limit (lfo.wild, 0.0f, 1.0f, fallback.wild);
+        lfo.shape = std::clamp (lfo.shape, LfoShape::sine, LfoShape::leaps);
         for (auto& amount : lfo.amounts)
             amount = limit (amount, -1.0f, 1.0f, 0.0f);
         phases[i].setCyclesPerSample (lfo.rateHz / config.sampleRate);
+        livingPhases[i].setCyclesPerSample (lfo.rateHz / config.sampleRate);
     }
 
     transpose.setSemitones (params.pitchSemitones);
@@ -303,9 +312,18 @@ void GrainEngine::setTransport (const Transport& transport)
 double GrainEngine::lfoCycles (std::size_t lfo, double samplesAhead) const
 {
     if (! params.sync)
-        return phases[lfo].cycles();
+        return isLiving (params.lfos[lfo].shape) ? livingPhases[lfo].cyclesSinceReset() : phases[lfo].cycles();
     const double length = params.lfos[lfo].rateNote.inQuarters (clock.quartersPerBar());
     return length > 0.01 && length < 1.0e6 ? clock.songPosition (samplesAhead) / length : 0.0;
+}
+
+// In FREE, a living LFO takes its passage from the place in the song too, so that an export repeats what was heard.
+void GrainEngine::followSong()
+{
+    if (std::exchange (seenJumps, clock.jumps()) == clock.jumps())
+        return;
+    for (std::size_t i = 0; i < livingPhases.size(); ++i)
+        livingPhases[i].restartAt (clock.seconds() * params.lfos[i].rateHz);
 }
 
 Modulation GrainEngine::modulationAt (double samplesAhead) const
@@ -314,7 +332,7 @@ Modulation GrainEngine::modulationAt (double samplesAhead) const
     for (std::size_t i = 0; i < params.lfos.size(); ++i)
     {
         const auto& lfo = params.lfos[i];
-        const float value = lfo.depth * lfoValue (lfo.shape, lfoCycles (i, samplesAhead) + lfo.phase);
+        const float value = lfo.depth * lfoValue (lfo, i, lfoCycles (i, samplesAhead));
         sum.add (lfo.target, value);
         for (std::size_t t = 0; t < numModTargets; ++t)
             if (lfo.amounts[t] != 0.0f)
@@ -1260,7 +1278,11 @@ void GrainEngine::reportAlgorithm()
     now.driftCycles = static_cast<float> (params.sync ? cycles - 2.0 * std::floor (0.5 * cycles) : cycles);
     now.reachSeconds = static_cast<float> (reach / config.sampleRate);
     for (std::size_t i = 0; i < now.lfoCycles.size(); ++i)
-        now.lfoCycles[i] = fraction (lfoCycles (i, 0.0));
+    {
+        const double lfo = params.sync || isLiving (params.lfos[i].shape) ? lfoCycles (i, 0.0) : phases[i].cyclesSinceReset();
+        now.lfoCycles[i] = fraction (lfo);
+        now.lfoTurns[i] = static_cast<float> (std::floor (lfo));
+    }
     feed->setAlgorithm (now);
 }
 
@@ -1369,6 +1391,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
     {
         updateLookahead();
         const bool grainIsDue = params.sync ? clock.isDue() : scheduler.isDue();
+        followSong();
         if (untilModulation == 0 || grainIsDue)
             updateModulation();
         if (untilModulation == 0)
@@ -1400,8 +1423,9 @@ void GrainEngine::process (const float* const* input, int numInputs,
             n = scheduler.advance (most);
         }
         clock.advance (n);
-        for (auto& phase : phases)
-            phase.advance (n);
+        for (auto* set : { &phases, &livingPhases })
+            for (auto& phase : *set)
+                phase.advance (n);
         driftPhase.advance (n);
         orbitPhase.advance (n);
         tidePhase.advance (n);

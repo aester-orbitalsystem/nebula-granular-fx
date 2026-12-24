@@ -474,7 +474,9 @@ void ValueControl::drawNumber (juce::Graphics& g, const juce::Font& font, juce::
     if (! overNumber)
         return;
     const float width = juce::GlyphArrangement::getStringWidth (font, text());
-    const float left = justification.testFlags (juce::Justification::right) ? area.getRight() - width : area.getCentreX() - 0.5f * width;
+    const float left = justification.testFlags (juce::Justification::right) ? area.getRight() - width
+                       : justification.testFlags (juce::Justification::left) ? area.getX()
+                                                                              : area.getCentreX() - 0.5f * width;
     g.setColour (colour::accent);
     g.fillRect (left, area.getCentreY() + 0.62f * font.getHeight(), width, 1.5f);
 }

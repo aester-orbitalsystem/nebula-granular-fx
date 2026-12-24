@@ -148,13 +148,15 @@ float indexOfNote (double quarters, int from = 0)
 
 namespace
 {
-// In the order of ModTarget and LfoShape. Add new shapes at the end, because projects store the index. Never add a
-// target: hosts store automation as a fraction of the list. Newer targets are reached through LfoAmounts only.
+// In the order of ModTarget and LfoShape. Never add to a list: hosts store automation as a fraction of it, which would
+// then choose something else. Newer targets are reached through LfoAmounts only, and newer shapes through bankNames.
 const juce::StringArray targetNames { "Off", "Size", "Density", "Position", "Texture", "Mix", "Reach", "Wander", "Shape", "Reverse", "Memory", "Stretch", "Radius", "Gap", "Glow", "Diffuse", "Tint", "Flow", "Swell", "Waves", "Expose", "Blur", "Spread", "Jitter", "Range", "Roam", "Width", "Pan" };
 const juce::StringArray algorithmNames { "Off", "Drift", "Orbit", "Halo", "Tide", "Afterimage" };   // in the order of Algorithm
 const juce::StringArray resonanceNames { "1:1:1", "1:2:4", "2:3:4" };   // in the order of Resonance
 const juce::StringArray siftSizes { "512", "1024", "2048", "4096" };   // each twice the one before
 const juce::StringArray shapeNames { "Sine", "Triangle", "Ramp up", "Ramp down", "Square" };
+// The first leaves the choice to Shape, as in projects and presets from before the bank. The others follow LfoShape.
+const juce::StringArray bankNames { "Basic", "Rise", "Pluck", "Breath", "Heart", "Bounce", "Pulse", "3-3-2", "Stairs", "Pyramid", "Gallop", "Ripple", "Tremor", "Spiral", "Echoes", "Eclipse", "Hills", "Float", "Chaos", "Leaps" };
 
 void addLfo (juce::AudioProcessorValueTreeState::ParameterLayout& layout, int index)
 {
@@ -165,6 +167,15 @@ void addLfo (juce::AudioProcessorValueTreeState::ParameterLayout& layout, int in
                 notes (id::lfo (index, "RateNote"), name + "Rate (Sync)", "1 BAR"),
                 number (id::lfo (index, "Depth"), name + "Depth", { -100.0f, 100.0f, 0.1f }, 50.0f, "%"),
                 number (id::lfo (index, "Phase"), name + "Phase", { 0.0f, 360.0f, 1.0f }, 0.0f, "deg"));
+}
+
+void addLfoBank (juce::AudioProcessorValueTreeState::ParameterLayout& layout, int index)
+{
+    const auto name = "LFO " + juce::String (index) + " ";
+    layout.add (std::make_unique<juce::AudioParameterChoice> (id::lfo (index, "Bank"), name + "Bank", bankNames, 0),
+                number (id::lfo (index, "Lean"), name + "Lean", { -100.0f, 100.0f, 0.1f }, 0.0f, "%"),
+                number (id::lfo (index, "Smooth"), name + "Smooth", { 0.0f, 100.0f, 0.1f }, 0.0f, "%"),
+                number (id::lfo (index, "Wild"), name + "Wild", { 0.0f, 100.0f, 0.1f }, 75.0f, "%"));
 }
 }
 
@@ -269,6 +280,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                 std::make_unique<SwitchParameter> (id::auroraOn, "Aurora"),
                 number (id::auroraWidth, "Aurora Width", { 0.0f, 100.0f, 0.1f }, 65.0f, "%"),
                 number (id::auroraRate, "Aurora Rate", { 0.0f, 100.0f, 0.1f }, 35.0f, "%"));
+    addLfoBank (layout, 1);
+    addLfoBank (layout, 2);
     return layout;
 }
 
@@ -365,6 +378,24 @@ float placeOfSeconds (const juce::RangedAudioParameter& p, bool synced, double s
 
 ModTarget targetOf (float value) { return static_cast<ModTarget> (juce::jlimit (0, targetNames.size() - 1, juce::roundToInt (value))); }
 
+LfoShape shapeOf (float shape, float place)
+{
+    const int inBank = juce::jlimit (0, bankNames.size() - 1, juce::roundToInt (place));
+    return static_cast<LfoShape> (inBank > 0 ? shapeNames.size() - 1 + inBank : juce::jlimit (0, shapeNames.size() - 1, juce::roundToInt (shape)));
+}
+
+LfoPlace placeOf (LfoShape shape)
+{
+    const int index = static_cast<int> (shape), basics = shapeNames.size();
+    return index < basics ? LfoPlace { index, 0 } : LfoPlace { -1, index - basics + 1 };
+}
+
+juce::String nameOf (LfoShape shape)
+{
+    const auto place = placeOf (shape);
+    return place.bank > 0 ? bankNames[place.bank] : shapeNames[place.shape];
+}
+
 ParameterReader::LfoReader::LfoReader (juce::AudioProcessorValueTreeState& state, const SharedLfoAmounts& a, int number)
     : amounts (a),
       index (number - 1),
@@ -373,7 +404,11 @@ ParameterReader::LfoReader::LfoReader (juce::AudioProcessorValueTreeState& state
       rate (*state.getRawParameterValue (id::lfo (number, "Rate").getParamID())),
       rateNote (*state.getRawParameterValue (id::lfo (number, "RateNote").getParamID())),
       depth (*state.getRawParameterValue (id::lfo (number, "Depth").getParamID())),
-      phase (*state.getRawParameterValue (id::lfo (number, "Phase").getParamID()))
+      phase (*state.getRawParameterValue (id::lfo (number, "Phase").getParamID())),
+      bank (*state.getRawParameterValue (id::lfo (number, "Bank").getParamID())),
+      lean (*state.getRawParameterValue (id::lfo (number, "Lean").getParamID())),
+      smooth (*state.getRawParameterValue (id::lfo (number, "Smooth").getParamID())),
+      wild (*state.getRawParameterValue (id::lfo (number, "Wild").getParamID()))
 {
 }
 
@@ -384,11 +419,14 @@ LfoParams ParameterReader::LfoReader::read() const
         shares[t] = amounts.get (index, static_cast<ModTarget> (t)).value_or (0.0f);
     const auto old = targetOf (target);
     return { .target = amounts.get (index, old).has_value() ? ModTarget::off : old,
-             .shape = static_cast<LfoShape> (juce::jlimit (0, shapeNames.size() - 1, juce::roundToInt (shape.load()))),
+             .shape = shapeOf (shape, bank),
              .rateHz = rate,
              .rateNote = noteAt (rateNote),
              .depth = depth / 100.0f,
              .phase = phase / 360.0f,
+             .lean = lean / 100.0f,
+             .smooth = smooth / 100.0f,
+             .wild = wild / 100.0f,
              .amounts = shares };
 }
 

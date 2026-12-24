@@ -86,7 +86,7 @@ struct AlgorithmNow
     float expose = 0.0f;
     float driftCycles = 0.0f, reachSeconds = 0.0f;   // in SYNC they start again after two
     std::array<float, drift::numCurrents> delays {}, speeds {};   // seconds back, and seconds a second into the past
-    std::array<float, 2> lfoCycles {};          // without PHASE
+    std::array<float, 2> lfoCycles {}, lfoTurns {};   // without START: the part of the cycle, and the whole cycles before
 };
 
 // How loud every band of frequencies is, for the pictures in ADV.

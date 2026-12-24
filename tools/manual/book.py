@@ -266,11 +266,11 @@ v, bent = plugin["shapes"], plugin["bent"]
 sine = lambda n, tall=28, phase=0: floor(42) + curve(lambda t: 42 - tall * sin(2 * pi * (n * t + phase)), 2, 198)
 zero = floor(42).replace(I, S)
 page(25, "LFOs", "Shaping the movement", "Six controls, in the MODULATION panel of ADV. Each LFO has its own.",
-     rows(("RATE", reach("lfo1Rate"), "One cycle, or in SYNC its length in notes.", ("A slow wave", zero + curve(lambda t: 42 - 28 * sin(2 * pi * t), 2, 198), "Low: slow"), ("A fast wave", zero + curve(lambda t: 42 - 28 * sin(14 * pi * t), 2, 198), "High: fast")),
+     rows(("RATE", reach("lfo1Rate"), "How fast the cycle goes by, or in SYNC how long it is, in notes.", ("A slow wave", zero + curve(lambda t: 42 - 28 * sin(2 * pi * t), 2, 198), "Low: slow"), ("A fast wave", zero + curve(lambda t: 42 - 28 * sin(14 * pi * t), 2, 198), "High: fast")),
           ("DEPTH", reach("lfo1Depth"), "Scales everything this LFO moves. Below zero, all of it goes the other way. It can be automated.", ("A shallow wave", zero + curve(lambda t: 42 - 7 * sin(4 * pi * t), 2, 198), "Near 0: barely"), ("A deep wave", zero + curve(lambda t: 42 - 30 * sin(4 * pi * t), 2, 198), "+100 %: all the way")),
           ("LEAN", reach("lfo1Lean"), "Moves the middle of the cycle earlier or later.", ("A wave that leans to the left", zero + values(bent["leanLow"]), "Left: early"), ("A wave that leans to the right", zero + values(bent["leanHigh"]), "Right: late")),
           ("SMOOTH", reach("lfo1Smooth"), "Rounds the corners off.", ("Sharp steps", zero + values(bent["smoothLow"]), "Low: as drawn"), ("The same steps, rounded", zero + values(bent["smoothHigh"]), "High: soft")),
-          ("START", reach("lfo1Phase"), "Where in the cycle the shape begins.", ("A wave that starts at its middle", zero + curve(lambda t: 42 - 28 * sin(3 * pi * t), 2, 198), "0°"), ("A wave that starts at its top", zero + curve(lambda t: 42 - 28 * sin(3 * pi * t + pi / 2), 2, 198), "90°")),
+          ("START", reach("lfo1Phase"), "Where in the cycle the shape begins. A living shape takes another passage.", ("A wave that starts at its middle", zero + curve(lambda t: 42 - 28 * sin(3 * pi * t), 2, 198), "0°"), ("A wave that starts at its top", zero + curve(lambda t: 42 - 28 * sin(3 * pi * t + pi / 2), 2, 198), "90°")),
           ("FLARE", reach("lfo1Wild"), "Takes the place of LEAN on the three living shapes, FLOAT, CHAOS and LEAPS.", ("A calm path", zero + values(bent["wildLow"]), "Low: calm star"), ("A restless path", zero + values(bent["wildHigh"]), "High: solar flare"))))
 one, bank = settings["lfo1Shape"], settings["lfo1Bank"]
 names = list(zip(one["choices"], one["choiceHints"])) + list(zip(bank["choices"], bank["choiceHints"]))[1:]
@@ -292,7 +292,7 @@ bars = lambda f, cut=None: floor() + "".join(line(f"M{x} 76V{76 - f(i):.0f}", 5,
 tall = lambda i: 10 + 54 * abs(sin(i * 2.3 + .6)) * (1 - i * .025)
 page(29, "FX", "SIFT, SMEAR and AURORA", "Three effects that work on frequencies, in the SPECTRAL panel. Its picture shows them over the last 3.5 seconds, lows at the bottom.",
      '<div class="fx3">' + f'<section><h3>SIFT</h3><p>Cuts every frequency that is too quiet, and leaves the rest alone.</p><div class="two">{figure("Frequencies, loud and quiet", bars(tall), "Before")}{figure("Only the loud ones are left", bars(tall, 34), "After: the grey is gone")}</div>'
-     + controls(c("AMOUNT", "siftAmount", "How loud a frequency must be to get through."), c("TILT", "siftTilt", "What gets through first: lows on the left, highs on the right."), c("FFT", "siftSize", "512 is quick with a rough lofi edge, 4096 clear with soft attacks.")) + "</section>"
+     + controls(c("AMOUNT", "siftAmount", "How loud a frequency must be to get through."), c("TILT", "siftTilt", "What gets through first: lows on the left, highs on the right."), c("FFT", "siftSize", "512 is the quickest and blurred, 1024 has a rough lofi edge, 4096 is clear with soft attacks.")) + "</section>"
      + f'<section><h3>SMEAR</h3><p>Melts the attacks, so that the notes flow into a pad.</p><div class="two">{figure("Three sharp attacks", floor() + "".join(curve(lambda t: 76 - 60 * math.exp(-5 * t), x, x + 60, 1.8) + line(f"M{x} 76V16", 1.8) for x in (6, 70, 134)), "Before")}{figure("Three round swells that touch", floor() + curve(lambda t: 48 - 10 * sin(6 * pi * t - 1.2)), "After")}</div>'
      + controls(c("AMOUNT", "smearAmount", "How far the attacks melt away."), c("LENGTH", "smearLength", "How long each note is spread out.")) + "</section>"
      + f'<section><h3>AURORA</h3><p>Gives each frequency its own place from left to right. Best with headphones.</p><div class="two">{figure("Frequencies in the centre", field(((100, 60), (100, 46), (100, 32), (100, 18))), "Before")}{figure("Highs to the sides, lows in the centre", field(((100, 60), (76, 44), (132, 36), (44, 24), (160, 22))), "After: the lows stay")}</div>'
@@ -301,7 +301,7 @@ teeth = line("M0 160H500", 1.5) + "".join(line(f"M{40 + 58 * i} 160V{160 - 130 *
 # From A at 440 Hz, the three lowest notes of each name that are easy to tune to.
 tones = "".join(f'<tr><th scope="row">{n}</th>' + "".join(f"<td>{number(55 * 2 ** (k + s / 12))} Hz</td>" for k in range(3)) + "</tr>" for n, s in zip("ACDEFG", (0, 3, 5, 7, 8, 10)))
 page(30, "FX", "COMB", "Makes the sound ring like a tuned string.",
-     big("One frequency and its even multiples, each lower than the last", teeth + text(40, 178, "FREQ", 13), 500, 184, "Tune FREQ to a note of your song, and everything that passes makes it sing.")
+     big("One frequency and its whole multiples, each softer than the last", teeth + text(40, 178, "FREQ", 13), 500, 184, "Tune FREQ to a note of your song, and everything that passes makes it sing.")
      + controls(c("FREQ", "combFreq", "The frequency it rings at."), c("RING", "combRing", "How long it goes on ringing."), c("AMOUNT", "combAmount", "How much of the ringing you hear."))
      + f'<div class="note"><h3>Which number for which note</h3><table class="tones"><tbody>{tones}</tbody></table></div>', False)
 sunk = line("M0 24H500", 1.2, S) + line("M2 14V160M250 14V160M498 14V160", 1.2, S) + curve(lambda t: 24 + 58 * (1 - cos(4 * pi * t)), 2, 498, 2.4) + arrow(125, 30, 125, 132, 1.4) + text(135, 88, "DEPTH", 13, "start") + arrow(250, 170, 494, 170, 1.4) + arrow(494, 170, 254, 170, 1.4) + text(372, 162, "CYCLE", 13)

@@ -11,6 +11,7 @@
 #include "fx/FxChain.h"
 #include "fx/LateGrains.h"
 #include "modulation/Lfo.h"
+#include "output/CleanLow.h"
 #include "output/GlobalTranspose.h"
 #include "output/Limiter.h"
 #include "output/LinearRamp.h"
@@ -79,6 +80,8 @@ struct EngineParams
     float width = 1.0f;      // 0 = mono, 2 = twice as wide
     float pan = 0.0f;        // -1 to 1
     float monoLowHz = 0.0f;  // below this the sound is mono. Off below 20.
+
+    float cleanLowHz = 0.0f; // below this the input passes as it is, whatever MIX says. Off below 20.
 
     float inGain = 1.0f;     // before the recording and the dry signal
     float outGain = 1.0f;    // after MIX
@@ -320,6 +323,7 @@ private:
     float width = 1.0f, pan = 0.0f;
     FreePhase roamPhase;
     StereoField field;
+    CleanLow cleanLow;
     LinearRamp inGain, outGain;
     Limiter outLimiter;             // lowers the level only while IN or OUT boost, or MIX adds two sounds up
     struct MixGains { float dry = 0.0f, wet = 1.0f; };
@@ -327,8 +331,8 @@ private:
     static bool mixesBoth (float mix) { return mix > 0.0f && mix < 1.0f; }
     float lastMix = 1.0f;     // MIX of the last sample and its gains, which take long to work out
     MixGains lastGains {};
-    struct Waiting { float left = 0.0f, right = 0.0f; MixGains mix {}; float gain = 1.0f; };
-    std::vector<Waiting> waiting;   // the dry sound on its way, with MIX and OUT of its moment
+    struct Waiting { CleanLow::Pair dry {}, low {}; MixGains mix {}; float gain = 1.0f; };
+    std::vector<Waiting> waiting;   // the dry sound and the clean lows on their way, with MIX and OUT of its moment
     std::size_t nextWaiting = 0;
     int boostLeft = 0;              // samples until nothing that may be too loud is left on its way
     float peak = 0.0f, wetPeak = 0.0f, peakDecay = 0.0f;   // for the picture

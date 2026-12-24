@@ -30,7 +30,8 @@ struct Preset
     static std::optional<Preset> fromJson (const juce::String&);
 };
 
-// Every parameter of MAIN and ADV except the FREEZE button, which is played by hand. Its mode is included.
+// Every parameter except the FREEZE button, which is played by hand (its mode is included), and CLEAN LOW, which belongs
+// to the track and not to the sound: no preset stores it or changes it.
 bool belongsToPresets (const juce::RangedAudioParameter&);
 juce::var presetValue (const juce::RangedAudioParameter&);
 // All that the LFOs move in a preset, the old Target parameters included.

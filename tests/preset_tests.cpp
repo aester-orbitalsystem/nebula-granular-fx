@@ -43,7 +43,7 @@ TEST_CASE ("a preset brings back every parameter of MAIN and ADV, except the FRE
     set (from, nebula::id::freeze, "On");
     const auto read = Preset::fromJson (from.capturePreset ("Test", "Zoe").toJson());
     REQUIRE (read.has_value());
-    CHECK (read->values.size() == from.getParameters().size() - 1);
+    CHECK (read->values.size() == from.getParameters().size() - 3);   // FREEZE and the two of CLEAN LOW
 
     NebulaProcessor to;
     CHECK (to.differsFrom (*read));
@@ -54,8 +54,8 @@ TEST_CASE ("a preset brings back every parameter of MAIN and ADV, except the FRE
         const auto& a = *dynamic_cast<juce::RangedAudioParameter*> (from.getParameters()[i]);
         const auto& b = *dynamic_cast<juce::RangedAudioParameter*> (to.getParameters()[i]);
         CAPTURE (a.getParameterID().toStdString());
-        if (a.getParameterID() == "freeze")
-            CHECK (b.getValue() == 0.0f);
+        if (! nebula::belongsToPresets (a))
+            CHECK (b.getValue() == b.getDefaultValue());
         else
             CHECK (b.getValue() == doctest::Approx (a.getValue()).epsilon (0.0005));
     }
@@ -533,4 +533,29 @@ TEST_CASE ("Factory comes first, from Space to Extremes")
         if (preset.isFactory())
             groups.addIfNotAlreadyThere (preset.group);
     CHECK (groups.joinIntoString (" ") == "Space Motion Rhythm Traces Extremes");
+}
+
+TEST_CASE ("no preset stores CLEAN LOW or changes it, and a project keeps it")
+{
+    NebulaProcessor p;
+    p.parameter (nebula::id::cleanLowOn).setValueNotifyingHost (1.0f);
+    auto& hz = p.parameter (nebula::id::cleanLow);
+    hz.setValueNotifyingHost (hz.convertTo0to1 (90.0f));
+    auto saved = p.capturePreset ("Mine", "Me");
+    CHECK_FALSE (saved.values.contains ("cleanLowOn"));
+    CHECK_FALSE (saved.values.contains ("cleanLow"));
+    // Not even one that names it.
+    saved.values.set ("cleanLowOn", false);
+    saved.values.set ("cleanLow", 300.0);
+    p.loadPreset (saved);
+    CHECK (p.settings().cleanLowHz == doctest::Approx (90.0f));
+    p.parameter (nebula::id::cleanLowOn).setValueNotifyingHost (0.0f);
+    CHECK_FALSE (p.differsFrom (saved));
+    p.parameter (nebula::id::cleanLowOn).setValueNotifyingHost (1.0f);
+
+    juce::MemoryBlock data;
+    p.getStateInformation (data);
+    NebulaProcessor again;
+    again.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
+    CHECK (again.settings().cleanLowHz == doctest::Approx (90.0f));
 }

@@ -93,6 +93,8 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/ui/FxView.cpp
     plugin/ui/Glass.cpp
     plugin/ui/Hints.cpp
+    plugin/ui/LfoBank.cpp
+    plugin/ui/LfoDisplay.cpp
     plugin/ui/LfoLinks.cpp
     plugin/ui/LfoTabs.cpp
     plugin/ui/ModulationPanel.cpp

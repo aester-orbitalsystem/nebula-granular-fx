@@ -255,6 +255,9 @@ void NebulaEditor::timerCallback()
     const auto passed = static_cast<float> (0.001 * (now - std::exchange (lastTick, now)));
     if (links.carry.has_value() && juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::escapeKey))
         endCarry();
+    for (auto* panel : { &adv.lfos(), &fx.lfos() })
+        if (panel->isBankOpen() && juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::escapeKey))
+            panel->showBank (false);
     if (held != nullptr)
     {
         const double part = (0.001 * now - heldSince) / secondsToSwitch;
@@ -395,6 +398,8 @@ void NebulaEditor::mouseDown (const juce::MouseEvent& e)
     for (auto* control : controls)   // most controls leave the keyboard where it is, so the field would stay open
         if (control->isTyping() && ! control->isTypedIn (*e.originalComponent))
             control->stopTyping();
+    for (auto* panel : { &adv.lfos(), &fx.lfos() })
+        panel->clickedOn (*e.originalComponent);
     if (std::exchange (usesTab, false))
         repaint();
 }

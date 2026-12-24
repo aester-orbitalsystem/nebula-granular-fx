@@ -412,7 +412,7 @@ void AdvView::advance (float seconds)
     spatial.advance (reading);
     algorithm.showSatellites (feed.satellites());
     algorithm.showImages (feed.images());
-    modulation.showCycles (feed.algorithm().lfoCycles);
+    modulation.advance (feed.algorithm(), seconds);
 }
 
 std::vector<juce::Rectangle<float>> AdvView::panels() const

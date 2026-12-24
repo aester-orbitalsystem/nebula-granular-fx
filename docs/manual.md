@@ -254,7 +254,7 @@ Two LFOs each move as many controls as you like. In ADV, drag LFO 1 or LFO 2 fro
 
 - A numbered dot appears on the control. Drag it up or down to set how far the LFO moves it, from -100 to 100 %. With Shift it is finer. The end of the coloured arc can be pulled too. A double-click removes the link.
 - The arc shows how far the control goes: LFO 1 in pink outside the ring, LFO 2 in blue inside it. The small light dot shows where it is now. The control keeps showing its own value.
-- TARGETS lists what the LFO moves. Drag a bar sideways to change an amount, or click the cross to remove it. Controls of an algorithm or effect that is not in use are dimmed and kept.
+- The number of knobs, at the top right of the panel, opens the list of what the LFO moves. Drag a bar sideways to change an amount, or click the cross to remove it. Controls of an algorithm or effect that is not in use are dimmed and kept.
 - A right-click on a control links and unlinks the LFOs, above the menu of the DAW.
 - DEPTH scales everything that the LFO moves, and can be automated. Below zero, it all goes the other way. Two LFOs on one control add up.
 
@@ -269,6 +269,19 @@ Two LFOs each move as many controls as you like. In ADV, drag LFO 1 or LFO 2 fro
 | MONO LOW | From a quarter of the value to four times it, up to 500 Hz. Off counts as 20 Hz | The same |
 | POSITION, RANGE, REACH, GAP, FLOW, WAVES | From 0 to twice the value, within the control's range | The same. POSITION, RANGE, GAP and FLOW move in steps of a quarter of their value |
 | TEXTURE, MIX, WANDER, SHAPE, REVERSE, MEMORY, STRETCH, RADIUS, GLOW, DIFFUSE, TINT, SWELL, EXPOSE, BLUR, SPREAD, JITTER, ROAM, WIDTH, PAN, and AMOUNT, TILT, BRIGHT, WIDTH and RATE of AURORA in FX | Up to 100 points up and down | The same |
+
+#### Shapes
+
+The arrows go from one shape to the next. A click on the name or on the drawing opens the bank in place of the settings, and it stays open while you try shapes. Click the chosen shape, the drawing or the name again, click outside the panel, or press Escape to close it. A double-click on a shape chooses it and closes the bank.
+
+- LEAN moves the middle of the cycle earlier or later. At 0 the shape is as drawn.
+- SMOOTH rounds the corners. At 100 % the fastest shapes, such as RIPPLE, are almost flat.
+- START is where in the cycle the shape begins, from 0 to 360°. For a living LFO it chooses another passage of the same movement.
+- The bright point in the drawing is the value sent to the controls, DEPTH included.
+
+Three LFOs are living: they do not repeat every cycle. FLOAT wanders softly, CHAOS turns around two centres and jumps between them without warning, and LEAPS holds a value and jumps to another. WILD takes the place of LEAN and sets how far and how often they move. They are not random at playback: the same place in the song always gives the same movement, on every computer, so an export sounds like what you heard. LFO 1 and LFO 2 never follow the same path.
+
+The bank is the parameter `lfo1Bank` or `lfo2Bank`. At its first choice, Basic, the LFO follows the older parameter `lfo1Shape` or `lfo2Shape`, so projects, presets and automation made before the bank do not change. Automate the bank parameter to change shapes from the DAW. `dsp/modulation/LfoShapes` computes the shapes, and `plugin/ui/LfoDisplay` draws them.
 
 RATE is in Hz in FREE. In SYNC it is the length of one cycle in notes, and the LFO follows the song position. The LFOs do not move the host's parameters, so they do not conflict with automation.
 

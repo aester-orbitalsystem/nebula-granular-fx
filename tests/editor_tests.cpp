@@ -384,7 +384,7 @@ TEST_CASE ("every choice fits in its box")
 {
     Window w;
     w.editor->showView (View::adv);
-    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape", "siftSize", "recastMatter" })
+    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "siftSize", "recastMatter" })
     {
         auto& box = dynamic_cast<nebula::ui::ChoiceBox&> (w.control (id));
         for (const auto& name : w.processor.parameter ({ id, 1 }).getAllValueStrings())
@@ -889,11 +889,12 @@ TEST_CASE ("a click on an LFO opens its settings in FX, and another click closes
     CHECK (w.control ("lfo2Rate").isVisible());   // in ADV too
     press ("LFO 2");
     CHECK_FALSE (modulation.isVisible());
-    // TARGETS takes the place of the curve only.
+    // TARGETS takes the place of the settings, and the light stays.
     press ("LFO 2");
     dynamic_cast<juce::Button&> (*Window::find (modulation, "lfo2Target")).onClick();
     CHECK (Window::find (modulation, "targets")->isVisible());
-    CHECK (Window::find (modulation, "lfo2Rate")->isVisible());
+    CHECK_FALSE (Window::find (modulation, "lfo2Rate")->isVisible());
+    CHECK (Window::find (modulation, "lfoDisplay")->isVisible());
     dynamic_cast<juce::Button&> (*Window::find (modulation, "lfo2Target")).onClick();
     CHECK_FALSE (Window::find (modulation, "targets")->isVisible());
 }
@@ -1297,6 +1298,76 @@ TEST_CASE ("the version panel copies what it shows, and opens the pages")
     CHECK (panel.isVisible());
 }
 
+TEST_CASE ("the bank loads a shape with a click and stays open, until its shape, the light or a place beside the panel is clicked")
+{
+    using nebula::LfoShape;
+    Window w;
+    w.editor->showView (View::adv);
+    const auto shape = [&] { return w.processor.settings().lfos[0].shape; };
+    auto& bank = dynamic_cast<ShapeBank&> (w.control ("lfo1Bank"));
+    auto& light = dynamic_cast<LfoDisplay&> (w.control ("lfoDisplay"));
+    const auto press = [&] (LfoShape s) { bank.mouseDown (Window::mouse (bank, bank.cell (s).getCentre())); };
+    const auto open = [&] { light.mouseDown (Window::mouse (light, { 200, 80 })); };
+    CHECK_FALSE (bank.isVisible());
+    open();
+    CHECK (bank.isVisible());
+    CHECK (light.isVisible());
+    CHECK_FALSE (w.control ("lfo1Rate").isVisible());
+
+    press (LfoShape::heart);
+    CHECK (shape() == LfoShape::heart);
+    CHECK (w.shown (nebula::id::lfo (1, "Bank")) == "Heart");
+    CHECK (bank.isVisible());
+    press (LfoShape::square);   // one of the first five
+    CHECK (shape() == LfoShape::square);
+    CHECK (w.shown (nebula::id::lfo (1, "Bank")) == "Basic");
+    press (LfoShape::square);
+    CHECK_FALSE (bank.isVisible());
+    CHECK (w.control ("lfo1Lean").isVisible());
+    CHECK_FALSE (w.control ("lfo1Wild").isVisible());
+
+    open();
+    press (LfoShape::chaos);
+    open();   // the light again
+    CHECK_FALSE (bank.isVisible());
+    CHECK_FALSE (w.control ("lfo1Lean").isVisible());
+    CHECK (w.control ("lfo1Wild").isVisible());
+
+    open();
+    w.editor->mouseDown (Window::mouse (w.control ("lfo1Bank"), { 5, 5 }));   // inside
+    CHECK (bank.isVisible());
+    w.editor->mouseDown (Window::mouse (w.control ("size"), { 5, 5 }));
+    CHECK_FALSE (bank.isVisible());
+    CHECK (w.processor.settings().lfos[1].shape == LfoShape::sine);
+}
+
+TEST_CASE ("the arrows go through every shape and back to the first")
+{
+    Window w;
+    w.editor->showView (View::adv);
+    std::vector<nebula::LfoShape> seen;
+    for (int i = 0; i < nebula::numLfoShapes; ++i)
+    {
+        dynamic_cast<juce::Button&> (w.control ("next shape")).onClick();
+        const auto now = w.processor.settings().lfos[0].shape;
+        CHECK (std::find (seen.begin(), seen.end(), now) == seen.end());
+        seen.push_back (now);
+    }
+    CHECK (seen.back() == nebula::LfoShape::sine);
+    dynamic_cast<juce::Button&> (w.control ("previous shape")).onClick();
+    CHECK (w.processor.settings().lfos[0].shape == nebula::LfoShape::leaps);
+}
+
+TEST_CASE ("the bars of an LFO move sideways")
+{
+    Window w;
+    w.editor->showView (View::adv);
+    Window::drag (w.control ("lfo1Smooth"), { 90, 16 }, { 13, 0 });
+    CHECK (w.actual (nebula::id::lfo (1, "Smooth")) == doctest::Approx (20).epsilon (0.02));
+    Window::drag (w.control ("lfo1Lean"), { 120, 16 }, { -26, 0 });
+    CHECK (w.actual (nebula::id::lfo (1, "Lean")) == doctest::Approx (-80).epsilon (0.02));
+}
+
 // Set NEBULA_SNAPSHOTS to a folder to look at the views.
 TEST_CASE ("the views draw")
 {
@@ -1328,6 +1399,24 @@ TEST_CASE ("the views draw")
     playSound (w, 5.0, 0.3f);
     choose (w, "Drift");
     save ("adv-drift");
+    {
+        const auto shape = [&] (const char* name, const char* file)
+        {
+            set (w, nebula::id::lfo (1, "Bank"), name);
+            w.processor.setLfoAmount (0, nebula::ModTarget::pan, 0.3f);
+            playSound (w, 1.3, 0.3f);
+            save (file);
+        };
+        shape ("Heart", "lfo-heart");
+        shape ("Float", "lfo-float");
+        shape ("Leaps", "lfo-leaps");
+        shape ("Chaos", "lfo-chaos");
+        auto& light = dynamic_cast<LfoDisplay&> (w.control ("lfoDisplay"));
+        light.onClick();
+        playSound (w, 0.2, 0.3f);
+        save ("lfo-bank");
+        light.onClick();
+    }
     choose (w, "Orbit");
     save ("adv-orbit");
     choose (w, "Halo");
@@ -1354,6 +1443,12 @@ TEST_CASE ("the views draw")
         playSound (w, 0.5, 0.3f);
         save (juce::String ("fx-") + name);
     }
+    w.editor->setWindowPercent (100);
+    auto& fx = dynamic_cast<FxView&> (*w.control ("siftTilt").getParentComponent()->getParentComponent());
+    dynamic_cast<juce::Button&> (*Window::find (fx, "LFO 1")).onClick();
+    playSound (w, 0.5, 0.3f);
+    save ("fx-lfo");
+    w.editor->setWindowPercent (75);
     w.editor->showView (View::main);
     save ("main-75");
     w.processor.parameter (nebula::id::sync).setValueNotifyingHost (0.0f);
@@ -1397,10 +1492,10 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
         }
     };
     check (adv);
-    CHECK (count == 53);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 13 for the LFOs and their list, 3 for SPATIAL
+    CHECK (count == 64);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 24 for the LFOs and their list, 3 for SPATIAL
     count = 0;
     check (*w.control ("siftTilt").getParentComponent()->getParentComponent());
-    CHECK (count == 42);   // 23 for the effects, a panel and a switch for each of the 3 that can wait, 13 for the LFOs
+    CHECK (count == 53);   // 23 for the effects, a panel and a switch for each of the 3 that can wait, 24 for the LFOs
     count = 0;
     check (*w.control ("inLevel").getParentComponent());
     CHECK (count == 2);
@@ -1433,7 +1528,7 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
     w.editor->showHintOf (nullptr);
     CHECK (header.shownHint().isEmpty());
 
-    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape", "lfo2Shape", "siftSize", "recastMatter" })
+    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape", "lfo2Shape", "lfo1Bank", "siftSize", "recastMatter" })
     {
         juce::StringArray seen;
         const auto names = w.processor.parameter ({ id, 1 }).getAllValueStrings();

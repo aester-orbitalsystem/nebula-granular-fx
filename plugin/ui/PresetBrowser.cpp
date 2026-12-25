@@ -12,6 +12,12 @@ constexpr int columnRows = 6;
 constexpr int columnCount = 5;
 constexpr float scrollSpeed = 260.0f;   // pixels for a full unit of the wheel
 const juce::Rectangle<int> panelArea { 92, 430, 1256, 268 };
+
+// The line below the list. USER holds presets from anyone, so it says whose they are.
+juce::String lineAbout (const Preset& p)
+{
+    return p.own && p.artist.isNotEmpty() ? ("By " + p.artist + (p.description.isEmpty() ? "" : ". " + p.description)) : p.description;
+}
 }
 
 class NameList::Name final : public juce::Button
@@ -158,17 +164,18 @@ PresetBrowser::Field::Field (const juce::String& title)
 
 PresetBrowser::PresetBrowser (NebulaProcessor& p, PresetLibrary& l) : processor (p), library (l)
 {
-    for (auto* c : std::initializer_list<juce::Component*> { &init, &factory, &artists, &presets, &show })
+    for (auto* c : std::initializer_list<juce::Component*> { &init, &factory, &user, &artists, &presets, &reach })
         addAndMakeVisible (c);
     for (auto* c : std::initializer_list<juce::Component*> { &cancel, &confirm, &name, &by, &about })
         addChildComponent (c);
-    show.setComponentID ("showInFolder");
+    reach.setComponentID ("showInFolder");
     confirm.setComponentID ("confirmSave");
     cancel.setComponentID ("cancelSave");
     init.setBounds (112, 446, 190, 34);
     factory.setBounds (112, 499, 190, 32);
-    artists.setBounds (112, 566, 198, 124);
-    show.setBounds (1158, 654, 170, 32);
+    user.setBounds (112, 533, 190, 32);
+    artists.setBounds (112, 598, 198, 92);
+    reach.setBounds (1158, 654, 170, 32);
     name.setBounds (338, 502, 488, 34);
     by.setBounds (840, 502, 488, 34);
     about.setBounds (338, 611, 729, 34);
@@ -197,7 +204,7 @@ PresetBrowser::PresetBrowser (NebulaProcessor& p, PresetLibrary& l) : processor 
             rebuild (true);
         };
 
-    show.onClick = [this] { showInFolder(); };
+    reach.onClick = [this] { showInFolder(); };
     cancel.onClick = [this] { setSaving (false); };
     confirm.onClick = [this] { savePreset(); };
     for (auto* field : { &name, &by, &about })
@@ -215,10 +222,10 @@ void PresetBrowser::open (bool shouldSave)
     const auto current = processor.preset();
     if (shouldSave)
     {
-        const bool own = ! current.isFactory();   // also false before any preset is loaded
+        const bool own = current.own;   // a preset that comes with Nebula is never replaced
         name.setText (own ? current.name : juce::String {}, false);
         by.setText (own ? current.artist : library.lastArtist(), false);
-        artist = by.getText();
+        shelf = Shelf::user;
         const auto* stored = library.find (current);   // a project from before tags knows the preset without them
         const auto& known = stored != nullptr ? *stored : current;
         about.setText (own ? known.description : juce::String {}, false);
@@ -226,7 +233,7 @@ void PresetBrowser::open (bool shouldSave)
             mark->setToggleState (own && known.tags.contains (mark->getName()), juce::dontSendNotification);
     }
     else if (! wasOpen)
-        artist = current.artist;
+        turnTo (current);
     setSaving (shouldSave);
 }
 
@@ -241,7 +248,7 @@ void PresetBrowser::follow()
 {
     if (! opened)
         return;
-    artist = processor.preset().artist;
+    turnTo (processor.preset());
     rebuild (true);
 }
 
@@ -255,7 +262,7 @@ void PresetBrowser::setSaving (bool shouldSave)
     for (auto* filter : filters)
         filter->setVisible (! saving);
     presets.setVisible (! saving);
-    show.setVisible (! saving);
+    reach.setVisible (! saving);
     if (saving)
         startTyping();
     else if (hasKeyboardFocus (true))
@@ -271,8 +278,26 @@ void PresetBrowser::startTyping()
         name.grabKeyboardFocus();
 }
 
-void PresetBrowser::showArtist (const juce::String& newArtist)
+void PresetBrowser::turnTo (const Preset& preset)
 {
+    shelf = preset.own ? Shelf::user : preset.isArtist() ? Shelf::artist : Shelf::factory;
+    artist = preset.isArtist() ? preset.artist : juce::String {};
+}
+
+bool PresetBrowser::isOnShelf (const Preset& preset) const
+{
+    switch (shelf)
+    {
+        case Shelf::factory: return preset.isFactory();
+        case Shelf::user:    return preset.own;
+        case Shelf::artist:  return preset.isArtist() && preset.artist.equalsIgnoreCase (artist);
+    }
+    return false;
+}
+
+void PresetBrowser::show (Shelf newShelf, const juce::String& newArtist)
+{
+    shelf = newShelf;
     artist = newArtist;
     if (saving)
         setSaving (false);
@@ -311,8 +336,8 @@ void PresetBrowser::rebuild (bool showChosen)
     };
 
     point ({}, {}, false);
-    if (artist.isNotEmpty() && std::none_of (library.presets().begin(), library.presets().end(), [&] (const Preset& p) { return p.artist.equalsIgnoreCase (artist); }))
-        artist = {};
+    if (shelf == Shelf::artist && std::none_of (library.presets().begin(), library.presets().end(), [&] (const Preset& p) { return isOnShelf (p); }))
+        shelf = Shelf::factory;   // a project from another version of Nebula
     const auto current = processor.preset();
     const auto load = [this] (const Preset& preset)
     {
@@ -324,21 +349,22 @@ void PresetBrowser::rebuild (bool showChosen)
     };
     init.setColumns ({ { {}, { { initPreset().name, current.isInit(), later ([load] { load (initPreset()); }),
                                  [this] (bool isOver) { point ("Every setting back to where a new Nebula starts", {}, isOver); } } } } }, { 0, 190, 190, 34, 34 }, false);
-    factory.setColumns ({ { {}, { { "FACTORY", artist.isEmpty(), later ([this] { showArtist ({}); }) } } } }, { 0, 190, 190, 32, 32 }, false);
+    factory.setColumns ({ { {}, { { "FACTORY", shelf == Shelf::factory, later ([this] { show (Shelf::factory); }) } } } }, { 0, 190, 190, 32, 32 }, false);
+    user.setColumns ({ { {}, { { "USER", shelf == Shelf::user, later ([this] { show (Shelf::user); }) } } } }, { 0, 190, 190, 32, 32 }, false);
 
     NameList::Column people;
     std::vector<NameList::Column> columns;
     std::vector<NameList::Entry> flat;
     for (const auto& preset : library.presets())
     {
-        if (! preset.isFactory() && (people.entries.empty() || ! people.entries.back().name.equalsIgnoreCase (preset.artist)))
-            people.entries.push_back ({ preset.artist, preset.artist.equalsIgnoreCase (artist), later ([this, who = preset.artist] { showArtist (who); }) });
-        if (preset.isFactory() && artist.isEmpty() && (columns.empty() || columns.back().label != preset.group))
+        if (preset.isArtist() && (people.entries.empty() || ! people.entries.back().name.equalsIgnoreCase (preset.artist)))
+            people.entries.push_back ({ preset.artist, isOnShelf (preset), later ([this, who = preset.artist] { show (Shelf::artist, who); }) });
+        if (preset.isFactory() && shelf == Shelf::factory && (columns.empty() || columns.back().label != preset.group))
             columns.push_back ({ preset.group, {} });   // also when the tag leaves nothing in it
-        if (! preset.artist.equalsIgnoreCase (artist) || ! passes (preset))
+        if (! isOnShelf (preset) || ! passes (preset))
             continue;
         NameList::Entry entry { preset.name, preset.isSameAs (current), later ([load, preset] { load (preset); }),
-                                [this, about = preset.description, tags = preset.tags] (bool isOver) { point (about, tags, isOver); } };
+                                [this, about = lineAbout (preset), tags = preset.tags] (bool isOver) { point (about, tags, isOver); } };
         if (preset.isFactory())
             columns.back().entries.push_back (std::move (entry));
         else
@@ -346,7 +372,7 @@ void PresetBrowser::rebuild (bool showChosen)
     }
     artists.setColumns ({ people }, { 0, 190, 190, 34, 32 }, showChosen);
 
-    if (artist.isNotEmpty())
+    if (shelf != Shelf::factory)
     {
         const std::size_t perColumn = std::max<std::size_t> (columnRows, (flat.size() + columnCount - 1) / columnCount);
         for (std::size_t i = 0; i < flat.size(); ++i)
@@ -356,8 +382,8 @@ void PresetBrowser::rebuild (bool showChosen)
             columns.back().entries.push_back (std::move (flat[i]));
         }
     }
-    const int labels = artist.isEmpty() ? 21 : 0;
-    presets.setBounds (338, artist.isEmpty() ? 480 : 484, 1000, labels + columnRows * 25);
+    const int labels = shelf == Shelf::factory ? 21 : 0;
+    presets.setBounds (338, shelf == Shelf::factory ? 480 : 484, 1000, labels + columnRows * 25);
     presets.setColumns (std::move (columns), { labels, 197, 189, 25, 24 }, showChosen);
     repaint();
 }
@@ -394,7 +420,7 @@ void PresetBrowser::savePreset()
         return;
     }
     processor.setPreset (preset);
-    artist = preset.artist;
+    turnTo (preset);
     tag.clear();   // or it could be out of sight
     for (auto* filter : filters)
         filter->setToggleState (false, juce::dontSendNotification);
@@ -406,8 +432,8 @@ void PresetBrowser::showInFolder()
     library.refresh();
     if (const auto* current = library.find (processor.preset()); current != nullptr && current->file.existsAsFile())
         return reveal (current->file);
-    library.artistsFolder().createDirectory();
-    reveal (library.artistsFolder());
+    library.userFolder().createDirectory();
+    reveal (library.folder());   // not USER's own: presets from before it are beside it
 }
 
 void PresetBrowser::mouseDown (const juce::MouseEvent& e)
@@ -439,23 +465,25 @@ void PresetBrowser::paint (juce::Graphics& g)
     {
         drawText (g, text, textFont (15.0f, 0.1f), colour::muted, { x, baseline - 15.0f, 260.0f, 20.0f }, left);
     };
-    label ("ARTIST", 126.0f, 556.0f);
-    if (library.presets().back().isFactory())
-        drawText (g, "Saved presets go here", textFont (15.0f), colour::muted, { 126.0f, 566.0f, 190.0f, 32.0f }, left);
+    label ("ARTIST", 126.0f, 588.0f);
+    const auto has = [&] (auto&& test) { return std::any_of (library.presets().begin(), library.presets().end(), test); };
+    if (! has ([] (const Preset& p) { return p.isArtist(); }))
+        drawText (g, "None yet", textFont (15.0f), colour::muted, { 126.0f, 598.0f, 176.0f, 32.0f }, left);
     if (! saving)
     {
         const auto current = processor.preset();
         const auto* stored = library.find (current);
-        drawText (g, isPointing ? pointed : stored != nullptr ? stored->description : current.description, textFont (15.0f, 0.01f),
+        drawText (g, isPointing ? pointed : lineAbout (stored != nullptr ? *stored : current), textFont (15.0f, 0.01f),
                   isPointing ? colour::ink : colour::muted, { 352.0f, 660.0f, 790.0f, 20.0f }, left);
-        if (tag.isNotEmpty() && std::none_of (library.presets().begin(), library.presets().end(), [&] (const Preset& p) { return p.artist.equalsIgnoreCase (artist) && passes (p); }))
-            drawText (g, "Nothing here for " + tag, textFont (15.0f, 0.02f), colour::muted, { 352.0f, 505.0f, 500.0f, 20.0f }, left);
+        const bool isBare = ! has ([this] (const Preset& p) { return isOnShelf (p); });
+        if (isBare || ! has ([this] (const Preset& p) { return isOnShelf (p) && passes (p); }))
+            drawText (g, isBare ? juce::String { "The presets you save go here" } : "Nothing here for " + tag, textFont (15.0f, 0.02f), colour::muted, { 352.0f, 505.0f, 500.0f, 20.0f }, left);
         return;
     }
 
     drawText (g, "SAVE PRESET", mediumFont (16.0f, 0.16f), colour::ink, { 338.0f, 448.0f, 300.0f, 22.0f }, left);
     label ("NAME", 338.0f, 493.0f);
-    label ("ARTIST", 840.0f, 493.0f);
+    label ("MADE BY", 840.0f, 493.0f);
     label ("WORKS BEST ON", 338.0f, 566.0f);
     label ("DESCRIPTION, OPTIONAL", 338.0f, 604.0f);
     for (const auto* field : { &name, &by, &about })

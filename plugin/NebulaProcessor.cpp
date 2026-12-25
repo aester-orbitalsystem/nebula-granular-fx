@@ -13,6 +13,7 @@ const juce::Identifier nebulaModeProperty { "nebulaMode" };
 const juce::Identifier fxPanelProperty { "fxPanel" };
 const juce::Identifier locksProperty { "locks" };
 const juce::Identifier presetProperty { "preset" };
+const juce::Identifier presetIsArtistProperty { "presetIsArtist" };   // it came with Nebula, and is not one the person saved
 const juce::Identifier connectionsProperty { "connections" };
 
 // Every value is optional, because hosts differ. The engine keeps its last tempo for a zero.
@@ -293,6 +294,7 @@ nebula::Preset NebulaProcessor::capturePreset (const juce::String& name, const j
     nebula::Preset p;
     p.name = name;
     p.artist = artist;
+    p.own = true;
     visitPresetParameters ([&] (juce::RangedAudioParameter& parameter) { p.values.set (parameter.getParameterID(), nebula::presetValue (parameter)); });
     p.connections = connections.read();
     return p;
@@ -333,6 +335,7 @@ void NebulaProcessor::getStateInformation (juce::MemoryBlock& data)
     tree.setProperty (locksProperty, locks.all().joinIntoString (" "), nullptr);
     tree.setProperty (connectionsProperty, juce::JSON::toString (connections.read().toVar(), true), nullptr);
     const auto current = preset();
+    tree.setProperty (presetIsArtistProperty, current.isArtist(), nullptr);
     tree.setProperty (presetProperty, current.name.isEmpty() ? juce::String {} : current.toJson(), nullptr);
     if (const auto xml = tree.createXml())
         copyXmlToBinary (*xml, data);
@@ -349,6 +352,8 @@ void NebulaProcessor::setStateInformation (const void* data, int size)
             locks.set (juce::StringArray::fromTokens (xml->getStringAttribute (locksProperty), false));
             {
                 auto restored = nebula::Preset::fromJson (xml->getStringAttribute (presetProperty)).value_or (nebula::Preset {});
+                // Until 0.1.0-alpha.3, every preset with an artist was a saved one.
+                restored.own = restored.artist.isNotEmpty() && ! xml->getBoolAttribute (presetIsArtistProperty);
                 const juce::ScopedLock lock { presetLock };
                 currentPreset = std::move (restored);
             }

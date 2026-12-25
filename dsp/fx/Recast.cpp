@@ -14,6 +14,14 @@ constexpr double lowestPeakHz = 60.0, highestPeakHz = 7000.0, highestNoteHz = 21
 constexpr double loudestFallSeconds = 1.5;
 constexpr float peakShare = 1.0e-3f, silentPower = 1.0e-10f, faintShare = 1.0e-6f;   // of power
 
+// When the long windows are right: they show frequencies that go on alone. Those of a note that moves, or that short
+// grains repeat, would take the place of several notes.
+constexpr float steadyFrom = 0.98f, steadyShare = 0.95f;   // of the power around a peak
+constexpr float lineReach = 30.0f;                   // Hz around a peak
+constexpr float faintLine = 0.05f, faintSide = 0.03f;   // of the strongest line there, and of the middle one of a row
+constexpr float nearestSide = 7.0f, furthestSide = 40.0f, evenly = 1.5f, widestRow = 0.095f;   // Hz, and a share of the frequency
+constexpr float mostRise = 1.5f;
+
 // What counts as a note. The strongest one takes its overtones with it, then the next is looked for in the rest.
 constexpr int mostOvertones = 12;
 constexpr float sameNote = 0.0163f;                  // 28 cents
@@ -115,11 +123,13 @@ void RecastLine::prepare (double sampleRate)
     }
     for (auto& weight : levelWindow)
         weight /= static_cast<float> (sum);
-    energies.resize (static_cast<std::size_t> (2 * newSize / interval));
+    steady.prepare (sampleRate, newSize, newHop);
+    const int newLater = (steady.lookahead() - newSize / 2 + newHop - 1) / newHop * newHop;
+    energies.resize (static_cast<std::size_t> ((2 * newSize + newLater) / interval));
 
     rate = sampleRate;
     makeWaves();
-    SpectralLine::prepare (sampleRate, newSize, overlap, true);
+    SpectralLine::prepare (sampleRate, newSize, overlap, true, newLater);
 }
 
 void RecastLine::makeWaves()
@@ -178,8 +188,18 @@ void RecastLine::shapeSpectrum()
     lastBin = std::min (bins - 2, static_cast<int> (highestPeakHz * size / rate) + 1);
     power.resize (static_cast<std::size_t> (bins));
     peaks.reserve (static_cast<std::size_t> (bins));
+    separated.reserve (static_cast<std::size_t> (bins));
+    lineLevels.reserve (256);
     add (&RecastLine::measure, 0, bins, 1.5);
+    for (int band = 0; band < 2; ++band)
+    {
+        add (&RecastLine::takeLong, band, 1, 2000.0);
+        for (int pass = 0; pass < steady.passesOf (band); ++pass)
+            add (&RecastLine::transformLong, 100 * band + pass, SteadyLines::sizeOf (band) / 2, SplitFourier::costOf (pass));
+    }
+    add (&RecastLine::findLines, 0, 1, 12000.0);
     add (&RecastLine::collectPeaks, 0, lastBin, 4.0);
+    add (&RecastLine::separateLows, 0, 1, 20000.0);
     add (&RecastLine::findNote, 0, mostNotes, 12000.0);
     add (&RecastLine::keepNotes, 0, 1, 500.0);
 }
@@ -188,6 +208,7 @@ void RecastLine::forget()
 {
     loudest = peakPower = 0.0f;
     peaks.clear();
+    steady.forget();
     notesLeft = 0;
     finding = {};
     spectra = {};
@@ -246,7 +267,90 @@ void RecastLine::collectPeaks (int, int from, int to)
         if (hz > lowestPeakHz && hz < highestPeakHz && here > loudest * peakShare * static_cast<float> (std::clamp (300.0 / hz, 0.05, 2.0)))
             peaks.push_back ({ static_cast<float> (hz), here, std::sqrt (here) });
     }
-    if (to == lastBin && peaks.size() > mostPeaks)   // noise
+}
+
+// Three lines or more, evenly apart: one note that starts again and again.
+bool RecastLine::isRepeated (const SteadyLines::Line& line) const
+{
+    const auto& lines = steady.found();
+    const auto isThere = [&] (float hz) { return std::any_of (lines.begin(), lines.end(), [&] (const auto& l) { return std::abs (l.hz - hz) < evenly && l.power > faintSide * line.power; }); };
+    return std::any_of (lines.begin(), lines.end(), [&] (const auto& l)
+    {
+        const float apart = std::abs (l.hz - line.hz);
+        return apart > nearestSide && apart < std::min (furthestSide, widestRow * line.hz) && l.power > faintSide * line.power
+            && (isThere (2.0f * line.hz - l.hz) || isThere (2.0f * l.hz - line.hz));
+    });
+}
+
+// One low peak can hold several notes. The long windows then put their own lines in its place, as loud as they are now.
+void RecastLine::separateLows (int, int, int)
+{
+    const auto& lines = steady.found();
+    if (peaks.empty())
+        return;
+    // What the short window would show of these lines, against what it does show.
+    const double perHz = size / rate;
+    const auto lows = static_cast<std::size_t> (static_cast<double> (SteadyLines::highestHz) * perHz) + 4;
+    std::array<std::complex<float>, 128> shownLeft {}, shownRight {};
+    for (const auto& line : lines)
+    {
+        const double place = static_cast<double> (line.hz) * perHz;
+        const int nearest = static_cast<int> (std::lround (place));
+        const double off = nearest - place, turn = std::sin (std::numbers::pi * off) / std::numbers::pi;
+        for (int d = -8; d <= 8; ++d)
+        {
+            const int k = nearest + d;
+            if (k < 0 || k >= static_cast<int> (lows))
+                continue;
+            const double x = off + d, below = x * (1.0 - x * x);
+            const auto seen = static_cast<float> (std::abs (x) < 1.0e-5 ? 1.0 : std::abs (std::abs (x) - 1.0) < 1.0e-5 ? 0.5 : (d % 2 == 0 ? turn : -turn) / below);
+            shownLeft[static_cast<std::size_t> (k)] += seen * line.left;
+            shownRight[static_cast<std::size_t> (k)] += seen * line.right;
+        }
+    }
+    lineLevels.clear();
+    for (const auto& line : lines)
+    {
+        const auto nearest = static_cast<std::size_t> (std::lround (static_cast<double> (line.hz) * perHz));
+        float shown = 1.0e-20f, real = 0.0f;
+        for (std::size_t k = nearest < 2 ? 0 : nearest - 2; k <= nearest + 2 && k < lows; ++k)
+        {
+            shown += 0.5f * (std::norm (shownLeft[k]) + std::norm (shownRight[k]));
+            real += power[k];
+        }
+        lineLevels.push_back (line.power * std::min (real / shown, mostRise));
+    }
+    const auto isPeak = [this] (float hz, float level) { return static_cast<double> (hz) > lowestPeakHz && level > silentPower && level > loudest * peakShare * std::clamp (300.0f / hz, 0.05f, 2.0f); };
+    separated.clear();
+    for (std::size_t p = 0; p < peaks.size(); ++p)
+    {
+        const auto& peak = peaks[p];
+        const float from = std::max (peak.hz - lineReach, p == 0 ? 0.0f : 0.5f * (peaks[p - 1].hz + peak.hz));
+        const float to = std::min (peak.hz + lineReach, p + 1 == peaks.size() ? 1.0e6f : 0.5f * (peak.hz + peaks[p + 1].hz));
+        const auto isHere = [&] (std::size_t i) { return lines[i].hz > from && lines[i].hz <= to && isPeak (lines[i].hz, lineLevels[i]); };
+        float most = 0.0f, all = 0.0f, sure = 0.0f;
+        if (peak.hz < SteadyLines::highestHz)
+            for (std::size_t i = 0; i < lines.size(); ++i)
+                if (isHere (i))
+                {
+                    most = std::max (most, lineLevels[i]);
+                    all += lineLevels[i];
+                }
+        const auto before = separated.size();
+        for (std::size_t i = 0; i < lines.size() && most > 0.0f; ++i)
+            if (isHere (i) && lineLevels[i] > faintLine * most && lines[i].steady >= steadyFrom && ! isRepeated (lines[i]))
+            {
+                separated.push_back ({ lines[i].hz, lineLevels[i], std::sqrt (lineLevels[i]) });
+                sure += lineLevels[i];
+            }
+        if (sure <= steadyShare * all)
+        {
+            separated.resize (before);
+            separated.push_back (peak);
+        }
+    }
+    std::swap (peaks, separated);
+    if (peaks.size() > mostPeaks)   // noise
     {
         std::nth_element (peaks.begin(), peaks.begin() + mostPeaks, peaks.end(), [] (const Peak& a, const Peak& b) { return a.power > b.power; });
         peaks.resize (mostPeaks);
@@ -307,18 +411,8 @@ void RecastLine::findNote (int, int from, int)
             p.power = &p == best ? 0.0f : std::max (0.0f, p.power - 2.0f * own / (overtone * std::sqrt (overtone)));
             p.root = std::sqrt (p.power);
         }
-    if (isTuned())
-    {
-        auto& heard = finding[placeInScale (hz)];
-        heard = { std::hypot (heard.level, std::sqrt (whole)), hz };
-        return;
-    }
-    const int note = static_cast<int> (std::lround (69.0 + 12.0 * std::log2 (static_cast<double> (hz) / 440.0))) - lowestNote;
-    if (note >= 0 && note < numNotes)
-    {
-        auto& heard = finding[static_cast<std::size_t> (note)];
-        heard = { std::hypot (heard.level, std::sqrt (whole)), hz };
-    }
+    auto& heard = finding[placeInScale (hz)];
+    heard = { std::hypot (heard.level, std::sqrt (whole)), hz };
 }
 
 bool RecastLine::isInScale (std::size_t note) const
@@ -537,6 +631,9 @@ void RecastLine::advance()
             sum += 0.5 * static_cast<double> (input[0][placeOf (t)] * input[0][placeOf (t)] + input[1][placeOf (t)] * input[1][placeOf (t)]);
         energies[static_cast<std::size_t> (time / interval - 1) % energies.size()] = static_cast<float> (sum / interval);
     }
+    for (auto t = time - interval + 1; t <= time; ++t)
+        if (t % steady.step() == 0)
+            steady.hear (input, t);
     if (time % hop == 0)
         nextNotes();
     SpectralLine::advance();

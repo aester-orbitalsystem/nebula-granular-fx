@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <complex>
 #include <cstddef>
@@ -35,11 +36,14 @@ class SpectralLine
 public:
     using Complex = std::complex<float>;
 
-    void prepare (double sampleRate, int newSize, int overlapping, bool onlyListens = false)
+    // later: how many samples more to wait before a sound is analysed, for an effect that looks ahead.
+    void prepare (double sampleRate, int newSize, int overlapping, bool onlyListens = false, int newLater = 0)
     {
         rate = sampleRate;
         size = newSize;
         hop = size / overlapping;
+        later = newLater;
+        ring = static_cast<int> (std::bit_ceil (static_cast<unsigned> (std::max (2 * size, size + later + hop))));
         bins = size / 2 + 1;
         fourier.prepare (size);
         const auto n = static_cast<std::size_t> (size), b = static_cast<std::size_t> (bins);
@@ -48,8 +52,8 @@ public:
             window[i] = static_cast<float> (0.5 - 0.5 * std::cos (2.0 * std::numbers::pi * static_cast<double> (i) / size));
         for (std::size_t c = 0; c < 2; ++c)
         {
-            input[c].resize (2 * n);
-            output[c].resize (2 * n);
+            input[c].resize (static_cast<std::size_t> (ring));
+            output[c].resize (static_cast<std::size_t> (ring));
         }
         left.resize (b);
         right.resize (b);
@@ -109,7 +113,7 @@ public:
     }
 
 protected:
-    std::size_t placeOf (std::int64_t when) const { return static_cast<std::size_t> (when & (2 * size - 1)); }
+    std::size_t placeOf (std::int64_t when) const { return static_cast<std::size_t> (when & (ring - 1)); }
 
     void take (std::size_t at, float inLeft, float inRight)
     {
@@ -126,10 +130,10 @@ protected:
     float powerOf (std::size_t bin) const { return 0.5f * (std::norm (left[bin]) + std::norm (right[bin])); }
 
     double rate = 48000.0;
-    int size = 0, hop = 0, bins = 0;
+    int size = 0, hop = 0, bins = 0, later = 0, ring = 0;
     std::vector<Complex> left, right;   // the spectrum, a sine of level 1 gives 1
     bool silent = true;                 // nothing comes out of this spectrum
-    std::array<std::vector<float>, 2> input;   // a ring of twice the size
+    std::array<std::vector<float>, 2> input;   // rings of ring samples
     std::int64_t time = 0;
 
 private:
@@ -143,10 +147,10 @@ private:
 
     void takeFrame (int, int from, int to)
     {
-        const auto first = time - time % hop - size;
+        const auto first = time - time % hop - size - later;
         for (int i = from; i < to; ++i)
         {
-            const auto source = static_cast<std::size_t> ((first + i) & (2 * size - 1));
+            const auto source = placeOf (first + i);
             const auto k = static_cast<std::size_t> (i);
             fourier.samples()[k] = { input[0][source] * window[k], input[1][source] * window[k] };
         }
@@ -201,7 +205,7 @@ private:
         const auto first = time - time % hop + hop;
         for (int i = from; i < to; ++i)
         {
-            const auto target = static_cast<std::size_t> ((first + i) & (2 * size - 1));
+            const auto target = placeOf (first + i);
             const auto k = static_cast<std::size_t> (i);
             output[0][target] += gain * fourier.samples()[k].real() * window[k];
             output[1][target] += gain * fourier.samples()[k].imag() * window[k];
@@ -211,7 +215,7 @@ private:
     SplitWork<Effect> work;
     SplitFourier fourier;
     std::vector<float> window;
-    std::array<std::vector<float>, 2> output;          // a ring of twice the size
+    std::array<std::vector<float>, 2> output;          // rings too
     int fadeLeft = 0;                                  // samples
 };
 

@@ -2,6 +2,7 @@
 
 #include "FxParams.h"
 #include "SpectralLine.h"
+#include "SteadyLines.h"
 
 namespace nebula::fx
 {
@@ -17,8 +18,9 @@ public:
     void process (const float* inLeft, const float* inRight, float* outLeft, float* outRight, int numSamples);
     void report (FxNow&) const;
 
-    // How late the sound leaves: the notes of a moment are only sure once four more spectra have confirmed them.
-    int latency() const { return 6 * hop; }
+    // How late the sound leaves: the notes of a moment are only sure once four more spectra have confirmed them, and the
+    // long windows that tell low notes apart see further ahead.
+    int latency() const { return 6 * hop + later; }
     int softStart() const { return size; }
     double seconds() const { return static_cast<double> (size + latency()) / rate; }
 
@@ -30,6 +32,7 @@ private:
     static constexpr int numMatters = 4;
     static constexpr int numSpectra = 9, middle = numSpectra / 2;
     static constexpr std::size_t mostPeaks = 96;
+    static constexpr float silentLine = 1.0e-10f, faintestLine = 1.0e-5f;   // of power
 
     struct Peak { float hz, power, root; };                   // of what no note has taken yet
     struct Heard { float level = 0.0f, hz = 0.0f; };          // of one note in one spectrum
@@ -62,6 +65,11 @@ private:
     void forget();
     void measure (int, int from, int to);
     void collectPeaks (int, int from, int to);
+    void takeLong (int band, int, int) { steady.take (band, time - time % hop - later - size / 2); }
+    void transformLong (int pass, int from, int to) { steady.transform (pass / 100, pass % 100, from, to); }
+    void findLines (int, int, int) { steady.find (std::max (silentLine, loudest * faintestLine)); }
+    void separateLows (int, int, int);
+    bool isRepeated (const SteadyLines::Line&) const;
     void findNote (int, int from, int to);
     void keepNotes (int, int, int);
     bool isTuned() const { return wanted.scale != Scale::off; }
@@ -91,7 +99,9 @@ private:
     int lastBin = 0;
     float loudest = 0.0f, peakPower = 0.0f;                   // levels squared
     std::vector<float> power;
-    std::vector<Peak> peaks;
+    std::vector<Peak> peaks, separated;
+    SteadyLines steady;
+    std::vector<float> lineLevels;                            // squared, of the lines of steady, in this very moment
     int notesLeft = 0;
     Notes finding {};
 

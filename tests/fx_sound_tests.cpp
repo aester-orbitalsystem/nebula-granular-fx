@@ -185,11 +185,11 @@ TEST_CASE ("RECAST: with AMOUNT at 0 the sound only comes later")
     FxChain chain;
     chain.prepare (rate, 64);
     const auto out = play (chain, recast (Matter::saw, 0), in);
-    CHECK (chain.latency() == 1536);
-    for (std::size_t i = 1536; i < out.left.size(); ++i)
+    CHECK (chain.latency() == 7936);
+    for (std::size_t i = 7936; i < out.left.size(); ++i)
     {
-        REQUIRE (out.left[i] == in.left[i - 1536]);
-        REQUIRE (out.right[i] == in.right[i - 1536]);
+        REQUIRE (out.left[i] == in.left[i - 7936]);
+        REQUIRE (out.right[i] == in.right[i - 7936]);
     }
 }
 
@@ -326,7 +326,7 @@ TEST_CASE ("RECAST: each scale plays its own notes only, in every key")
         }
 }
 
-TEST_CASE ("RECAST: with a scale, a pitch that wavers between two semitones plays only one")
+TEST_CASE ("RECAST: with a scale or none, a pitch that wavers between two semitones plays only one")
 {
     Mono wavering (3 * 48000);
     double cycles = 0.0;
@@ -336,7 +336,7 @@ TEST_CASE ("RECAST: with a scale, a pitch that wavers between two semitones play
         wavering[i] = 0.3f * static_cast<float> (std::sin (2.0 * std::numbers::pi * cycles));
     }
     const auto most = [] (const auto& heard) { std::size_t n = 0; for (const auto& h : heard) n = std::max (n, h.size()); return n; };
-    CHECK (most (notesOf (wavering, recast (Matter::saw))) == 2);
+    CHECK (most (notesOf (wavering, recast (Matter::saw))) == 1);
     CHECK (most (notesOf (wavering, inScale (Scale::all, 0, 0.0f))) == 1);
 
     // Two notes a semitone apart are still two, where the spectrum tells them apart.
@@ -432,6 +432,36 @@ TEST_CASE ("RECAST: with a scale, a pitch that slides takes its voice along")
     }
 }
 
+TEST_CASE ("RECAST: low chords and close neighbours keep every note, and a pitch between two semitones has one voice")
+{
+    // How many moments miss a note of the chord, or play another one beside it.
+    const auto faults = [] (const std::vector<double>& chord)
+    {
+        Mono x (3 * 48000);
+        for (const double pitch : chord)
+            for (int n = 1; n < 12; ++n)
+            {
+                const auto t = sine (n * 440.0 * std::exp2 ((pitch - 69.0) / 12.0), 3, rate, 0.1f / std::pow (static_cast<float> (n), 1.3f));
+                for (std::size_t i = 0; i < x.size(); ++i) x[i] += t[i];
+            }
+        const auto moments = notesOf (x, recast (Matter::sine));
+        int count = 0;
+        for (std::size_t i = moments.size() / 2; i < moments.size(); ++i)
+        {
+            const auto isIn = [] (const auto& list, double pitch) { return std::any_of (list.begin(), list.end(), [&] (auto p) { return std::abs (static_cast<double> (p) - pitch) < 0.2; }); };
+            const bool all = std::all_of (chord.begin(), chord.end(), [&] (double p) { return isIn (moments[i], p); });
+            const bool isDoubled = std::any_of (moments[i].begin(), moments[i].end(), [&] (float p) { return ! isIn (chord, static_cast<double> (p)) && static_cast<double> (p) < chord.back() + 3.0; });
+            count += all && ! isDoubled ? 0 : 1;
+        }
+        return count;
+    };
+    for (const auto& chord : std::vector<std::vector<double>> { { 36, 40, 43 }, { 38, 41, 45 }, { 40, 43, 47 }, { 45, 48, 52, 55 }, { 55, 56 }, { 57, 59 }, { 62, 64 }, { 69, 70 }, { 52.5 }, { 64.48 } })
+    {
+        CAPTURE (chord.front()); CAPTURE (chord.size());
+        CHECK (faults (chord) == 0);
+    }
+}
+
 TEST_CASE ("RECAST: without a scale, KEY and RETUNE change nothing")
 {
     const auto x = melody ({ 57.3, 62.0, 64.4 }, 0.6);
@@ -491,7 +521,7 @@ TEST_CASE ("RECAST keeps the rhythm of the sound")
         for (std::size_t i = 0; i < 14400; ++i)
             x[start * 48000 + i] = 0.4f * static_cast<float> (std::sin (2.0 * std::numbers::pi * 330.0 * static_cast<double> (i) / rate) * std::exp (-static_cast<double> (i) / 6000.0));
     const auto out = play (recast (Matter::saw), both (x)).left;
-    const double late = 1536.0 / rate;
+    const double late = 7936.0 / rate;
     for (double at : { 2.0, 3.0, 4.0 })
     {
         CAPTURE (at);

@@ -20,7 +20,7 @@ The plugin is written to `build/Nebula_artefacts/Release/VST3/Nebula.vst3`.
 
 GitHub builds, tests and packs the Windows plugin at every push: `.github/workflows/windows.yml` has the exact commands, which use Visual Studio's own clang-cl. The files are on the run's page in the Actions tab, for people signed in to GitHub. A last commit on main that adds `docs/release-notes-<version>.md` also prepares that release as a draft. A person tries it, then publishes it.
 
-The plugin can also be built on Linux with clang, as 0.1.0-alpha.1 was. JUCE does not support MinGW, so this uses Microsoft's own libraries, which [xwin](https://github.com/Jake-Shadle/xwin) downloads once you accept Microsoft's licence terms. `cmake/windows-from-linux.cmake` explains the setup.
+The plugin can also be built on Linux with clang, as 0.1.0-alpha.1 and 0.1.0-alpha.4 were. JUCE does not support MinGW, so this uses Microsoft's own libraries, which [xwin](https://github.com/Jake-Shadle/xwin) downloads once you accept Microsoft's licence terms. `cmake/windows-from-linux.cmake` explains the setup.
 
 ```
 cmake -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release \

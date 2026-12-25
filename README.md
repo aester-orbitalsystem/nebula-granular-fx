@@ -7,6 +7,7 @@
 ## What it does
 
 - **MAIN**: SIZE, DENSITY, POSITION, TEXTURE, PITCH, FREEZE and MIX, with PANIC to silence everything and BYPASS to compare.
+- **RANDOM**: throw the die for a new sound. Click a setting's name first to keep it as it is.
 - **ADV**: grain shape, reversed grains, memory, stretch, levels, and a stereo image that can leave your lows untouched (CLEAN LOW).
 - **Two LFOs** that you drag onto the controls they move: 21 shapes to bend, and three living ones that do not repeat every cycle.
 - **Five ORBITAL algorithms**: DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE.
@@ -61,7 +62,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-GitHub builds the Windows installer from this source and tests it; 0.1.0-alpha.1 was built on Linux. The [developer notes](docs/development.md) have the details.
+GitHub builds and tests the Windows plugin from this source at every push. The published files of 0.1.0-alpha.1 and 0.1.0-alpha.4 were built on Linux from the same source. The [developer notes](docs/development.md) have the details.
 
 ## Licence
 

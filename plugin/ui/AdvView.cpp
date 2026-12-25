@@ -379,18 +379,28 @@ void SpatialPanel::paint (juce::Graphics& g)
                                  0.45f, 0.1f, 0.8f * dim * juce::jmin (1.0f, 3.0f * far) * (1.0f - far));
         });
 
-    // The lows that CLEAN LOW leaves alone: still water at the listener's feet. The grains and MONO LOW begin above it.
+    // The lows that CLEAN LOW leaves alone: still water at the listener's feet, held between the two sides of the room.
+    // The grains and MONO LOW begin above it.
     const float clean = cleanIsOn.now(), shore = clean * (0.1f + 0.3f * softClean.now());
     if (clean > 0.01f)
-        for (int k = 0; k < 8; ++k)
+    {
+        // Where a side of the room crosses a height: placeAt solved for far.
+        const auto wallAt = [&] (float side, float up)
         {
-            const float up = shore * number (k) / 7.0f, reach = 0.5f * w - 10.0f - 5.0f * number (k);
+            const float bent = std::pow (juce::jmin (1.0f, 0.5f * std::abs (side)), 0.72f), curve = 0.42f * bent * bent;
+            return placeAt (side, 2.0f * up / (1.0f + std::sqrt (1.0f - 4.0f * curve * up))).x;
+        };
+        for (int k = 1; k <= 8; ++k)
+        {
+            const float up = shore * number (k) / 8.0f, left = wallAt (axis - half, up), right = wallAt (axis + half, up);
             light.addThread (pieces, Light::usualWidths, [&] (int i)
             {
-                const float side = 2.0f * number (i) / pieces - 1.0f;
-                return Light::point ({ listener.x + reach * side, listener.y + 3.0f - deep * up }, 0.0f, 0.25f + 0.1f * number (k), clean * (k == 7 ? 0.5f : 0.3f) * (1.0f - side * side));
+                const float across = number (i) / pieces, side = 2.0f * across - 1.0f;
+                return Light::point ({ left + (right - left) * across, listener.y - deep * up }, 0.0f, 0.18f + 0.1f * number (k),
+                                     clean * (k == 8 ? 0.5f : 0.3f) * (1.0f - side * side * side * side));
             });
         }
+    }
 
     // The lows that MONO LOW keeps in the middle.
     if (const float beam = juce::jmin (1.0f, 12.0f * mono); beam > 0.01f)

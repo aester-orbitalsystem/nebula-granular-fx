@@ -3,6 +3,7 @@
 #include <juce_core/juce_core.h>
 
 #include <atomic>
+#include <functional>
 
 namespace nebula
 {
@@ -23,14 +24,20 @@ public:
     bool has (const juce::String& id) const;
     bool hasAll (const juce::StringArray& ids) const;
     bool isEmpty() const;
-    void toggle (const juce::StringArray& ids);   // locks them all, or frees them if they all are
+    // Locks them all, or frees them if they all are. A panel's title also locks what has no name to click, such as the
+    // algorithm: that is freed with the last name that shows a lock, or it would stay locked unseen.
+    void toggle (const juce::StringArray& ids);
     void clear();
     int version() const { return changes; }       // another one after each change
 
     juce::StringArray all() const;
-    void set (const juce::StringArray&);          // what cannot be locked is left out
+    void set (const juce::StringArray&);          // from a project; what cannot be locked is left out
+
+    std::function<void()> onChange;               // by a click, so that the host knows there is something to save
 
 private:
+    void freeUnseen (const juce::String& justFreed);
+
     juce::CriticalSection mutex;   // hosts save and restore on any thread
     juce::StringArray locked;
     std::atomic<int> changes { 0 };

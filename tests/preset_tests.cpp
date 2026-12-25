@@ -854,6 +854,81 @@ TEST_CASE ("a random sound leaves alone what is locked, and what it needs to be 
     CHECK (again.locks.all() == p.locks.all());
 }
 
+TEST_CASE ("whatever is locked, a random sound keeps it, with the LFOs that move it")
+{
+    NebulaProcessor p;
+    juce::Random random { 0x5deece66d1234567 };
+    const auto& all = nebula::Locks::everything();
+    for (int round = 0; round < 300; ++round)
+    {
+        CAPTURE (round);
+        for (auto* parameter : p.getParameters())
+            parameter->setValueNotifyingHost (random.nextFloat());
+        for (int lfo = 0; lfo < nebula::numLfos; ++lfo)
+            for (std::size_t t = 1; t < nebula::numModTargets; ++t)
+                p.setLfoAmount (lfo, static_cast<nebula::ModTarget> (t), random.nextInt (4) == 0 ? std::optional { random.nextFloat() } : std::nullopt);
+        p.locks.clear();
+        juce::StringArray some;
+        for (int left = random.nextInt (12); left > 0; --left)
+            some.addIfNotAlreadyThere (all[random.nextInt (all.size())]);
+        p.locks.set (some);
+        const auto before = p.capturePreset ({}, {});
+        const auto keepsMovement = p.locks.has (nebula::Locks::movement);
+        p.loadPreset (nebula::randomSound (before, p.locks, random));
+        const auto after = p.capturePreset ({}, {});
+        for (const auto& value : before.values)
+        {
+            const auto id = value.name.toString();
+            CAPTURE (id.toStdString());
+            const auto setting = id.endsWith ("Note") ? id.dropLastCharacters (4) : id;
+            const bool isShape = id.startsWith ("lfo") && ! nebula::Locks::canLock (setting);
+            if (p.locks.has (setting) || (keepsMovement && isShape))
+                CHECK (after.values[value.name].toString() == value.value.toString());
+        }
+        for (int lfo = 0; lfo < nebula::numLfos; ++lfo)
+            for (std::size_t t = 1; t < nebula::numModTargets; ++t)
+                if (const auto target = static_cast<nebula::ModTarget> (t); keepsMovement || p.locks.has (nebula::parameterOf (target)))
+                    CHECK (after.connections->get (lfo, target) == before.connections->get (lfo, target));
+    }
+}
+
+TEST_CASE ("no lock stays on unseen, and the host learns of each click")
+{
+    struct Listener final : juce::AudioProcessorListener
+    {
+        void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& d) override { count += d.nonParameterStateChanged ? 1 : 0; }
+        int count = 0;
+    } listener;
+    NebulaProcessor p;
+    p.addListener (&listener);
+    p.locks.toggle ({ "size" });
+    CHECK (listener.count == 1);
+    p.locks.clear();
+    CHECK (listener.count == 2);
+    p.removeListener (&listener);
+
+    p.locks.toggle (nebula::Locks::ofPanel ("MODULATION"));
+    for (const char* id : { "lfo1Rate", "lfo1Depth", "lfo2Rate" })
+        p.locks.toggle ({ id });
+    CHECK (p.locks.has (nebula::Locks::movement));   // a name of the panel is still violet
+    p.locks.toggle ({ "lfo2Depth" });
+    CHECK (p.locks.isEmpty());
+
+    p.locks.toggle (nebula::Locks::ofPanel ("ALGORITHM"));
+    p.locks.toggle ({ "driftReach" });
+    p.locks.toggle ({ "driftRate" });
+    CHECK (p.locks.has ("algorithm"));
+    p.locks.toggle ({ "driftWander" });
+    CHECK (p.locks.isEmpty());
+
+    // One that was locked alone stays when another algorithm's is freed.
+    p.locks.toggle ({ "haloGlow" });
+    p.locks.toggle ({ "tideFlow" });
+    p.locks.toggle ({ "tideFlow" });
+    CHECK (p.locks.has ("haloGlow"));
+}
+
 TEST_CASE ("a click on the name of a setting or of a panel locks it")
 {
     using nebula::ui::NameLock;

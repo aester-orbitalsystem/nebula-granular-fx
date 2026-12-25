@@ -64,16 +64,49 @@ bool Locks::isEmpty() const
 
 void Locks::toggle (const juce::StringArray& ids)
 {
-    const juce::ScopedLock lock { mutex };
-    if (hasAll (ids))
-        for (const auto& id : ids)
-            locked.removeString (id);
-    else
-        locked.mergeArray (ids);
-    ++changes;
+    {
+        const juce::ScopedLock lock { mutex };
+        if (hasAll (ids))
+        {
+            for (const auto& id : ids)
+                locked.removeString (id);
+            if (ids.size() == 1)
+                freeUnseen (ids[0]);
+        }
+        else
+            locked.mergeArray (ids);
+        ++changes;
+    }
+    juce::NullCheckedInvocation::invoke (onChange);
 }
 
-void Locks::clear() { set ({}); }
+void Locks::freeUnseen (const juce::String& justFreed)
+{
+    static const juce::StringArray nameless { movement, "algorithm", "driftReverse", "orbitResonance", "orbitPlay", "freezeMode", "freezeStart", "freezeLength" };
+    // The panel ALGORITHM shows the names of one algorithm at a time.
+    const auto isSeenWith = [&] (const juce::String& id)
+    {
+        for (const char* algorithm : { "drift", "orbit", "halo", "tide", "after" })
+            if (justFreed.startsWith (algorithm))
+                return id.startsWith (algorithm);
+        return true;
+    };
+    for (const auto& panel : panels())
+    {
+        const auto& ids = panel.second;
+        const bool hasUnseen = std::ranges::any_of (ids, [&] (const auto& id) { return nameless.contains (id) && locked.contains (id); });
+        const bool isSeen = std::ranges::any_of (ids, [&] (const auto& id) { return ! nameless.contains (id) && isSeenWith (id) && locked.contains (id); });
+        if (ids.contains (justFreed) && hasUnseen && ! isSeen)
+            for (const auto& id : ids)
+                locked.removeString (id);
+    }
+}
+
+void Locks::clear()
+{
+    set ({});
+    juce::NullCheckedInvocation::invoke (onChange);
+}
 
 juce::StringArray Locks::all() const
 {

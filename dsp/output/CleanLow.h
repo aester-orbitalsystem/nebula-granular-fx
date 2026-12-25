@@ -4,6 +4,8 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <utility>
+#include <vector>
 
 namespace nebula
 {
@@ -28,9 +30,12 @@ public:
         Pair low;      // what always passes
     };
 
-    void prepare (double newSampleRate)
+    // The processed sound can come so many samples later than usual: then its lows are cut that much later too.
+    void prepare (double newSampleRate, int latest)
     {
         sampleRate = newSampleRate;
+        past.assign (static_cast<std::size_t> (latest), {});
+        oldest = 0;
         glide = static_cast<float> (1.0 - std::exp (-1.0 / (0.02 * sampleRate)));
         reset();
     }
@@ -72,16 +77,22 @@ public:
         follow (now.hz, target.hz);
         const float x = std::numbers::pi_v<float> * now.hz / static_cast<float> (sampleRate);
         const float g = x * (1.0f + x * x / 3.0f);   // close to tan (x) this low
-        steps[static_cast<std::size_t> (i)] = { now.amount, g };
+        const auto step = steps[static_cast<std::size_t> (i)] = { now.amount, g };
+        if (! past.empty())
+        {
+            lateSteps[static_cast<std::size_t> (i)] = std::exchange (past[oldest], step);
+            oldest = oldest + 1 == past.size() ? 0 : oldest + 1;
+            isEmpty = false;
+        }
         Parts parts;
         channel (0, g, left, parts.grains.left, parts.dry.left, parts.low.left);
         channel (1, g, right, parts.grains.right, parts.dry.right, parts.low.right);
         return parts;
     }
 
-    void cut (int i, float& left, float& right)
+    void cut (int i, bool isLate, float& left, float& right)
     {
-        const auto step = steps[static_cast<std::size_t> (i)];
+        const auto step = (isLate ? lateSteps : steps)[static_cast<std::size_t> (i)];
         left += step.amount * (after[0].process (left, step.g).high - left);
         right += step.amount * (after[1].process (right, step.g).high - right);
     }
@@ -121,7 +132,12 @@ private:
         clear();
     }
 
-    void clear() { before = upper = lower = after = {}; }
+    void clear()
+    {
+        before = upper = lower = after = {};
+        if (! std::exchange (isEmpty, true))
+            std::fill (past.begin(), past.end(), Step {});
+    }
 
     void follow (float& value, float wanted) const
     {
@@ -132,7 +148,10 @@ private:
     float glide = 1.0f;
     Settings now, target;
     std::array<Filter, 2> before, upper, lower, after;
-    std::array<Step, maxBlock> steps {};
+    std::array<Step, maxBlock> steps {}, lateSteps {};
+    std::vector<Step> past;   // a ring
+    std::size_t oldest = 0;
+    bool isEmpty = true;
 };
 
 } // namespace nebula

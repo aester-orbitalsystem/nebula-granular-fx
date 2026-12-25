@@ -307,6 +307,26 @@ TEST_CASE ("turning PITCH on and back to 0 makes no click, and the dry sound sta
     }
 }
 
+TEST_CASE ("with PITCH, CLEAN LOW leaves no gap in the bass when it is switched on or off")
+{
+    const Mono in = sine (60, 6, 48000.0, 0.3f);
+    EngineParams p { .sizeMs = 200, .density = 8, .positionMs = 0, .pitchSemitones = 5.0f };
+    auto e = makeEngine (p);
+    const auto out = render (e, in, in, 512, [&p] (GrainEngine& engine, std::size_t at)
+    {
+        p.cleanLowHz = at >= 96000 && at < 192000 ? 200.0f : 0.0f;
+        engine.setParams (p);
+    });
+    for (double from = 1.5; from < 5.5; from += 0.05)
+    {
+        CAPTURE (from);
+        double sum = 0.0;
+        for (int i = 0; i < 4800; ++i)
+            sum += std::pow (out.left[static_cast<std::size_t> (from * 48000.0) + static_cast<std::size_t> (i)], 2.0);
+        CHECK (10.0 * std::log10 (sum / 4800.0 / 0.045) > -9.0);
+    }
+}
+
 TEST_CASE ("PITCH does not transpose the dry signal")
 {
     const auto in = sine (300, 4);

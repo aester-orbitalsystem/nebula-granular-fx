@@ -123,7 +123,9 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
     outLimiter.prepare (config.sampleRate);
     waiting.assign (static_cast<std::size_t> (limiter.latency() + transpose.latency()), {});
     field.prepare (config.sampleRate);
-    cleanLow.prepare (config.sampleRate);
+    cleanLow.prepare (config.sampleRate, transpose.latency());
+    grainsToShow.resize (VisualFeed::grainCapacity);
+    firstToShow = numToShow = 0;
     roamPhase.setCyclesPerSample (roamHz / config.sampleRate);
     fadeLength = std::max (1, static_cast<int> (panicFadeSeconds * config.sampleRate));
     peakDecay = static_cast<float> (std::exp (-1.0 / (peakFallSeconds * config.sampleRate)));
@@ -223,6 +225,7 @@ void GrainEngine::emptyAll()
     afterimageMixer.reset();
     updateTiming();
     transpose.empty();
+    numToShow = 0;
     effects.reset();
     updateFx();
     lateGrains.reset (effects.latency());
@@ -1294,8 +1297,29 @@ void GrainEngine::reportGrain (double delay, float place, int length, float leve
     if (feed == nullptr || ! (feed->wantsData() || feed->wantsGrains()))
         return;
     const double added = recorder.isFrozen() && holds() ? 0.0 : wetDelay();
-    feed->grainStarted ({ static_cast<float> ((delay + added) / config.sampleRate), width * place * (1.0f - std::abs (pan)) + pan,
-                          static_cast<float> (length / config.sampleRate), level, backwards, ! isPlain }, isPlain);
+    const GrainEvent event { static_cast<float> ((delay + added) / config.sampleRate), width * place * (1.0f - std::abs (pan)) + pan,
+                             static_cast<float> (length / config.sampleRate), level, backwards, ! isPlain };
+    if (! transpose.isLate() && numToShow == 0)
+        return feed->grainStarted (event, isPlain);
+    // PITCH lets it be heard later, so it is seen later.
+    if (numToShow == grainsToShow.size())
+        showGrain();
+    grainsToShow[(firstToShow + numToShow++) % grainsToShow.size()] = { event, isPlain, shownUntil + static_cast<std::int64_t> (lateForPitch()) };
+}
+
+void GrainEngine::showGrain()
+{
+    const auto& next = grainsToShow[firstToShow];
+    feed->grainStarted (next.event, next.isPlain);
+    firstToShow = (firstToShow + 1) % grainsToShow.size();
+    --numToShow;
+}
+
+void GrainEngine::showGrains (int numSamples)
+{
+    shownUntil += numSamples;
+    while (numToShow > 0 && grainsToShow[firstToShow].at <= shownUntil)
+        showGrain();
 }
 
 void GrainEngine::reportValues()
@@ -1520,6 +1544,7 @@ void GrainEngine::process (const float* const* input, int numInputs,
         untilModulation -= n;
         stretchTime = std::fmod (stretchTime + n, static_cast<double> (params.stretchMs) * octaves (modulation.returns) * config.sampleRate / 1000.0);
         processSegment (input, numInputs, output, numOutputs, offset, n);
+        showGrains (n);
         offset += n;
     }
     reportValues();
@@ -1624,7 +1649,7 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
     field.process (wetLeft, wetRight, numSamples);
     if (keepsLows)
         for (int i = 0; i < numSamples; ++i)
-            cleanLow.cut (i, wetLeft[i], wetRight[i]);
+            cleanLow.cut (i, lateShare[i] >= 0.5f, wetLeft[i], wetRight[i]);
     if (panicking == Panic::fading)
         for (int i = 0; i < numSamples; ++i)
         {

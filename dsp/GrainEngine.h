@@ -276,6 +276,8 @@ private:
     void followSong();
     void reportRecorded (int numSamples);
     void emptyAll();
+    void showGrain();
+    void showGrains (int numSamples);
     void processSegment (const float* const* input, int numInputs,
                          float* const* output, int numOutputs, int offset, int numSamples);
 
@@ -326,6 +328,10 @@ private:
     FxChain effects;
     FxValues fxValues;              // after modulation
     LateGrains lateGrains;          // for MEMORY
+    struct GrainToShow { GrainEvent event; bool isPlain = true; std::int64_t at = 0; };
+    std::vector<GrainToShow> grainsToShow;   // a ring
+    std::size_t firstToShow = 0, numToShow = 0;
+    std::int64_t shownUntil = 0;             // samples
     BandMeter meter;                // for the picture in FX
     BandMeter grainMeter;           // and for those in ADV
     std::array<BandMeter, orbit::numSatellites> satelliteMeters;

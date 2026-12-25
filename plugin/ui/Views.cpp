@@ -1,6 +1,7 @@
 #include "Views.h"
 
 #include "Formats.h"
+#include "RandomSound.h"
 
 namespace nebula::ui
 {
@@ -18,6 +19,7 @@ Header::Header (NebulaProcessor& p) : sync ("SYNC", &p.parameter (id::sync)), pr
         showHint (sync.getToggleState() ? "Following the host at " + bpm + " BPM" : juce::String { "Lock SIZE, DENSITY and POSITION to the tempo" });
     };
     about.onHover = [this] (bool over) { showHint (over ? about.hasNews() ? "A new version is available" : "Version, feedback and licences" : ""); };
+    previous.onHover = [this] (bool over) { if (canGoBack || ! over) showHint (over ? "Back to the previous sound" : ""); };
     main.onHover = [this] (bool over) { showHint (over ? "Essential controls" : ""); };
     adv.onHover = [this] (bool over) { showHint (over ? "Every setting of the grains, the algorithm and the output" : ""); };
     fx.onHover = [this] (bool over) { showHint (over ? "Effects that the sound goes through after the grains" : ""); };
@@ -57,11 +59,14 @@ void Header::showPresets (bool shouldShow)
     repaint();
 }
 
-void Header::setPreset (const juce::String& name, const juce::String& artist, bool changed)
+void Header::setPreset (const Preset& p, bool changed)
 {
-    preset.setPreset (name, name.isEmpty() || (artist.isEmpty() && name == initPreset().name) ? juce::String {} : artist.isEmpty() ? juce::String { "FACTORY" } : artist, changed);
+    const bool isPlain = p.name.isEmpty() || p.isInit() || isRandomSound (p);
+    preset.setPreset (p.name, isPlain ? juce::String {} : p.isFactory() ? juce::String { "FACTORY" } : p.artist, changed);
     save.setChanged (changed);
 }
+
+void Header::setGoesBack (bool goesBack) { canGoBack = goesBack; }
 
 void Header::setSaving (bool saving) { save.setToggleState (saving, juce::dontSendNotification); }
 
@@ -133,7 +138,7 @@ void Corners::resized()
     bypass.setBounds (1384 - CornerButton::width / 2, 612, CornerButton::width, CornerButton::height);
 }
 
-MainView::MainView (NebulaProcessor& p) : freeze (p.parameter (id::freeze)), mix (p.parameter (id::mix))
+MainView::MainView (NebulaProcessor& p) : freeze ("FREEZE", "M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 3.5l3 3 3-3M9 20.5l3-3 3 3M2.9 10.6L7 9.5 5.9 5.4M21.1 13.4L17 14.5l1.1 4.1M5.9 18.6L7 14.5l-4.1-1.1M18.1 5.4L17 9.5l4.1 1.1", 1.4f, &p.parameter (id::freeze)), mix (p.parameter (id::mix))
 {
     const auto add = [&] (const char* name, const juce::ParameterID& parameter, ValueControl::Format format, ModTarget target = ModTarget::off, Knob::Style style = {})
     {
@@ -149,6 +154,7 @@ MainView::MainView (NebulaProcessor& p) : freeze (p.parameter (id::freeze)), mix
     add ("TEXTURE", id::texture, inPercent, ModTarget::texture, { .isTexture = true });
     mix.setModTarget (ModTarget::mix);
     addAndMakeVisible (freeze);
+    addAndMakeVisible (random);
     addAndMakeVisible (mix);
 }
 
@@ -171,7 +177,9 @@ void MainView::resized()
     constexpr int width = 140;
     for (int i = 0; i < knobs.size(); ++i)
         knobs[i]->setBounds (juce::roundToInt (236.0f + 242.5f * static_cast<float> (i)) - width / 2, 432 - static_cast<int> (link::room), width, knobs[i]->height());
-    freeze.setBounds (150, 618, 150, 48);
+    // Beside PANIC, which Corners puts at 56.
+    freeze.setBounds (140 - CornerButton::width / 2, 612, CornerButton::width, CornerButton::height);
+    random.setBounds (224 - CornerButton::width / 2, 612, CornerButton::width, CornerButton::height);
     mix.setBounds (302, 612, 888 + MixSlider::nameWidth, 60);
 }
 

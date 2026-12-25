@@ -16,7 +16,18 @@ inline constexpr float panelCorner = 10.0f;
 void placeSideBox (const juce::Component& panel, juce::Component& box, int row);
 juce::Rectangle<float> pictureArea (const juce::Component& panel, bool besideBoxes);
 
-void drawPanel (juce::Graphics&, const juce::Component& panel);
+void drawPanel (juce::Graphics&, const juce::Component& panel, juce::Colour title = colour::ink);
+
+// A panel whose title locks all that is in it.
+class LockablePanel : public juce::Component
+{
+protected:
+    LockablePanel (Locks&, const juce::String& title);
+    void paint (juce::Graphics&) override;   // the glass and the title
+
+private:
+    NameLock titleLock;
+};
 void drawBoxName (juce::Graphics&, const juce::Component& box);
 
 } // namespace nebula::ui

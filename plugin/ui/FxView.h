@@ -25,7 +25,7 @@ private:
 };
 
 // SIFT, SMEAR and AURORA, which share one picture. It is always open.
-class SpectralPanel final : public juce::Component
+class SpectralPanel final : public LockablePanel
 {
 public:
     static constexpr float width = 636.0f;

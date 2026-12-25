@@ -36,6 +36,8 @@ public:
     void followSwitches (float seconds);           // BYPASS dims the window, PANIC puts the nebula out for a moment
     void showStage (const visual::Stage&);         // what the window does meanwhile, see visual/README.md
     void stepPreset (int step);   // to the next or the previous one
+    void drawSound();             // RANDOM
+    void showLocks();             // what it leaves alone
     void showPreset();   // names the current preset, and marks it if it was changed
     void setWindowPercent (int percent);
     void setNebulaMode (NebulaMode);
@@ -86,6 +88,11 @@ private:
     NebulaView nebula;         // not scaled, because it draws at the screen's own resolution. Everything lies on it.
     Header header;
     MainView main;
+    // The sounds before each throw of RANDOM, with the preset they came from.
+    struct Before { Preset sound, preset; };
+    std::vector<Before> draws;
+    std::vector<NameLock*> nameLocks;
+    int shownLocks = -1;
     PresetLibrary library;
     PresetBrowser browser;
     AdvView adv;

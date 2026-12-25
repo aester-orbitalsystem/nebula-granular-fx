@@ -107,7 +107,7 @@ int main (int argc, char** argv)
             from.parameter (nebula::id::mix).setValueNotifyingHost (1.0f);
             from.parameter (nebula::id::sync).setValueNotifyingHost (static_cast<float> (i % 2));
             juce::Random random { static_cast<juce::int64> (static_cast<juce::uint64> (i + 1) * 0x5deece66d1234567u) };   // the first numbers of close seeds are alike
-            presets.push_back (nebula::randomSound (from.capturePreset ({}, {}), random));
+            presets.push_back (nebula::randomSound (from.capturePreset ({}, {}), from.locks, random));
             presets.back().name << " " << i;
         }
     }

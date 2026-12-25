@@ -1,9 +1,41 @@
 #pragma once
 
+#include "Locks.h"
 #include "ValueControl.h"
 
 namespace nebula::ui
 {
+
+// A button for an on/off parameter, or a plain one without a parameter.
+class PushButton : public juce::Button
+{
+public:
+    explicit PushButton (const juce::String& name, juce::RangedAudioParameter* parameter = nullptr);
+    void mouseDown (const juce::MouseEvent&) override;
+    void buttonStateChanged() override;
+
+    std::function<void (bool)> onHover;
+
+private:
+    juce::RangedAudioParameter* parameter;
+    std::unique_ptr<juce::ButtonParameterAttachment> attachment;
+};
+
+// The name of a setting, or of a panel. A click locks it, so that RANDOM leaves it alone, and it turns violet. It only takes
+// the click: who holds it draws the name, in this colour.
+class NameLock final : public PushButton
+{
+public:
+    NameLock (Locks&, const juce::StringArray& ids, const juce::String& name);
+    bool isLocked() const { return locks.hasAll (ids); }
+    juce::Colour colour() const;
+    void showState();
+    void paintButton (juce::Graphics&, bool, bool) override {}
+
+private:
+    Locks& locks;
+    const juce::StringArray ids;
+};
 
 // A ring with its name below. MAIN shows the value only while the ring is in use.
 class Knob final : public ValueControl
@@ -24,6 +56,8 @@ public:
     bool hitTest (int x, int y) override;
     void paint (juce::Graphics&) override;
     juce::Rectangle<float> numberArea() const override;
+    void resized() override;
+    void setLocks (Locks&);   // its name then locks it, if RANDOM can move it
 
 protected:
     std::optional<Grip> gripAt (juce::Point<float>) const override;
@@ -31,11 +65,13 @@ protected:
 
 private:
     juce::Rectangle<float> ring() const;
+    juce::Rectangle<float> nameArea() const;
     float arcRadius (int lfo) const;
     juce::Point<float> dotAt (int index, bool isRaised) const;   // counted from the left
     float dotRadius() const { return style.valueAlwaysVisible ? link::dot : link::dotOnMain; }
 
     Style style;
+    std::unique_ptr<NameLock> nameLock;
 };
 
 // The bar, and beside it its name, or its value while it is in use.
@@ -100,21 +136,6 @@ private:
 
     juce::RangedAudioParameter& parameter;
     juce::ParameterAttachment attachment;
-};
-
-// A button for an on/off parameter, or a plain one without a parameter.
-class PushButton : public juce::Button
-{
-public:
-    explicit PushButton (const juce::String& name, juce::RangedAudioParameter* parameter = nullptr);
-    void mouseDown (const juce::MouseEvent&) override;
-    void buttonStateChanged() override;
-
-    std::function<void (bool)> onHover;
-
-private:
-    juce::RangedAudioParameter* parameter;
-    std::unique_ptr<juce::ButtonParameterAttachment> attachment;
 };
 
 // SYNC, MAIN and ADV in the header: underlined when on.
@@ -217,14 +238,7 @@ private:
     bool main;
 };
 
-class FreezeButton final : public PushButton
-{
-public:
-    explicit FreezeButton (juce::RangedAudioParameter&);
-    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
-};
-
-// PANIC and BYPASS, in the lower corners of every view: a box with a sign, and the name below.
+// PANIC, BYPASS and FREEZE: a box with a sign, and the name below.
 class CornerButton final : public PushButton
 {
 public:
@@ -238,6 +252,34 @@ private:
     const char* const sign;
     const float thickness;
     float light = 0.0f;
+};
+
+// RANDOM. The box is a die that never moves: its value passes softly through another face and settles, and only then
+// does the sound change.
+class DieButton final : public PushButton
+{
+public:
+    static constexpr float throwSeconds = 0.4f;
+
+    DieButton();
+    void advance (float seconds);
+    int face() const { return value; }
+    void clicked() override;
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+    void mouseDown (const juce::MouseEvent&) override;
+
+    std::function<void()> onLand, onMenu;
+
+private:
+    void land();
+    int otherFace (int no, int norThis);
+
+    int value = 5, result = 5;
+    float left = 0.0f;                   // of the throw, in seconds
+    float light = 0.0f;                  // of the box, from 0 to 1
+    std::array<float, 9> dots {};        // how far each place of a dot is lit
+    juce::Random random;
 };
 
 // An on/off parameter as a box, to stand beside a ChoiceBox.

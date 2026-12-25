@@ -81,6 +81,7 @@ if(NEBULA_BUILD_PLUGIN)
   target_sources(Nebula PRIVATE
     plugin/About.cpp
     plugin/Connections.cpp
+    plugin/Locks.cpp
     plugin/NebulaEditor.cpp
     plugin/NebulaProcessor.cpp
     plugin/Parameters.cpp

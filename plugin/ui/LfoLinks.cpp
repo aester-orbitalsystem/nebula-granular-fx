@@ -41,6 +41,12 @@ void drawDot (juce::Graphics& g, juce::Point<float> centre, int lfo, float radiu
     drawText (g, juce::String (lfo + 1), mediumFont (1.45f * radius), colour::field, juce::Rectangle<float> { 3.0f * radius, 3.0f * radius }.withCentre (centre));
 }
 
+void drawLight (juce::Graphics& g, juce::Point<float> centre, int lfo, float radius)
+{
+    g.setColour (link::colourOf (lfo).interpolatedWith (juce::Colours::white, 0.75f));
+    g.fillEllipse (juce::Rectangle<float> { 2.0f * radius, 2.0f * radius }.withCentre (centre));
+}
+
 void drawArrows (juce::Graphics& g, juce::Point<float> centre, int lfo, float radius, float bounce)
 {
     constexpr float half = 0.5f * link::arrow;
@@ -61,6 +67,7 @@ LfoLinks::LfoLinks (NebulaProcessor& p) : processor (p) { refresh(); }
 void LfoLinks::refresh()
 {
     amounts = processor.lfoAmounts();
+    values = processor.visualFeed().algorithm().lfoValues;
     awake = { processor.parameter (id::algorithm).getCurrentValueAsText().toUpperCase() };
     for (const auto& effect : { id::recastOn, id::siftOn, id::smearOn, id::auroraOn, id::combOn, id::sinkOn })
         if (const auto& p = processor.parameter (effect); p.getValue() > 0.5f)

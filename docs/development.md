@@ -236,7 +236,7 @@ The FX tab holds effects that the processed sound goes through after the grains,
 | COMB | Rings like a tuned string | FREQ from 20 Hz to 2 kHz, RING from 20 ms to 8 s, or a note length in SYNC, and AMOUNT |
 | SINK | The pitch sinks slowly, then climbs back, always in time with the song | CYCLE from 1 to 32 BARS, DEPTH up to 17.4 semitones, and TAIL from 0.2 to 20 s, or 1/4 to 8 BARS in SYNC |
 
-RECAST listens through two kinds of windows. A short one, 85 ms at 48 kHz, follows the sound. Below 1000 Hz, `SteadyLines` adds windows of 340 and 170 ms, on the sound at a sixteenth of its rate. Their lines take the place of a peak only when they go on alone, because those of a moving note, or of repeated grains, would use up NOTES. To see that far ahead, RECAST is 165 ms late.
+RECAST listens through two kinds of windows. A short one, 85 ms at 48 kHz, follows the sound. Below 1000 Hz, `SteadyLines` adds windows of 340 and 170 ms, on the sound at a sixteenth of its rate. Their lines take the place of a peak only when they go on alone, because those of a moving note, or of repeated grains, would use up NOTES. To see that far ahead, RECAST is 165 ms late. It hears notes from 28 Hz up.
 
 SPECTRAL, with SIFT, SMEAR and AURORA, is always open. One of the other effects is open beside it, and the others wait as narrow panels. A click opens one, or an LFO held over it. Its switch works without opening it. The project remembers which one is open.
 

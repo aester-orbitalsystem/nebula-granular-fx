@@ -9,7 +9,7 @@ namespace nebula::fx
 namespace
 {
 constexpr std::size_t slowRing = 4096, mostLines = 160;
-constexpr double lowestHz = 40.0;
+constexpr double lowestHz = 24.0;
 }
 
 void SteadyLines::prepare (double sampleRate, int shortSize, int hop)
@@ -33,6 +33,7 @@ void SteadyLines::prepare (double sampleRate, int shortSize, int hop)
     {
         const auto b = static_cast<std::size_t> (band);
         fouriers[b].prepare (sizeOf (band));
+        spectra[b].resize (static_cast<std::size_t> (before + 1));
         windows[b].resize (static_cast<std::size_t> (sizeOf (band)));
         for (std::size_t i = 0; i < windows[b].size(); ++i)
             windows[b][i] = static_cast<float> (0.5 - 0.5 * std::cos (2.0 * std::numbers::pi * static_cast<double> (i) / sizeOf (band)));

@@ -61,7 +61,7 @@ private:
     std::vector<Complex> slow;                             // a ring, left as the real part
     std::array<SplitFourier, 2> fouriers;
     std::array<std::vector<float>, 2> windows;
-    std::array<std::array<Spectrum, static_cast<std::size_t> (before + 1)>, 2> spectra {};
+    std::array<std::vector<Spectrum>, 2> spectra;
     std::size_t newest = 0;
     double hopSeconds = 0.0;
     std::vector<Line> lines;

@@ -28,7 +28,7 @@ private:
     friend class SpectralLine<RecastLine>;
     template <typename, int> friend class LineSwitch;
 
-    static constexpr int lowestNote = 33, numNotes = 64;      // MIDI, one voice for each semitone
+    static constexpr int lowestNote = 21, numNotes = 76;      // MIDI, one voice for each semitone
     static constexpr int numMatters = 4;
     static constexpr int numSpectra = 9, middle = numSpectra / 2;
     static constexpr std::size_t mostPeaks = 96;

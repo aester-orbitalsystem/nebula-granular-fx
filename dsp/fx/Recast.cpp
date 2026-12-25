@@ -8,7 +8,7 @@ namespace nebula::fx
 namespace
 {
 constexpr int spectrumSize = 4096, overlap = 16;   // at 44.1 or 48 kHz
-constexpr double lowestPeakHz = 60.0, highestPeakHz = 7000.0, highestNoteHz = 2100.0;
+constexpr double lowestPeakHz = 28.0, highestPeakHz = 7000.0, highestNoteHz = 2100.0;
 
 // What counts as a peak: this far under the loudest frequency lately, less for the highs.
 constexpr double loudestFallSeconds = 1.5;
@@ -178,7 +178,7 @@ void RecastLine::makeWaves()
 
 std::array<float, 2> RecastLine::sidesOf (std::size_t note) const
 {
-    const double turn = static_cast<double> (note) * 0.6180339887;   // neighbours stand apart
+    const double turn = (static_cast<double> (note) - 12.0) * 0.6180339887;   // neighbours stand apart
     const double aside = mostAside * (2.0 * (turn - std::floor (turn)) - 1.0);
     return { static_cast<float> (std::sqrt (1.0 - aside)), static_cast<float> (std::sqrt (1.0 + aside)) };
 }

@@ -462,6 +462,32 @@ TEST_CASE ("RECAST: low chords and close neighbours keep every note, and a pitch
     }
 }
 
+TEST_CASE ("RECAST: the deepest notes keep their pitch and their weight")
+{
+    for (const double hz : { 30.9, 32.7, 36.7, 41.2, 49.0, 55.0 })
+    {
+        CAPTURE (hz);
+        Mono x (4 * 48000);
+        for (int n = 1; n < 6; ++n)
+        {
+            const auto t = sine (n * hz, 4, rate, 0.4f / static_cast<float> (n * n));
+            for (std::size_t i = 0; i < x.size(); ++i) x[i] += t[i];
+        }
+        const auto heard = notesOf (x, recast (Matter::saw));
+        REQUIRE (! heard.back().empty());
+        CHECK (std::abs (*std::min_element (heard.back().begin(), heard.back().end()) - static_cast<float> (69.0 + 12.0 * std::log2 (hz / 440.0))) < 0.05f);
+        const auto out = play (recast (Matter::saw), both (x));
+        const auto level = [&] (const Mono& side)   // each is a few cents off
+        {
+            double most = 0.0;
+            for (double cent = -9.0; cent <= 9.0; cent += 0.5)
+                most = std::max (most, levelAt (part (side, 2, 1.5), hz * std::exp2 (cent / 1200.0)));
+            return most;
+        };
+        CHECK (std::abs (decibels (std::hypot (level (out.left), level (out.right)) / std::hypot (0.4, 0.4))) < 2.0);
+    }
+}
+
 TEST_CASE ("RECAST: without a scale, KEY and RETUNE change nothing")
 {
     const auto x = melody ({ 57.3, 62.0, 64.4 }, 0.6);

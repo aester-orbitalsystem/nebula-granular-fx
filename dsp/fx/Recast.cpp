@@ -24,7 +24,7 @@ constexpr int sureAfter = 4;                         // spectra of numSpectra th
 constexpr double riseSeconds = 0.006, fallSeconds = 0.07;
 constexpr int newAfter = 30;                         // quiet spectra, then the pitch starts afresh
 constexpr float pitchShare = 0.045f;                 // of the way to the pitch heard, at each spectrum
-constexpr double stillTheSame = 0.75;                // semitones, with TUNE
+constexpr double stillTheSame = 0.62;                // semitones, with TUNE. More, and an attack heard too low would hold a wrong note
 constexpr float quietestVoice = 1.0e-4f;             // of the loudest frequency
 
 constexpr double levelSeconds = 1100.0 / 44100.0;    // window that the rhythm is measured with

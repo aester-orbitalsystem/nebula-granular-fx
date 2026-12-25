@@ -293,6 +293,43 @@ TEST_CASE ("RECAST: with TUNE every note is on a semitone, and a pitch between t
     CHECK (std::abs (both.back()[0] - both.back()[1]) == doctest::Approx (1.0).epsilon (0.001));
 }
 
+TEST_CASE ("RECAST: with TUNE an instrument a third of a semitone off plays its own notes, not their neighbours")
+{
+    for (const double off : { -0.33, -0.2, 0.2, 0.33 })
+        for (int first = 45; first < 90; first += 9)
+        {
+            CAPTURE (off);
+            CAPTURE (first);
+            auto v = recast (Matter::saw);
+            v.recast.tuned = true;
+            FxChain chain;
+            chain.prepare (rate, 64);
+            double cycles = 0.0;
+            // From the attack, then a semitone up, and back.
+            for (const int note : { first, first + 1, first })
+            {
+                const double step = 440.0 * std::exp2 ((note + off - 69.0) / 12.0) / rate;
+                for (int block = 0; block < 600; ++block)
+                {
+                    std::array<float, 64> left {}, right {};
+                    for (std::size_t i = 0; i < left.size(); ++i)
+                    {
+                        cycles += step;
+                        for (int n = 1; n < 6; ++n)
+                            left[i] += 0.2f / static_cast<float> (n) * static_cast<float> (std::sin (2.0 * std::numbers::pi * n * cycles));
+                        right[i] = left[i];
+                    }
+                    chain.set (v);
+                    chain.process (left.data(), right.data(), 64, nullptr);
+                }
+                FxNow now;
+                chain.report (now);
+                const auto loudest = static_cast<std::size_t> (std::max_element (now.recastLevel.begin(), now.recastLevel.end()) - now.recastLevel.begin());
+                CHECK (now.recastPitch[loudest] == doctest::Approx (note).epsilon (0.001));
+            }
+        }
+}
+
 TEST_CASE ("RECAST: TUNE switches without a click, and leaves nothing behind")
 {
     const auto x = sine (330.0 * std::exp2 (0.4 / 12.0), 6, rate, 0.3f);

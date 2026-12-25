@@ -37,7 +37,7 @@ def reach(i):
         if names[0] == "FREE": return f"FREE, {names[1]} to {names[-1]}"
         if names[0].isdigit() and names[-1].isdigit(): return f"{names[0]} to {names[-1]}"
         if names[-1].endswith("BARS") and names[0] != "0": return f"{names[0].removesuffix(' BAR')} to {names[-1]}"
-        if len(names) <= 6: return ", ".join(names)
+        if len(names) <= 7: return ", ".join(names)
         if i.endswith(("Bank", "Target")): return f"{len(names)} choices"
         return ("0, then " if names[0] == "0" else "") + f"{names[names[0] == '0']} to {names[-1]}"
     if s["low"] == -s["high"] and s["id"] != "pan": return "± " + shown(s, s["high"]).lstrip("+")
@@ -118,8 +118,8 @@ page(7, "Start", "Setting a value", "The same moves work on every ring of the pl
      + note("Type it the way you think of it", "<kbd>350</kbd>, <kbd>350 ms</kbd> or <kbd>0,35 s</kbd>. <kbd>-6 dB</kbd>. <kbd>L 30</kbd> for PAN. In SYNC, <kbd>1/8T</kbd>, <kbd>1/8.</kbd> or <kbd>2 bars</kbd>. Nonsense changes nothing."))
 
 # --- MAIN
-marks = [(1, 50, 0, 28), (2, 454, 0, 30), (3, 620, 0, 34), (4, 686, 0, 34), (5, 837, 0, 34), (6, 958, 0, 28), (7, 430, 330, None)] + [(8 + i, 164 + 168.4 * i, 672, None) for i in range(5)]
-marks += [(13, 38.5, 1000, -22), (14, 97, 1000, -22), (15, 155.5, 1000, -22), (16, 516, 1000, -92), (17, 961.5, 1000, -22)]
+marks = [(1, 36, 0, 40), (2, 444, 0, 42), (3, 610, 0, 46), (4, 689, 0, 46), (5, 844, 0, 46), (6, 964, 0, 40), (7, 430, 330, None)] + [(8 + i, px(240 * (i + 1)), 672, None) for i in range(5)]
+marks += [(13, px(52), 1000, -22), (14, px(146), 1000, -22), (15, px(240), 1000, -22), (16, 529, 1000, -88), (17, px(1388), 1000, -22)]
 page(8, "MAIN", "The MAIN view", "Everything you need to play is on this first view.",
      plate(main_view(), marks) + key((1, "Logo and name", "Version, updates, help.", 34), (2, "Preset", "All the presets, by name.", 32), (3, "SAVE", "Keeps your sound as a preset.", 33), (4, "SYNC", "Grains on the song’s grid.", 13),
          (5, "MAIN, ADV, FX", "The three views.", 14), (6, "Settings", "Size and drawing quality.", 11), (7, "The nebula", "Your sound, drawn as it plays.", 11), ("8–12", "The five rings", "What shapes the grains.", 9),
@@ -189,7 +189,7 @@ page(13, "Time", "SYNC", "One click in the header, and grains start on the song�
 
 # --- ADV
 page(14, "ADV", "The ADV view", "The same sound as in MAIN, with everything that MAIN keeps simple.",
-     plate(adv_view(), [(1, 87, 170, None), (2, 504, 170, None), (3, 87, 546, None), (4, 379, 546, None), (5, 673, 546, None), (6, 38.5, 0, 126), (7, 961.5, 0, 126)])
+     plate(adv_view(), [(1, 84, 171, None), (2, 525.6, 171, None), (3, 84, 549, None), (4, 378, 549, None), (5, 673, 549, None), (6, px(52), 460, None), (7, px(1388), 460, None)])
      + key((1, "GRAIN ENGINE", "How each grain is made.", 15), (2, "POSITION", "Where grains come from.", 16), (3, "ALGORITHM", "How they behave together.", 18), (4, "MODULATION", "The two LFOs.", 24), (5, "SPATIAL", "Their place in the stereo field.", 17), ("6, 7", "IN and OUT", "The levels.", 17))
      + "<p>In ADV and FX, one line at the top of the window says what the control under your mouse does.</p>"
      + note("The gold arc", "TEXTURE, in MAIN, raises three settings of ADV at once: SPREAD, JITTER and RANGE. On each, the gold arc shows what TEXTURE adds to your setting. With TEXTURE at 0, only your settings count."))
@@ -282,13 +282,13 @@ page(26, "LFOs", "The LFO bank", "Click the shape’s name or its drawing to ope
 
 # --- FX
 page(27, "FX", "The FX view", "Six effects that come after the grains, the algorithm and PITCH. The sound goes through them from left to right.",
-     plate(fx_view(), [(1, 87, 548, None), (2, 300, 548, None), (3, 780.5, 548, None), (4, 887.5, 548, None), (5, 872, 0, 150)])
+     plate(fx_view(), [(1, 84, 549, None), (2, 378, 549, None), (3, px(1197), 545, None), (4, px(1303), 545, None), (5, 874, 0, 150)])
      + key((1, "RECAST", "The notes, in another matter.", 28), (2, "SPECTRAL", "SIFT, SMEAR and AURORA.", 29), (3, "COMB", "A tuned string.", 30), (4, "SINK", "A pitch that sinks and returns.", 31), (5, "LFO 1 and LFO 2", "Drag them from here too.", 24))
      + "<ul><li>Each effect has its own switch. All are off in a new Nebula FX, and its knobs wait for the switch.</li><li>The dry sound never goes through them.</li><li>SPECTRAL is always open. Of the others, one is open and the rest wait as narrow panels: click one to open it.</li><li>A dot beside FX, seen from the other views, means that at least one effect is on.</li></ul>")
 organ = lambda t: 42 - 13 * (sin(6 * pi * t) + .7 * sin(12 * pi * t) + .5 * sin(18 * pi * t))
 page(28, "FX", "RECAST", "Plays the notes of the sound again, in another matter.",
-     '<div class="three">' + figure("A round wave", tone(3), "SINE: soft and dark") + figure("A fuller wave", floor(42) + curve(organ), "ORGAN: round and full") + figure("A wave with teeth", floor(46) + line("M0 46L33 20V72L100 20V72L167 20V72L200 46", 1.8), "SAW: rich, slightly rough") + "</div>"
-     + controls(c("MATTER", "recastMatter", "What the notes are made of, as above."), c("AMOUNT", "recastAmount", "From the original sound to the new one."), c("NOTES", "recastNotes", "How many can play at the same time."), c("BRIGHT", "recastBright", "How bright the new matter is.")), False)
+     '<div class="four row">' + figure("A round wave", tone(3), "SINE: soft and dark") + figure("A fuller wave", floor(42) + curve(organ), "ORGAN: round and full") + figure("A wave with teeth", floor(46) + line("M0 46L33 20V72L100 20V72L167 20V72L200 46", 1.8), "SAW: rich, slightly rough") + figure("A wave with flat tops", floor(46) + line("M0 46V20H33V72H67V20H100V72H133V20H167V72H200V46", 1.8), "SQUARE: hollow and woody") + "</div>"
+     + controls(c("MATTER", "recastMatter", "What the notes are made of, as above."), c("AMOUNT", "recastAmount", "From the original sound to the new one."), c("NOTES", "recastNotes", "How many can play at the same time."), c("BRIGHT", "recastBright", "How bright the new matter is."), c("SCALE", "recastScale", "Moves each note to the nearest one of a scale. ALL NOTES is every semitone."), c("KEY", "recastKey", "The note that the scale begins on."), c("RETUNE", "recastRetune", "How long a note takes to glide to its place. At zero, it jumps.")), False)
 bars = lambda f, cut=None: floor() + "".join(line(f"M{x} 76V{76 - f(i):.0f}", 5, S if cut and f(i) < cut else I) for i, x in enumerate(range(8, 198, 12))) + (line(f"M0 {76 - cut}H200", 1.2, I, ' stroke-dasharray="4 4"') if cut else "")
 tall = lambda i: 10 + 54 * abs(sin(i * 2.3 + .6)) * (1 - i * .025)
 page(29, "FX", "SIFT, SMEAR and AURORA", "Three effects that work on frequencies, in the SPECTRAL panel. Its picture shows them over the last 3.5 seconds, lows at the bottom.",
@@ -369,9 +369,9 @@ groups = {
          ("TIDE", [("FLOW", "tideFlow", "tideFlowNote"), ("RATE", "tideRate", "tideRateNote"), ("SWELL", "tideSwell"), ("WAVES", "tideWaves")]),
          ("AFTERIMAGE", [("EXPOSE", "afterExpose"), ("RATE", "afterRate", "afterRateNote"), ("LINGER", "afterLinger", "afterLingerNote"), ("BLUR", "afterBlur")])],
     40: [("LFO 1 and LFO 2", [("Shape, first five", "lfo1Shape"), ("Shape, the others", "lfo1Bank"), ("RATE", "lfo1Rate", "lfo1RateNote"), ("DEPTH", "lfo1Depth"), ("LEAN", "lfo1Lean"), ("FLARE", "lfo1Wild"), ("SMOOTH", "lfo1Smooth"), ("START", "lfo1Phase"), ("Target", "lfo1Target")]),
-         ("RECAST", [("RECAST", "recastOn"), ("MATTER", "recastMatter"), ("AMOUNT", "recastAmount"), ("NOTES", "recastNotes"), ("BRIGHT", "recastBright")]),
-         ("SIFT", [("SIFT", "siftOn"), ("FFT", "siftSize"), ("AMOUNT", "siftAmount"), ("TILT", "siftTilt")])],
-    41: [("SMEAR", [("SMEAR", "smearOn"), ("AMOUNT", "smearAmount"), ("LENGTH", "smearLength", "smearLengthNote")]),
+         ("RECAST", [("RECAST", "recastOn"), ("MATTER", "recastMatter"), ("AMOUNT", "recastAmount"), ("NOTES", "recastNotes"), ("BRIGHT", "recastBright"), ("SCALE", "recastScale"), ("KEY", "recastKey"), ("RETUNE", "recastRetune")])],
+    41: [("SIFT", [("SIFT", "siftOn"), ("FFT", "siftSize"), ("AMOUNT", "siftAmount"), ("TILT", "siftTilt")]),
+         ("SMEAR", [("SMEAR", "smearOn"), ("AMOUNT", "smearAmount"), ("LENGTH", "smearLength", "smearLengthNote")]),
          ("AURORA", [("AURORA", "auroraOn"), ("WIDTH", "auroraWidth"), ("RATE", "auroraRate")]),
          ("COMB", [("COMB", "combOn"), ("FREQ", "combFreq"), ("RING", "combRing", "combRingNote"), ("AMOUNT", "combAmount")]),
          ("SINK", [("SINK", "sinkOn"), ("CYCLE", "sinkCycle"), ("DEPTH", "sinkDepth"), ("TAIL", "sinkTail", "sinkTailNote")])]}
@@ -381,7 +381,7 @@ def cell(i, label):
     ids = [i] + ([i.replace("1", "2", 1)] if i.startswith("lfo") else [])
     seen.update(ids)
     s = settings[i]
-    return f'<td data-label="{label}" data-p="{i}"><span>{reach(i)}</span><small>{starts.get(i, shown(s, s["start"]).lower() if s["choices"] == ["Off", "On"] else shown(s, s["start"]))}</small>' + "".join(f'<i data-p="{t}"></i>' for t in ids[1:]) + "</td>"
+    return f'<td data-label="{label}" data-p="{i}"><span>{"7 choices" if i == "recastScale" else reach(i)}</span><small>{starts.get(i, shown(s, s["start"]).lower() if s["choices"] == ["Off", "On"] else shown(s, s["start"]))}</small>' + "".join(f'<i data-p="{t}"></i>' for t in ids[1:]) + "</td>"
 for n, tables in groups.items():
     body = "".join(f'<tbody><tr class="group"><th colspan="4" scope="rowgroup">{name}</th></tr>' + "".join(f'<tr><th scope="row">{r[0]}</th>{cell(r[1], "Range")}' + (cell(r[2], "In SYNC") if len(r) > 2 else '<td class="none"></td>') + f'<td data-label="LFO" class="lfo">{"●" if settings[r[1]]["lfo"] else ""}</td></tr>\n' for r in rs) + "</tbody>" for name, rs in tables)
     page(n, "Reference", "Every setting" if n == 37 else "Every setting, continued", "What your DAW sees, for automation. A dot in the last column means that an LFO can move it." if n == 37 else "",
@@ -390,8 +390,8 @@ if missing := settings.keys() - seen: sys.exit(f"Give these settings a place in 
 
 index = {"AFTERIMAGE": 23, "Algorithms": 18, "AURORA": 29, "LFO bank": 26, "BLOOM": 21, "BLUR": 23, "BRIGHT": 28, "BYPASS": 10, "CHAOS": 26, "CLEAN LOW": 17, "COMB": 30, "CYCLE": 31, "DENSITY": 9, "DEPTH, LFO": 25, "DEPTH, SINK": 31, "DIFFUSE": 21, "DRIFT": 19,
          "EXPOSE": 23, "FFT": 29, "FL Studio": 36, "FLARE": 25, "FLOAT": 26, "FLOW": 22, "FREEZE": 12, "FREQ": 30, "GAP": 20, "Settings": 11, "GLOW": 21, "Grain": 6, "HALO": 21, "HOLD": 12, "IN": 17, "Init": 32, "Installing": 4, "JITTER": 15, "Keyboard": 7, "LEAN": 25, "LEAPS": 26,
-         "LENGTH, FREEZE": 12, "LENGTH, SMEAR": 29, "LFO": 24, "LINGER": 23, "Links": 24, "LOOP BAR": 12, "MATTER": 28, "MEMORY": 16, "MIX": 10, "MONO LOW": 17, "NOTES": 28, "ORBIT": 20, "OUT": 17, "PAN": 17, "PANIC": 10, "PITCH": 9, "PLAY": 20, "POSITION": 9, "Presets": 32,
-         "RADIUS": 20, "RANDOM": 32, "RANGE": 16, "RATE, LFO": 25, "REACH": 19, "RECAST": 28, "RESONANCE": 20, "RETURN": 16, "REVERSE": 15, "RING": 30, "ROAM": 16, "Sharing": 33, "SHAPE": 15, "SIFT": 29, "SINK": 31, "SIZE": 9, "SMEAR": 29, "SMOOTH": 25, "SPREAD": 15,
+         "KEY": 28, "LENGTH, FREEZE": 12, "LENGTH, SMEAR": 29, "LFO": 24, "LINGER": 23, "Links": 24, "LOOP BAR": 12, "MATTER": 28, "MEMORY": 16, "MIX": 10, "MONO LOW": 17, "NOTES": 28, "ORBIT": 20, "OUT": 17, "PAN": 17, "PANIC": 10, "PITCH": 9, "PLAY": 20, "POSITION": 9, "Presets": 32,
+         "RADIUS": 20, "RANDOM": 32, "RANGE": 16, "RATE, LFO": 25, "REACH": 19, "RECAST": 28, "RESONANCE": 20, "RETURN": 16, "RETUNE": 28, "REVERSE": 15, "RING": 30, "ROAM": 16, "SCALE": 28, "Sharing": 33, "SHAPE": 15, "SIFT": 29, "SINK": 31, "SIZE": 9, "SMEAR": 29, "SMOOTH": 25, "SPREAD": 15,
          "START, FREEZE": 12, "START, LFO": 25, "STRETCH": 16, "SWELL": 22, "SYNC": 13, "TAIL": 31, "Tags": 32, "TEXTURE": 9, "TIDE": 22, "TILT": 29, "TINT": 21, "Typing a value": 7, "Updates": 34, "WANDER": 19, "WAVES": 22, "WIDTH, AURORA": 29, "WIDTH, SPATIAL": 17, "Window size": 11,
          "Patience": 11, "Sleep": 11, "Weight": 9, "Comet": 11, "Crab": 11, "Pearls": 11, "Solstice": 11, "Wishes": 11}
 french_words = table(Path(__file__).with_name("fr.txt"))

@@ -24,6 +24,12 @@ constexpr int sureAfter = 4;                         // spectra of numSpectra th
 constexpr double riseSeconds = 0.006, fallSeconds = 0.07;
 constexpr int newAfter = 30;                         // quiet spectra, then the pitch starts afresh
 constexpr float pitchShare = 0.045f;                 // of the way to the pitch heard, at each spectrum
+constexpr double habit = 0.24 / 9;                   // semitones a pitch leans towards a note, for each spectrum that had it. More would hold wrong notes
+constexpr int furthestPass = 5;                      // semitones a voice may glide to its next note
+constexpr float leastPassed = 0.1f;                  // how loud it must still be, of the next note
+constexpr float endingShare = 0.5f;                  // a note that has fallen this far, of its loudest lately, makes way
+constexpr float stillShare = 0.35f, faintPartial = 0.02f;   // of a partial's power lately, for a note that is only masked. Of the strongest partial, to count
+constexpr double sameTone = 0.6;                     // semitones
 constexpr float quietestVoice = 1.0e-4f;             // of the loudest frequency
 
 constexpr double levelSeconds = 1100.0 / 44100.0;    // window that the rhythm is measured with
@@ -40,12 +46,17 @@ constexpr float usualBright = 0.55f;                 // where the matters sound 
 constexpr float sawCut = 4.0f, struckSawCut = 10.0f, brightOctaves = 4.0f;   // in overtones
 constexpr float struckOvertone = 0.25f, brightOvertone = 0.3f;
 constexpr double swayHz = 0.7, swaySeconds = 0.00056, swayAside = 1.6;
-constexpr float matterDetune[] { 0.0025f, 0.0f, 0.0032f };
+constexpr float matterDetune[] { 0.0025f, 0.0f, 0.0032f, 0.0032f };
 constexpr double mostAside = 0.45;
 constexpr int powersPerOctave = 4, numSawPowers = 48;   // of cuts from 1/4 of an overtone up
 
 struct Overtone { double ratio, level; };
 constexpr Overtone organLow[] { { 0.5, 0.35 }, { 1.0, 0.8 } }, organHigh[] { { 2.0, 0.5 }, { 3.0, 0.28 }, { 4.0, 0.2 }, { 6.0, 0.08 } };
+
+double pitchOf (float hz) { return 69.0 + 12.0 * std::log2 (static_cast<double> (hz) / 440.0); }   // MIDI
+
+// One bit for each semitone from the key, in the order of Scale.
+constexpr unsigned scales[] { 0b111111111111, 0b111111111111, 0b101010110101, 0b010110101101, 0b100110101101, 0b001010010101, 0b010010101001 };
 
 template <typename Overtones>
 float meanPower (const Overtones& overtones)
@@ -119,29 +130,47 @@ void RecastLine::makeWaves()
     organLows = organWave (organLow);
     organHighs = organWave (organHigh);
     sawWaves.assign (static_cast<std::size_t> (mostSawOvertones) + 1, std::vector<float> (waveSize + 1));
+    squareWaves = sawWaves;
     for (std::size_t n = 1; n < sawWaves.size(); ++n)
         for (std::size_t i = 0; i <= waveSize; ++i)
-            sawWaves[n][i] = sawWaves[n - 1][i] + sineWave[i * n % waveSize] / static_cast<float> (n);
+        {
+            const float overtone = sineWave[i * n % waveSize] / static_cast<float> (n);
+            sawWaves[n][i] = sawWaves[n - 1][i] + overtone;
+            squareWaves[n][i] = squareWaves[n - 1][i] + (n % 2 == 1 ? overtone : 0.0f);
+        }
     sawPowers.resize (static_cast<std::size_t> (numSawPowers));
+    squarePowers.resize (sawPowers.size());
     for (std::size_t i = 0; i < sawPowers.size(); ++i)
     {
         const double edge = 0.25 * std::exp2 (static_cast<double> (i) / powersPerOctave);
-        double sum = 0.0;
+        double sum = 0.0, odd = 0.0;
         for (int n = 1; n <= mostSawOvertones; ++n)
-            sum += 0.5 / (n * n * (1.0 + std::pow (n / edge, 4.0)));
+        {
+            const double one = 0.5 / (n * n * (1.0 + std::pow (n / edge, 4.0)));
+            sum += one;
+            odd += n % 2 == 1 ? one : 0.0;
+        }
         sawPowers[i] = static_cast<float> (sum);
+        squarePowers[i] = static_cast<float> (odd);
     }
     for (std::size_t c = 0; c < voices.size(); ++c)
     {
         auto& voice = voices[c];
-        const double turn = static_cast<double> (c) * 0.6180339887;   // neighbours stand apart
-        const double aside = mostAside * (2.0 * (turn - std::floor (turn)) - 1.0);
-        voice.left = static_cast<float> (std::sqrt (1.0 - aside));
-        voice.right = static_cast<float> (std::sqrt (1.0 + aside));
+        const auto sides = sidesOf (c);
+        voice.left.jump (sides[0]);
+        voice.right.jump (sides[1]);
         const double highest = 440.0 * std::exp2 ((lowestNote + static_cast<double> (c) + 0.5 - 69.0) / 12.0);
         const double most = std::min (brightestSawHz, highestShare * rate) / highest;
-        voice.saw = sawWaves[static_cast<std::size_t> (std::clamp (most, 1.0, static_cast<double> (mostSawOvertones)))].data();
+        const auto overtones = static_cast<std::size_t> (std::clamp (most, 1.0, static_cast<double> (mostSawOvertones)));
+        voice.waves = { sawWaves[overtones].data(), squareWaves[overtones].data() };
     }
+}
+
+std::array<float, 2> RecastLine::sidesOf (std::size_t note) const
+{
+    const double turn = static_cast<double> (note) * 0.6180339887;   // neighbours stand apart
+    const double aside = mostAside * (2.0 * (turn - std::floor (turn)) - 1.0);
+    return { static_cast<float> (std::sqrt (1.0 - aside)), static_cast<float> (std::sqrt (1.0 + aside)) };
 }
 
 void RecastLine::shapeSpectrum()
@@ -162,13 +191,16 @@ void RecastLine::forget()
     notesLeft = 0;
     finding = {};
     spectra = {};
+    partials = {};
     newest = 0;
-    for (auto& voice : voices)
+    for (std::size_t c = 0; c < voices.size(); ++c)
     {
+        auto& voice = voices[c];
+        const auto sides = sidesOf (c);
         Voice fresh;
-        fresh.left = voice.left;
-        fresh.right = voice.right;
-        fresh.saw = voice.saw;
+        fresh.left.jump (sides[0]);
+        fresh.right.jump (sides[1]);
+        fresh.waves = voice.waves;
         voice = fresh;
     }
     shown.fill (-1);
@@ -275,6 +307,12 @@ void RecastLine::findNote (int, int from, int)
             p.power = &p == best ? 0.0f : std::max (0.0f, p.power - 2.0f * own / (overtone * std::sqrt (overtone)));
             p.root = std::sqrt (p.power);
         }
+    if (isTuned())
+    {
+        auto& heard = finding[placeInScale (hz)];
+        heard = { std::hypot (heard.level, std::sqrt (whole)), hz };
+        return;
+    }
     const int note = static_cast<int> (std::lround (69.0 + 12.0 * std::log2 (static_cast<double> (hz) / 440.0))) - lowestNote;
     if (note >= 0 && note < numNotes)
     {
@@ -283,11 +321,120 @@ void RecastLine::findNote (int, int from, int)
     }
 }
 
+bool RecastLine::isInScale (std::size_t note) const
+{
+    const int fromKey = (lowestNote + static_cast<int> (note) + 12 - wanted.key) % 12;
+    return (scales[static_cast<std::size_t> (wanted.scale)] >> fromKey & 1u) != 0;
+}
+
+int RecastLine::timesHeard (std::size_t note, int newestSpectra) const
+{
+    int times = 0;
+    for (std::size_t back = 0; back < static_cast<std::size_t> (newestSpectra); ++back)
+        times += spectra[(newest + spectra.size() - back) % spectra.size()][note].level > 0.0f ? 1 : 0;
+    return times;
+}
+
+// The nearest one. Between two of them, rather the one that has had it lately, so that it does not waver.
+std::size_t RecastLine::placeInScale (float hz) const
+{
+    const double exact = pitchOf (hz) - lowestNote;
+    std::size_t best = 0;
+    double least = 1000.0;
+    for (std::size_t note = 0; note < finding.size(); ++note)
+    {
+        const double off = std::abs (exact - static_cast<double> (note));
+        if (off - 1.0 >= least || ! isInScale (note))
+            continue;
+        if (const double cost = off - habit * timesHeard (note); cost < least)
+        {
+            least = cost;
+            best = note;
+        }
+    }
+    return best;
+}
+
 void RecastLine::keepNotes (int, int, int)
 {
+    if (isTuned())
+        followPartials();
     newest = (newest + 1) % spectra.size();
     spectra[newest] = finding;
     finding = {};
+}
+
+// The attack of another note can hide a held one for some 30 ms. Its partials then stay, while those of a note that ends fall.
+void RecastLine::followPartials()
+{
+    for (std::size_t note = 0; note < partials.size(); ++note)
+    {
+        auto& own = partials[note];
+        const bool isHeard = finding[note].level > 0.0f;
+        if (isHeard)
+            own.hz = finding[note].hz;
+        if (own.hz <= 0.0f)
+            continue;
+        const float least = faintPartial * *std::max_element (own.power.begin(), own.power.end());
+        own.isStill = least > 0.0f;
+        for (std::size_t n = 0; n < own.power.size(); ++n)
+        {
+            const auto k = static_cast<std::size_t> (std::lround (static_cast<double> (own.hz) * static_cast<double> (n + 1) * size / rate));
+            const float now = k + 1 < power.size() ? std::max ({ power[k - 1], power[k], power[k + 1] }) : 0.0f;
+            if (own.power[n] > least && now < stillShare * own.power[n])
+                own.isStill = false;
+            if (isHeard)
+                own.power[n] = std::max (now, 0.9f * own.power[n]);
+        }
+        if (! isHeard && ! own.isStill)
+            own = {};
+    }
+}
+
+// Still there, and not itself the new note: a pitch that slides, or a scale that changes, takes its voice along.
+bool RecastLine::isMasked (std::size_t note, float byHz) const
+{
+    return partials[note].isStill && std::abs (pitchOf (byHz) - pitchOf (partials[note].hz)) > sameTone;
+}
+
+// The newest spectrum is a few ahead of the one that plays.
+bool RecastLine::isEnding (std::size_t note) const
+{
+    float most = 0.0f;
+    for (const auto& s : spectra)
+        most = std::max (most, s[note].level);
+    return spectra[newest][note].level < endingShare * most;
+}
+
+// With a scale, a voice whose note ends glides on to a new one close by, instead of fading beside it.
+void RecastLine::passVoicesOn (const Notes& now)
+{
+    for (std::size_t c = 0; c < voices.size(); ++c)
+        voices[c].isPassedOn = voices[c].isPassedOn && now[c].level > 0.0f && isEnding (c);
+    for (std::size_t c = 0; c < voices.size(); ++c)
+    {
+        if (now[c].level <= 0.0f || voices[c].level > 0.0f || voices[c].isPassedOn || timesHeard (c) < sureAfter)
+            continue;
+        const int here = static_cast<int> (c);
+        int from = -1;
+        for (int d = std::max (0, here - furthestPass); d <= std::min (numNotes - 1, here + furthestPass); ++d)
+        {
+            const auto place = static_cast<std::size_t> (d);
+            if (voices[place].sounds && voices[place].level > leastPassed * now[c].level && (now[place].level <= 0.0f || isEnding (place)) && ! isMasked (place, now[c].hz)
+                && (from < 0 || std::abs (d - here) < std::abs (from - here)))
+                from = d;
+        }
+        if (from < 0)
+            continue;
+        auto& last = voices[static_cast<std::size_t> (from)];
+        std::swap (voices[c], last);
+        std::swap (voices[c].waves, last.waves);         // they belong to the note
+        voices[c].quietFor = 0;
+        last.isPassedOn = true;
+        for (auto& place : shown)
+            if (place == from)
+                place = here;
+    }
 }
 
 // Once a spectrum: where the voices are when the next one follows.
@@ -295,24 +442,32 @@ void RecastLine::nextNotes()
 {
     const auto& now = spectra[(newest + spectra.size() - static_cast<std::size_t> (middle)) % spectra.size()];
     const float quietest = quietestVoice * std::sqrt (loudest) + 1.0e-7f;
+    if (isTuned())
+        passVoicesOn (now);
+    const float retune = wanted.retuneMs <= 0.0f ? 1.0f : static_cast<float> (shareFor (0.001 * static_cast<double> (wanted.retuneMs), hop, rate));
     for (std::size_t c = 0; c < voices.size(); ++c)
     {
         auto& voice = voices[c];
         const auto& heard = now[c];
-        int times = 0;
-        for (const auto& s : spectra)
-            times += s[c].level > 0.0f ? 1 : 0;
+        const int times = timesHeard (c);
+        const auto sides = sidesOf (c);
+        const auto moveTo = [this] (Glide& side, float home) { side.aim (std::abs (home - side.now) < 0.001f ? home : side.now + pitchShare * (home - side.now), hop); };
+        moveTo (voice.left, sides[0]);
+        moveTo (voice.right, sides[1]);
         const bool wasNew = voice.quietFor > newAfter;
         if (heard.level > 0.0f)
         {
             if (wasNew)
                 voice.hz = heard.hz;
-            voice.hz += pitchShare * (heard.hz - voice.hz);
+            if (isTuned())
+                voice.hz *= std::exp2 (retune * static_cast<float> (lowestNote + static_cast<int> (c) - pitchOf (voice.hz)) / 12.0f);
+            else
+                voice.hz += pitchShare * (heard.hz - voice.hz);
             voice.quietFor = 0;
         }
         else
             voice.quietFor = std::min (voice.quietFor + 1, 1000);
-        const float target = times >= sureAfter ? heard.level : 0.0f;
+        const float target = times >= sureAfter && ! (isTuned() && voice.isPassedOn) ? heard.level : 0.0f;
         const bool wasSilent = voice.level == 0.0f;
         voice.level += (target > voice.level ? riseShare : fallShare) * (target - voice.level);
         if (target == 0.0f && voice.level < quietest)
@@ -320,6 +475,8 @@ void RecastLine::nextNotes()
         if (wasSilent && voice.level == 0.0f)
         {
             voice.sounds = false;
+            voice.left.jump (sides[0]);
+            voice.right.jump (sides[1]);
             continue;
         }
         const float cyclesPerSample = voice.hz / static_cast<float> (rate);
@@ -437,16 +594,17 @@ void RecastLine::aimMatter()
 float RecastLine::aimVoices()
 {
     const auto atEnd = [] (const Glide& g) { return g.now + interval * g.step; };
-    const float sine = atEnd (shares[0]), organ = atEnd (shares[1]), saw = atEnd (shares[2]);
+    const float sine = atEnd (shares[0]), organ = atEnd (shares[1]), saw = atEnd (shares[2]), square = atEnd (shares[3]);
     const float place = std::clamp (std::log2 (cut * 4.0f) * powersPerOctave, 0.0f, numSawPowers - 1.001f);
     const auto whole = static_cast<std::size_t> (place);
-    const float sawPower = sawPowers[whole] + (place - static_cast<float> (whole)) * (sawPowers[whole + 1] - sawPowers[whole]);
+    const auto atCut = [&] (const std::vector<float>& powers) { return powers[whole] + (place - static_cast<float> (whole)) * (powers[whole + 1] - powers[whole]); };
     static const float lows = meanPower (organLow), organTop = meanPower (organHigh);
-    const float each = sine * sine * 0.5f * (1.0f + atEnd (overtone) * atEnd (overtone)) + organ * organ * (lows + organTop * atEnd (highs) * atEnd (highs)) + saw * saw * sawPower;
+    const float each = sine * sine * 0.5f * (1.0f + atEnd (overtone) * atEnd (overtone)) + organ * organ * (lows + organTop * atEnd (highs) * atEnd (highs)) + saw * saw * atCut (sawPowers)
+                     + square * (square + 2.0f * saw) * atCut (squarePowers);   // the overtones they share add up
 
     swayTime += swayHz * interval / rate;
     swayTime -= std::floor (swayTime);
-    const bool isSaw = shares[2].now > 0.0f || saw > 0.0f, isOrgan = shares[1].now > 0.0f || organ > 0.0f;
+    const bool hasEdges = shares[2].now > 0.0f || saw > 0.0f || shares[3].now > 0.0f || square > 0.0f, isOrgan = shares[1].now > 0.0f || organ > 0.0f;
     float sum = 0.0f;
     for (std::size_t c = 0; c < voices.size(); ++c)
     {
@@ -461,7 +619,7 @@ float RecastLine::aimVoices()
                 const double depth = swaySeconds * static_cast<double> (voice.hz);
                 voice.sway[side].aim (static_cast<float> (depth * std::sin (2.0 * std::numbers::pi * swayTime + swayAside * static_cast<double> (side) + static_cast<double> (c))));
             }
-        if (! isSaw)
+        if (! hasEdges)
         {
             voice.first = voice.second = {};
             voice.softener[0].now = 0.0f;
@@ -535,7 +693,8 @@ void RecastLine::play (Voice& voice, int numSamples)
         loud[i] = voice.loudness.next();
         pitch[i] = voice.pitch.next();
     }
-    std::array<Block<float>, 2> sound {}, raw;
+    const bool hasEdges = heardMatters[2] || heardMatters[3];
+    std::array<Block<float>, 2> sound {}, raw {};
     for (std::size_t side = 0; side < 2; ++side)
     {
         Block<double> phase, cycle;
@@ -558,22 +717,25 @@ void RecastLine::play (Voice& voice, int numSamples)
             }
         if (heardMatters[2])
             for (std::size_t i = 0; i < n; ++i)
-                raw[side][i] = read (voice.saw, cycle[i]);
+                raw[side][i] = shared.share[2][i] * read (voice.waves.saw, cycle[i]);
+        if (heardMatters[3])
+            for (std::size_t i = 0; i < n; ++i)
+                raw[side][i] += shared.share[3][i] * read (voice.waves.square, cycle[i]);
     }
-    if (heardMatters[2])
+    if (hasEdges)
     {
         auto softener = voice.softener;
         auto first = voice.first, second = voice.second;
         for (std::size_t i = 0; i < n; ++i)
         {
-            const float a = softener[0].next(), b = softener[1].next(), c = softener[2].next(), share = shared.share[2][i];
+            const float a = softener[0].next(), b = softener[1].next(), c = softener[2].next();
             for (std::size_t side = 0; side < 2; ++side)
             {
                 const float v3 = raw[side][i] - second[side];
                 const float v1 = a * first[side] + b * v3, v2 = second[side] + b * first[side] + c * v3;
                 first[side] = 2.0f * v1 - first[side];
                 second[side] = 2.0f * v2 - second[side];
-                sound[side][i] += share * v2;
+                sound[side][i] += v2;
             }
         }
         voice.softener = softener;
@@ -582,8 +744,8 @@ void RecastLine::play (Voice& voice, int numSamples)
     }
     for (std::size_t i = 0; i < n; ++i)
     {
-        mixLeft[i] += voice.left * loud[i] * sound[0][i];
-        mixRight[i] += voice.right * loud[i] * sound[1][i];
+        mixLeft[i] += voice.left.next() * loud[i] * sound[0][i];
+        mixRight[i] += voice.right.next() * loud[i] * sound[1][i];
     }
 }
 
@@ -597,7 +759,7 @@ void RecastLine::process (const float* inLeft, const float* inRight, float* outL
             play (voice, numSamples);
     for (int i = 0; i < numSamples; ++i, ++time)
     {
-        for (auto* glide : { &shares[0], &shares[1], &shares[2], &overtone, &highs, &detune, &direct, &wet, &gain })
+        for (auto* glide : { &shares[0], &shares[1], &shares[2], &shares[3], &overtone, &highs, &detune, &direct, &wet, &gain })
             glide->next();
         take (placeOf (time), inLeft[i], inRight[i]);
         const auto late = placeOf (time - latency());

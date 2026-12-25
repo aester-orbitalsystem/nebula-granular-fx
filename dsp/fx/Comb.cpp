@@ -11,6 +11,7 @@ constexpr double matchSeconds = 1.0;
 constexpr float mostGain = 4.0f;
 constexpr double lowestToothHz = 10.0, shortestPeriod = 3.0;   // samples
 constexpr double longestRing = 30.0;
+constexpr double slowShareOfHz = 0.25;   // what is below this share of the first tooth would only build up into a rumble
 }
 
 void Comb::prepare (double sampleRate)
@@ -41,6 +42,7 @@ void Comb::clear()
     for (auto& channel : string)
         std::fill (channel.begin(), channel.end(), 0.0f);
     last = {};
+    slow = {};
     at = 0;
     period = 0.0;   // takes the first value at once
     energyBefore = energyAfter = 0.0;
@@ -89,6 +91,7 @@ void Comb::process (float* left, float* right, int numSamples)
         return;
     const std::size_t mask = string[0].size() - 1;
     float* const sound[] { left, right };
+    const auto slowGlide = static_cast<float> (1.0 - std::exp (-2.0 * std::numbers::pi * slowShareOfHz / wantedPeriod));
     for (int i = 0; i < numSamples; ++i)
     {
         period += glide * (wantedPeriod - period);
@@ -104,15 +107,17 @@ void Comb::process (float* left, float* right, int numSamples)
             const float round = betweenSamples (tones[(at - whole + 1) & mask], tones[(at - whole) & mask],
                                                 tones[(at - whole - 1) & mask], tones[(at - whole - 2) & mask], part);
             const float in = sound[c][i];
-            const float out = amount * in + feedback * round;   // the string is not struck when it is switched on
+            slow[c] += slowGlide * (in - slow[c]);
+            const float struck = in - slow[c];
+            const float out = amount * struck + feedback * round;   // the string is not struck when it is switched on
             // Softening looks one sample ahead, so it does not change the pitch.
             auto& [one, two] = last[c];
             tones[(at - 1) & mask] = one + softening * (out - 2.0f * one + two);
             two = one;
             one = out;
-            energyBefore += static_cast<double> (in) * in;
+            energyBefore += static_cast<double> (struck) * struck;
             energyAfter += static_cast<double> (out) * out;
-            sound[c][i] = in + amount * (direct * in + wet * out - in);
+            sound[c][i] = in + amount * (direct * struck + wet * out + slow[c] - in);
         }
         at = (at + 1) & mask;
     }

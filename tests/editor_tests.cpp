@@ -386,7 +386,7 @@ TEST_CASE ("every choice fits in its box")
 {
     Window w;
     w.editor->showView (View::adv);
-    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "siftSize", "recastMatter" })
+    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "siftSize", "recastMatter", "recastScale", "recastKey" })
     {
         auto& box = dynamic_cast<nebula::ui::ChoiceBox&> (w.control (id));
         for (const auto& name : w.processor.parameter ({ id, 1 }).getAllValueStrings())
@@ -924,6 +924,41 @@ TEST_CASE ("in FX each effect has a switch, is off at first, and its knobs work 
     CHECK (w.processor.settings().sink.on);
 }
 
+TEST_CASE ("RECAST plays without a scale at first, and presets keep SCALE, KEY and RETUNE")
+{
+    Window w;
+    w.editor->showView (View::fx);
+    CHECK (w.processor.settings().recast.scale == nebula::Scale::off);
+    const auto before = w.processor.capturePreset ("Before", {});
+    const auto choose = [&] (const juce::ParameterID& id, const juce::String& text)
+    {
+        auto& p = w.processor.parameter (id);
+        p.setValueNotifyingHost (p.getValueForText (text));
+    };
+    const auto isDim = [&] (const char* id) { return w.control (id).getAlpha() < 0.9f; };
+    CHECK (isDim ("recastKey"));
+    choose (nebula::id::recastScale, "HARMONIC");
+    choose (nebula::id::recastKey, "F#");
+    choose (nebula::id::recastRetune, "120");
+    CHECK_FALSE (isDim ("recastKey"));
+    const auto isAsked = [&]
+    {
+        const auto now = w.processor.settings().recast;
+        return now.scale == nebula::Scale::harmonic && now.key == 6 && std::abs (now.retuneMs - 120.0f) < 0.1f;
+    };
+    CHECK (isAsked());
+    const auto scaled = w.processor.capturePreset ("Scaled", {});
+    auto old = scaled;   // from before SCALE
+    for (const char* id : { "recastScale", "recastKey", "recastRetune" })
+        old.values.remove (id);
+    w.processor.loadPreset (old);
+    CHECK (w.processor.settings().recast.scale == nebula::Scale::off);
+    w.processor.loadPreset (scaled);
+    CHECK (isAsked());
+    w.processor.loadPreset (before);
+    CHECK (w.processor.settings().recast.scale == nebula::Scale::off);
+}
+
 TEST_CASE ("in SYNC the lengths in FX are notes, and CYCLE is always in bars")
 {
     Window w;
@@ -1032,8 +1067,8 @@ TEST_CASE ("in FX one effect is open beside SPECTRAL, a click opens another, and
         {
             CHECK (isOpen (i) == (i == opened));
             CHECK (w.control (names[i]).isVisible() == (i != opened));
-            CHECK (panelOf (i).getWidth() >= (i == opened ? 295 : 140));
-            CHECK (panelOf (i).getWidth() <= (i == opened ? 297 : 142));
+            CHECK (panelOf (i).getWidth() >= (i == opened ? 407 : 89));
+            CHECK (panelOf (i).getWidth() <= (i == opened ? 409 : 91));
             right = juce::jmax (right, panelOf (i).getRight());
         }
         CHECK (right == 1348);
@@ -1445,9 +1480,9 @@ TEST_CASE ("the bars of an LFO move sideways")
 {
     Window w;
     w.editor->showView (View::adv);
-    Window::drag (w.control ("lfo1Smooth"), { 90, 16 }, { 13, 0 });
+    Window::drag (w.control ("lfo1Smooth"), { 100, 16 }, { 17.6f, 0 });
     CHECK (w.actual (nebula::id::lfo (1, "Smooth")) == doctest::Approx (20).epsilon (0.02));
-    Window::drag (w.control ("lfo1Lean"), { 120, 16 }, { -26, 0 });
+    Window::drag (w.control ("lfo1Lean"), { 120, 16 }, { -35.2f, 0 });
     CHECK (w.actual (nebula::id::lfo (1, "Lean")) == doctest::Approx (-80).epsilon (0.02));
 }
 
@@ -1669,7 +1704,7 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
     CHECK (count == 66 + 41);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 24 for the LFOs and their list, 5 for SPATIAL, and the names that lock
     count = 0;
     check (*w.control ("siftTilt").getParentComponent()->getParentComponent());
-    CHECK (count == 53 + 20);   // 23 for the effects, a panel and a switch for each of the 3 that can wait, 24 for the LFOs, and the names that lock
+    CHECK (count == 56 + 20);   // 26 for the effects, a panel and a switch for each of the 3 that can wait, 24 for the LFOs, and the names that lock
     count = 0;
     check (*w.control ("inLevel").getParentComponent());
     CHECK (count == 2);
@@ -1703,7 +1738,7 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
     w.editor->showHintOf (nullptr);
     CHECK (header.shownHint().isEmpty());
 
-    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape", "lfo2Shape", "lfo1Bank", "siftSize", "recastMatter" })
+    for (const char* id : { "algorithm", "freezeMode", "freezeStart", "freezeLength", "orbitResonance", "orbitPlay", "lfo1Shape", "lfo2Shape", "lfo1Bank", "siftSize", "recastMatter", "recastScale", "recastKey" })
     {
         juce::StringArray seen;
         const auto names = w.processor.parameter ({ id, 1 }).getAllValueStrings();

@@ -145,11 +145,13 @@ TEST_CASE ("a project from before FX opens with every effect off, and the old pa
                                  "combRing", "combRingNote", "combAmount", "sinkOn", "sinkCycle", "sinkDepth", "sinkTail", "sinkTailNote",
                                  "recastOn", "recastMatter", "recastAmount", "recastNotes", "recastBright", "auroraOn", "auroraWidth", "auroraRate" };
     const auto& all = a.getParameters();
-    // Every new parameter goes after the older ones: first FX, then the bank of the LFOs, then CLEAN LOW, then BYPASS.
+    // Every new parameter goes after the older ones: first FX, then the bank of the LFOs, then CLEAN LOW, then BYPASS, then the scale of RECAST.
     auto added = fx;
     for (const char* id : { "lfo1Bank", "lfo1Lean", "lfo1Smooth", "lfo1Wild", "lfo2Bank", "lfo2Lean", "lfo2Smooth", "lfo2Wild", "cleanLowOn", "cleanLow" })
         added.add (id);
     added.add ("bypass");
+    for (const char* id : { "recastScale", "recastKey", "recastRetune" })
+        added.add (id);
     REQUIRE (all.size() > added.size());
     for (int i = 0; i < added.size(); ++i)
         CHECK (dynamic_cast<juce::AudioProcessorParameterWithID*> (all[all.size() - added.size() + i])->paramID == added[i]);
@@ -166,6 +168,34 @@ TEST_CASE ("a project from before FX opens with every effect off, and the old pa
     b.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
     for (int i = 0; i < all.size(); ++i)
         CHECK (all[i]->getCurrentValueAsText() == b.getParameters()[i]->getCurrentValueAsText());
+}
+
+TEST_CASE ("SQUARE is in the menu of RECAST, and the matters before it keep the places that hosts have stored")
+{
+    NebulaProcessor p;
+    for (auto* parameter : p.getParameters())
+        if (auto* matter = dynamic_cast<juce::AudioParameterChoice*> (parameter); matter != nullptr && matter->paramID == "recastMatter")
+        {
+            CHECK (matter->choices == juce::StringArray { "SINE", "ORGAN", "SAW", "SQUARE" });
+            CHECK (matter->getAllValueStrings() == matter->choices);
+            CHECK (matter->getCurrentChoiceName() == "SAW");
+            CHECK (juce::exactlyEqual (static_cast<juce::AudioProcessorParameter*> (matter)->getDefaultValue(), 1.0f));
+            for (const auto& [place, name] : { std::pair { 0.0f, "SINE" }, { 0.5f, "ORGAN" }, { 1.0f, "SAW" }, { 0.75f, "SQUARE" } })
+            {
+                CAPTURE (name);
+                matter->setValueNotifyingHost (place);
+                CHECK (matter->getCurrentChoiceName() == name);
+                CHECK (juce::exactlyEqual (static_cast<juce::AudioProcessorParameter*> (matter)->getValue(), place));
+                CHECK (matter->getCurrentValueAsText() == name);
+            }
+            juce::MemoryBlock data;
+            p.getStateInformation (data);
+            NebulaProcessor other;
+            other.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
+            CHECK (other.getParameters()[matter->getParameterIndex()]->getCurrentValueAsText() == "SQUARE");
+            return;
+        }
+    FAIL ("no MATTER");
 }
 
 TEST_CASE ("the FREEZE menu makes the plugin repeat the last bar")

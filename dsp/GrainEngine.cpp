@@ -295,10 +295,13 @@ void GrainEngine::setParams (const EngineParams& p)
     params.afterimage.lingerMs = limit (p.afterimage.lingerMs, 50.0f, 600000.0f, defaults.afterimage.lingerMs);
     params.afterimage.blur = limit (p.afterimage.blur, 0.0f, 1.0f, defaults.afterimage.blur);
     params.recast = p.recast;
-    params.recast.matter = std::clamp (p.recast.matter, Matter::sine, Matter::saw);
+    params.recast.matter = std::clamp (p.recast.matter, Matter::sine, Matter::square);
     params.recast.amount = limit (p.recast.amount, 0.0f, 1.0f, defaults.recast.amount);
     params.recast.notes = std::clamp (p.recast.notes, 1, fx::mostNotes);
     params.recast.bright = limit (p.recast.bright, 0.0f, 1.0f, defaults.recast.bright);
+    params.recast.scale = std::clamp (p.recast.scale, Scale::off, Scale::minorPenta);
+    params.recast.key = std::clamp (p.recast.key, 0, 11);
+    params.recast.retuneMs = limit (p.recast.retuneMs, 0.0f, 500.0f, defaults.recast.retuneMs);
     params.aurora = p.aurora;
     params.aurora.width = limit (p.aurora.width, 0.0f, 1.0f, defaults.aurora.width);
     params.aurora.rate = limit (p.aurora.rate, 0.0f, 1.0f, defaults.aurora.rate);
@@ -649,7 +652,8 @@ void GrainEngine::updateFx()
     const double turn = turnOf (params.sink.cycle);
     const double cycles = clock.songPosition (0.0) / turn;
     fxValues = { .recast = { params.recast.on, params.recast.matter, share (params.recast.amount, modulation.recastAmount),
-                             std::clamp (params.recast.notes + static_cast<int> (std::lround (modulation.recastNotes)), 1, fx::mostNotes), share (params.recast.bright, modulation.recastBright) },
+                             std::clamp (params.recast.notes + static_cast<int> (std::lround (modulation.recastNotes)), 1, fx::mostNotes), share (params.recast.bright, modulation.recastBright),
+                             params.recast.scale, params.recast.key, params.recast.retuneMs },
                  .sift = { params.sift.on, share (params.sift.amount, modulation.siftAmount), share (params.sift.tilt, modulation.siftTilt, -1.0f), params.sift.size },
                  .smear = { params.smear.on, share (params.smear.amount, modulation.smearAmount), seconds (params.smear.lengthMs, params.smear.lengthNote, modulation.smearLength) },
                  .aurora = { params.aurora.on, share (params.aurora.width, modulation.auroraWidth), share (params.aurora.rate, modulation.auroraRate) },

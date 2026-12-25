@@ -3,6 +3,7 @@
 #include "Hints.h"
 
 #include "Formats.h"
+#include "Grid.h"
 
 namespace nebula::ui
 {
@@ -297,15 +298,18 @@ void MixSlider::paint (juce::Graphics& g)
 
 LevelBar::LevelBar (const juce::String& title, juce::RangedAudioParameter& p) : ValueControl (title, p, inDecibels) {}
 
-float LevelBar::dragged (juce::Point<float> distance) const { return -distance.y / (static_cast<float> (height) - 56.0f); }
+// The bar begins at the top of the panels beside it, 4 below the control's edge.
+namespace { constexpr float levelTop = 4.0f + 0.5f * barThickness, levelTravel = static_cast<float> (LevelBar::height) - 44.0f - barThickness; }
 
-juce::Rectangle<float> LevelBar::numberArea() const { return { 4.0f, static_cast<float> (height) - 28.0f, width - 8.0f, 24.0f }; }
+float LevelBar::dragged (juce::Point<float> distance) const { return -distance.y / levelTravel; }
+
+juce::Rectangle<float> LevelBar::numberArea() const { return { 4.0f, static_cast<float> (height) - 30.0f, width - 8.0f, 24.0f }; }
 
 bool LevelBar::hitTest (int x, int y) { return std::abs (x - width / 2) <= 20 || numberArea().contains (juce::Point { x, y }.toFloat()); }
 
 void LevelBar::paint (juce::Graphics& g)
 {
-    constexpr float centre = 0.5f * width, top = 10.0f, travel = height - 56.0f, bottom = top + travel;
+    constexpr float centre = 0.5f * width, top = levelTop, travel = levelTravel, bottom = top + travel;
     const auto bar = [&] (float to, juce::Colour c)
     {
         g.setColour (c);
@@ -467,7 +471,7 @@ void NavButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 
 namespace
 {
-const juce::Rectangle<int> newsPlace { 199, 10, 28, 36 };   // between the line and the name
+const juce::Rectangle<int> newsPlace { 178, 10, 28, 36 };   // between the line and the name
 
 // Four thin points around the centre.
 juce::Path fourPoints (juce::Point<float> centre, float reach, float turn)
@@ -573,21 +577,22 @@ void AboutButton::paintButton (juce::Graphics& g, bool highlighted, bool)
         g.fillRoundedRectangle (place, 8.0f);
     }
     const float middle = place.getCentreY();
-    const auto logo = juce::AffineTransform::scale (56.0f / 90.0f).translated (14.0f, middle - 23.0f * 56.0f / 90.0f);
+    constexpr float logoScale = 53.0f / 90.0f;   // as wide as the box of PANIC, in the same column
+    const auto logo = juce::AffineTransform::scale (logoScale).translated (6.1f, middle - 23.0f * logoScale);
     g.setColour (colour::ink);
     g.strokePath (juce::Drawable::parseSVGPath ("M27 40 C12 47 0 45 5 35 C12 21 47 3 72 2 C89 2 88 11 70 22"), juce::PathStrokeType { 2.0f }, logo);
     g.fillPath (juce::Drawable::parseSVGPath ("M46 9 C46.6 17.5 47.6 19.6 57 21 C47.6 22 46.4 24.4 44.5 37 C43.9 24.6 42.6 22.6 33 22.6 C42.2 20.8 44 18.4 46 9Z"), juce::AffineTransform::translation (star).followedBy (logo));
 
     const auto left = juce::Justification::centredLeft;
     const auto brand = textFont (17.0f, 0.06f);
-    drawText (g, "ORBITAL", brand, colour::ink, { 80.0f, middle - 20.0f, 100.0f, 20.0f }, left);
-    drawText (g, "SYSTEM", brand, colour::ink, { 80.0f, middle, 100.0f, 20.0f }, left);
-    drawText (g, "Nebula", titleFont (36.0f), colour::ink, { 229.0f, middle - 28.0f, 150.0f, 34.0f }, left);
-    drawText (g, "GRANULAR FX", textFont (12.0f, 0.26f), colour::ink, { 230.0f, middle + 9.0f, 150.0f, 15.0f }, left);
+    drawText (g, "ORBITAL", brand, colour::ink, { 71.0f, middle - 20.0f, 100.0f, 20.0f }, left);
+    drawText (g, "SYSTEM", brand, colour::ink, { 71.0f, middle, 100.0f, 20.0f }, left);
+    drawText (g, "Nebula", titleFont (36.0f), colour::ink, { 207.0f, middle - 25.0f, 150.0f, 34.0f }, left);
+    drawText (g, "GRANULAR FX", textFont (12.0f, 0.26f), colour::ink, { 208.0f, middle + 12.0f, 150.0f, 15.0f }, left);
     g.setColour (colour::strongLine);
-    g.fillRect (196.0f, middle - 23.0f, 1.0f, 46.0f);
+    g.fillRect (177.0f, middle - 23.0f, 1.0f, 46.0f);
 
-    const juce::Point<float> centre { 370.0f, middle };
+    const juce::Point<float> centre { 348.0f, middle };
     const float way = getToggleState() ? -1.0f : 1.0f;   // up while the panel is open
     juce::Path chevron;
     chevron.startNewSubPath (centre.translated (-6.0f, -3.0f * way));
@@ -635,18 +640,20 @@ void PresetNameButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
     constexpr float widest = 300.0f, dot = 8.0f;
     const auto area = getLocalBounds().toFloat();
+    // A name with a line under it stands higher. Without one it is in line with the arrows, and stays there when a hint comes.
+    const float axis = area.getCentreY() - (line.isEmpty() ? 0.0f : 9.0f);
     const auto font = textFont (17.0f, 0.04f);
     auto shown = name.isEmpty() ? juce::String { "No preset" } : name;
     const auto width = [&] { return juce::GlyphArrangement::getStringWidth (font, shown); };
     for (int length = shown.length(); width() > widest && length > 0; --length)
         shown = name.substring (0, length).trimEnd() + "...";
-    drawText (g, shown, font, name.isEmpty() ? brighterWhen (highlighted, colour::muted) : brighterWhen (highlighted, colour::ink), area.withY (17.0f).withHeight (24.0f));
+    drawText (g, shown, font, name.isEmpty() ? brighterWhen (highlighted, colour::muted) : brighterWhen (highlighted, colour::ink), area.withY (axis - 12.0f).withHeight (24.0f));
     if (changed && name.isNotEmpty())
     {
         g.setColour (colour::accent);
-        g.fillEllipse (juce::Rectangle<float> { dot, dot }.withCentre ({ area.getCentreX() - 0.5f * width() - 11.0f, 29.5f }));
+        g.fillEllipse (juce::Rectangle<float> { dot, dot }.withCentre ({ area.getCentreX() - 0.5f * width() - 11.0f, axis + 0.5f }));
     }
-    drawText (g, hint.isEmpty() ? line : hint, textFont (15.0f, hint.isEmpty() ? 0.1f : 0.0f), colour::muted, area.withY (41.0f).withHeight (22.0f));
+    drawText (g, hint.isEmpty() ? line : hint, textFont (15.0f, hint.isEmpty() ? 0.1f : 0.0f), colour::muted, area.withY (axis + 12.0f).withHeight (22.0f));
     drawFocus (g, *this, area.reduced (0.0f, 8.0f), 6.0f);
 }
 
@@ -700,7 +707,7 @@ namespace
 // The box of a button like PANIC, with its name below.
 juce::Rectangle<float> drawCornerBox (juce::Graphics& g, const juce::Button& button, bool on, float light, bool highlighted)
 {
-    const juce::Rectangle<float> box { 0.5f * static_cast<float> (button.getWidth()) - 23.5f, 6.0f, 47.0f, 47.0f };
+    const juce::Rectangle<float> box { 0.5f * static_cast<float> (button.getWidth()) - 0.5f * grid::side, 6.0f, grid::side, grid::side };
     g.setColour (colour::accentFill.withAlpha (on ? 1.0f : light));
     g.fillRoundedRectangle (box, 9.0f);
     g.setColour (on || light > 0.05f ? colour::accent : highlighted ? colour::muted : colour::strongLine);
@@ -853,7 +860,7 @@ void NameSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
 
 void NumberText::paint (juce::Graphics& g)
 {
-    drawNumber (g, textFont (15.0f));
+    drawNumber (g, textFont (15.0f), juce::Justification::centredRight);
     drawFocus (g, *this, getLocalBounds().toFloat(), 5.0f);
 }
 
@@ -891,7 +898,7 @@ void EffectSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
     const auto area = getLocalBounds().toFloat();
     const bool on = getToggleState();
-    const float margin = title ? 20.0f : 10.0f, middle = title ? 23.0f : 21.0f;
+    const float margin = title ? 16.0f : 10.0f, middle = title ? 20.0f : 21.0f;
     drawText (g, getName(), title ? panelTitleFont() : mediumFont (15.0f, 0.1f), on ? colour::ink : title ? colour::ink.withAlpha (0.68f) : colour::muted,
               area.withTrimmedLeft (margin).withHeight (2.0f * middle), juce::Justification::centredLeft);
     drawSwitch (g, { area.getRight() - margin - 18.0f, middle }, on, highlighted);

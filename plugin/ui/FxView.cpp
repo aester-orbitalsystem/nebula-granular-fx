@@ -8,7 +8,7 @@ namespace nebula::ui
 
 namespace
 {
-const juce::Rectangle<float> spectralPicture { 170.0f, 22.0f, SpectralPanel::width - 198.0f, 128.0f };
+const juce::Rectangle<float> spectralPicture { 148.0f, 24.0f, SpectralPanel::width - 168.0f, 128.0f };
 
 bool moves (float& shown, float now, float least)
 {
@@ -46,12 +46,12 @@ void Effect::showModulation (const Modulation& modulation, const MovedTargets& m
         knob->showModulation (modulation, moved);
 }
 
-void Effect::placeKnobs (float left, float cell)
+void Effect::placeKnobs (const juce::Component& panel, float left, float apart)
 {
     for (auto* knob : knobs)
     {
-        knob->setBounds (juce::Rectangle<float> { left - 4.0f, 200.0f - link::room, cell + 8.0f, static_cast<float> (knob->height()) }.toNearestInt());
-        left += cell;
+        placeKnob (panel, *knob, left);
+        left += apart;
     }
 }
 
@@ -95,19 +95,20 @@ void SpectralPanel::showModulation (const Modulation& modulation, const MovedTar
 
 namespace
 {
-constexpr float spectralCell = 86.0f, spectralGap = 32.0f;
-float leftOf (int group) { return 28.0f + static_cast<float> (group) * (2.0f * spectralCell + spectralGap); }
+// Three pairs of knobs, with a line between them.
+constexpr float spectralApart = 92.0f, pairWidth = spectralApart + grid::ring, pairGap = 0.5f * (SpectralPanel::width - 2.0f * grid::padding - 3.0f * pairWidth);
+float leftOf (int pair) { return grid::padding + static_cast<float> (pair) * (pairWidth + pairGap); }
 }
 
 void SpectralPanel::resized()
 {
-    size.setBounds (28, 92, 106, 34);
+    size.setBounds (grid::padding, grid::secondBox, 106, grid::boxHeight);
     int group = 0;
     for (auto* effect : { &sift, &smear, &aurora })
     {
         const float left = leftOf (group++);
-        effect->button.setBounds (juce::roundToInt (left) - 10, 156, juce::roundToInt (2.0f * spectralCell) + 20, 40);
-        effect->placeKnobs (left, spectralCell);
+        effect->button.setBounds (juce::roundToInt (left) - 10, 156, juce::roundToInt (pairWidth) + 20, 40);
+        effect->placeKnobs (*this, left, spectralApart);
     }
 }
 
@@ -123,7 +124,7 @@ void SpectralPanel::paint (juce::Graphics& g)
     drawBoxName (g, size);
     g.setColour (colour::line);
     for (const int group : { 1, 2 })
-        g.fillRect (leftOf (group) - 0.5f * spectralGap, 170.0f, 1.0f, 134.0f);
+        g.fillRect (leftOf (group) - 0.5f * pairGap, 168.0f, 1.0f, static_cast<float> (getHeight() - grid::padding) - 168.0f);
     filaments.draw (g, spectralPicture, sift.isOn() || smear.isOn() || aurora.isOn());   // grey while the sound is untouched
 }
 
@@ -145,15 +146,17 @@ void EffectPanel::add (std::vector<Knob*> knobs)
     for (const auto* knob : knobs)
         if (knob->modTarget() != ModTarget::off)
             targets.push_back (knob->modTarget());
-    const auto cell = (openWidth - 36.0f) / static_cast<float> (knobs.size());
+    const auto apart = (openWidth - 2.0f * grid::padding - grid::ring) / static_cast<float> (knobs.size() - 1);
     effect = std::make_unique<Effect> (content, getName(), on, std::move (knobs), true);
     effect->onChange = [this]
     {
         content.repaint();
         tile.repaint();
+        switched();
     };
-    effect->button.setBounds (8, 10, juce::roundToInt (openWidth) - 16, 40);
-    effect->placeKnobs (18.0f, cell);
+    content.setSize (juce::roundToInt (openWidth), juce::roundToInt (height));
+    effect->button.setBounds (4, grid::titleAxis - 20, juce::roundToInt (openWidth) - 8, 40);
+    effect->placeKnobs (content, grid::padding, apart);
     showOpened();
 }
 
@@ -216,7 +219,7 @@ void EffectPanel::resized()
 {
     content.setBounds (0, 0, juce::roundToInt (openWidth), getHeight());
     tile.setBounds (getLocalBounds());
-    smallSwitch.setBounds (juce::Rectangle<int> { 52, 36 }.withCentre ({ getWidth() / 2, 62 }));
+    smallSwitch.setBounds (juce::Rectangle<int> { 52, 36 }.withCentre ({ getWidth() / 2, 72 }));
 }
 
 void EffectPanel::paint (juce::Graphics& g) { drawPanel (g, *this); }   // without a title, because the switch shows it
@@ -234,13 +237,13 @@ void EffectPanel::Tile::paintButton (juce::Graphics& g, bool highlighted, bool)
     if (panel.held > 0.0f)
     {
         g.setColour (panel.heldColour);
-        g.fillRect (middle - 27.0f, 35.8f, 54.0f * panel.held, 2.4f);
+        g.fillRect (middle - 27.0f, grid::titleAxis + 10.8f, 54.0f * panel.held, 2.4f);
     }
-    drawText (g, getName(), mediumFont (14.0f, 0.09f), isOn || highlighted ? colour::ink : colour::muted, area.withHeight (20.0f).translated (0.0f, 15.0f));
+    drawText (g, getName(), mediumFont (14.0f, 0.09f), isOn || highlighted ? colour::ink : colour::muted, area.withHeight (20.0f).translated (0.0f, grid::titleAxis - 10.0f));
     {
         const juce::Graphics::ScopedSaveState saved (g);
         const juce::Rectangle<float> picture { 180.0f, 72.0f };
-        g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi).translated (middle - 0.5f * picture.getHeight(), 100.0f + picture.getWidth()));
+        g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi).translated (middle - 0.5f * picture.getHeight(), 102.0f + picture.getWidth()));
         g.beginTransparencyLayer (isOn ? (highlighted ? 1.0f : 0.85f) : (highlighted ? 0.75f : 0.5f));
         panel.drawPicture (g, picture, isOn ? Look::on : Look::waiting);
         g.endTransparencyLayer();
@@ -259,16 +262,34 @@ void EffectPanel::Tile::paintButton (juce::Graphics& g, bool highlighted, bool)
 RecastPanel::RecastPanel (NebulaProcessor& p, const LfoLinks& l)
     : EffectPanel (p, l, "RECAST", id::recastOn),
       matter ("MATTER", p.parameter (id::recastMatter)),
+      scale ("SCALE", p.parameter (id::recastScale)),
+      key ("KEY", p.parameter (id::recastKey)),
       amount ("AMOUNT", p.parameter (id::recastAmount), inPercent, panelKnob),
       notes ("NOTES", p.parameter (id::recastNotes), inWhole, panelKnob),
-      bright ("BRIGHT", p.parameter (id::recastBright), inPercent, panelKnob)
+      bright ("BRIGHT", p.parameter (id::recastBright), inPercent, panelKnob),
+      retune ("RETUNE", p.parameter (id::recastRetune), inMs, panelKnob)
 {
     amount.setModTarget (ModTarget::recastAmount);
     notes.setModTarget (ModTarget::recastNotes);
     bright.setModTarget (ModTarget::recastBright);
-    content.addAndMakeVisible (matter);
-    matter.setBounds (28, 62, 114, 34);
-    add ({ &amount, &notes, &bright });
+    constexpr int keyWidth = 72, width = (grid::columnsWidth (4) - 2 * grid::padding - 2 * grid::gap - keyWidth) / 2;
+    int x = grid::padding;
+    for (auto [box, wide] : { std::pair { &matter, width }, std::pair { &scale, width }, std::pair { &key, keyWidth } })
+    {
+        content.addAndMakeVisible (*box);
+        box->setBounds (x, 66, wide, grid::boxHeight);
+        x += wide + grid::gap;
+    }
+    add ({ &amount, &notes, &bright, &retune });
+    scale.onChange = [this] { dimWhatWaits(); };
+    dimWhatWaits();
+}
+
+void RecastPanel::dimWhatWaits()
+{
+    const auto chosen = static_cast<Scale> (juce::roundToInt (scale.value()));
+    key.setAlpha (chosen == Scale::off || chosen == Scale::all ? link::asleep : 1.0f);
+    retune.setAsleep (! isOn() || chosen == Scale::off);
 }
 
 void RecastPanel::advance (const FxNow& now, float seconds)
@@ -302,9 +323,9 @@ void RecastPanel::drawPicture (juce::Graphics& g, juce::Rectangle<float> area, L
             return 0.8f * (0.8f * std::sin (t) + (0.3f + 0.4f * brightness) * std::sin (2.0f * t) + 0.5f * brightness * std::sin (4.0f * t));
         const int partials = juce::roundToInt (2.0f + 12.0f * brightness);
         float sum = 0.0f;
-        for (int k = 1; k <= partials; ++k)
+        for (int k = 1; k <= partials; k += kind == Matter::square ? 2 : 1)
             sum += std::sin (static_cast<float> (k) * t) / static_cast<float> (k) * (1.0f - static_cast<float> (k) / static_cast<float> (partials + 3));
-        return 0.75f * sum;
+        return (kind == Matter::square ? 1.1f : 0.75f) * sum;
     };
     for (int i = 0; i < numLines; ++i)
     {
@@ -616,15 +637,15 @@ std::vector<juce::Rectangle<float>> FxView::panels() const
 
 void FxView::layOutPanels()
 {
-    constexpr float gap = 14.0f, whole = 1256.0f;
+    constexpr float gap = grid::gutter, whole = grid::right - grid::left;
     const auto others = static_cast<float> (effects.size());
     const float waiting = (whole - SpectralPanel::width - EffectPanel::openWidth - others * gap) / (others - 1.0f);
-    float x = 92.0f;
+    float x = grid::left;
     for (auto* panel : std::initializer_list<juce::Component*> { &recast, &spectral, &comb, &sink })
     {
         const auto* effect = dynamic_cast<const EffectPanel*> (panel);
         const float width = effect == nullptr ? SpectralPanel::width : waiting + (EffectPanel::openWidth - waiting) * effect->opened();
-        panel->setBounds (juce::Rectangle<float>::leftTopRightBottom (x, 362.0f, x + width, 362.0f + EffectPanel::height).toNearestIntEdges());
+        panel->setBounds (juce::Rectangle<float>::leftTopRightBottom (x, grid::lowerY, x + width, grid::lowerY + EffectPanel::height).toNearestIntEdges());
         x += width + gap;
     }
     juce::NullCheckedInvocation::invoke (onMove);
@@ -633,8 +654,8 @@ void FxView::layOutPanels()
 void FxView::resized()
 {
     layOutPanels();
-    modulation.setBounds (696, 92, 652, 256);
-    modulation.tabs.setBounds (1136, 109, 184, 34);
+    modulation.setBounds (grid::columnX (6), grid::top, grid::columnsWidth (6), grid::upperHeight);
+    modulation.tabs.setBounds (grid::right - grid::padding - 176, grid::top + grid::padding, 176, grid::boxHeight);
 }
 
 } // namespace nebula::ui

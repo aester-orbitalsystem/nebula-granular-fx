@@ -108,6 +108,9 @@ inline const juce::ParameterID recastMatter { "recastMatter", 1 };
 inline const juce::ParameterID recastAmount { "recastAmount", 1 };
 inline const juce::ParameterID recastNotes { "recastNotes", 1 };
 inline const juce::ParameterID recastBright { "recastBright", 1 };
+inline const juce::ParameterID recastScale { "recastScale", 1 };
+inline const juce::ParameterID recastKey { "recastKey", 1 };
+inline const juce::ParameterID recastRetune { "recastRetune", 1 };
 
 inline const juce::ParameterID auroraOn { "auroraOn", 1 };
 inline const juce::ParameterID auroraWidth { "auroraWidth", 1 };
@@ -255,6 +258,9 @@ private:
     const std::atomic<float>& recastAmount;
     const std::atomic<float>& recastNotes;
     const std::atomic<float>& recastBright;
+    const std::atomic<float>& recastScale;
+    const std::atomic<float>& recastKey;
+    const std::atomic<float>& recastRetune;
     const std::atomic<float>& auroraOn;
     const std::atomic<float>& auroraWidth;
     const std::atomic<float>& auroraRate;

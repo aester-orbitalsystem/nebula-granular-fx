@@ -110,7 +110,7 @@ public:
     void paint (juce::Graphics&) override;
     juce::Rectangle<float> numberArea() const override;
 
-    static constexpr int width = 72, height = 520;
+    static constexpr int width = 72, height = 528;
 
 protected:
     float dragged (juce::Point<float> distance) const override;
@@ -160,7 +160,7 @@ private:
 class AboutButton final : public PushButton
 {
 public:
-    static inline const juce::Rectangle<int> area { 30, 6, 392, 64 };   // in the header
+    static inline const juce::Rectangle<int> area { 20, 14, 372, 64 };   // in the header
 
     AboutButton() : PushButton ("About Nebula") {}
     double secondsHeld() const;   // with the mouse, Space or Enter; 0 when it is not

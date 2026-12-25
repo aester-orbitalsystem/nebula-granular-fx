@@ -88,14 +88,14 @@ AboutPanel::AboutPanel()
     for (auto* button : std::initializer_list<juce::Component*> { &manual, &report, &idea, &copyDetails, &project, &licences, &versions, &cross })
         addAndMakeVisible (button);
     addChildComponent (notice);
-    manual.setBounds (72, 204, 254, 34);
-    report.setBounds (72, 244, 254, 34);
-    idea.setBounds (72, 284, 254, 34);
-    copyDetails.setBounds (392, 284, 254, 34);
-    cross.setBounds (juce::Rectangle<int> { 44, 44 }.withCentre ({ 711, 113 }));
-    for (const auto& [link, x] : { std::pair { &project, 540 }, std::pair { &licences, 630 } })
-        link->setBounds (x - 8, 355, juce::roundToInt (juce::GlyphArrangement::getStringWidth (linkFont(), link->getName())) + 16, 28);
-    versions.setBounds (64, 385, versionsWidth(), 28);
+    manual.setBounds (56, 212, 254, 34);
+    report.setBounds (56, 252, 254, 34);
+    idea.setBounds (56, 292, 254, 34);
+    copyDetails.setBounds (376, 292, 254, 34);
+    cross.setBounds (juce::Rectangle<int> { 44, 44 }.withCentre ({ 695, 121 }));
+    for (const auto& [link, x] : { std::pair { &project, 524 }, std::pair { &licences, 614 } })
+        link->setBounds (x - 8, 363, juce::roundToInt (juce::GlyphArrangement::getStringWidth (linkFont(), link->getName())) + 16, 28);
+    versions.setBounds (48, 393, versionsWidth(), 28);
     versions.setToggleState (true, juce::dontSendNotification);
 
     report.onClick = [this] { browse (problemForm (setup)); };
@@ -147,7 +147,7 @@ void AboutPanel::setNewVersion (const juce::String& version)
     const auto text = version + " is available";
     notice.setButtonText (text);
     notice.setTitle (text);
-    notice.setBounds (64, 170, juce::jmin (290, juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (textFont (15.0f), text))) + 17), 26);
+    notice.setBounds (48, 178, juce::jmin (290, juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (textFont (15.0f), text))) + 17), 26);
     notice.setVisible (version.isNotEmpty());
     repaint();
 }
@@ -182,29 +182,29 @@ void AboutPanel::paint (juce::Graphics& g)
     g.setColour (colour::line.interpolatedWith (colour::strongLine, solid));
     g.drawRoundedRectangle (box.reduced (0.5f), panelCorner, 1.0f);
     g.setColour (colour::line);
-    g.fillRect (362.0f, 108.0f, 1.0f, 210.0f);
-    g.fillRect (72.0f, 330.0f, 644.0f, 1.0f);
+    g.fillRect (346.0f, 116.0f, 1.0f, 210.0f);
+    g.fillRect (56.0f, 338.0f, 644.0f, 1.0f);
 
     const auto label = textFont (15.0f, 0.1f), text = textFont (15.0f);
-    write (g, "VERSION", label, colour::muted, 72.0f, 122.0f);
+    write (g, "VERSION", label, colour::muted, 56.0f, 130.0f);
     const auto version = pluginVersion();
     const float width = juce::GlyphArrangement::getStringWidth (titleFont (34.0f), version);
-    write (g, version, titleFont (34.0f * juce::jmin (1.0f, 274.0f / width)), colour::ink, 72.0f, 160.0f);
+    write (g, version, titleFont (34.0f * juce::jmin (1.0f, 274.0f / width)), colour::ink, 56.0f, 168.0f);
     if (newVersion.isEmpty() && version.containsChar ('-'))   // an alpha, or a build for tests
-        write (g, "Sound and settings can still change", text, colour::muted, 72.0f, 190.0f);
+        write (g, "Sound and settings can still change", text, colour::muted, 56.0f, 198.0f);
 
-    write (g, "YOUR SETUP", label, colour::muted, 392.0f, 122.0f);
-    float y = 156.0f;
+    write (g, "YOUR SETUP", label, colour::muted, 376.0f, 130.0f);
+    float y = 164.0f;
     for (const auto& [name, value] : { std::pair { "DAW", &setup.daw }, std::pair { "System", &setup.system }, std::pair { "Graphics", &setup.graphics }, std::pair { "Audio", &setup.audio } })
     {
-        write (g, name, text, colour::muted, 392.0f, y);
-        write (g, shortened (*value, text, 240.0f), text, colour::ink, 478.0f, y);
+        write (g, name, text, colour::muted, 376.0f, y);
+        write (g, shortened (*value, text, 240.0f), text, colour::ink, 462.0f, y);
         y += 30.0f;
     }
 
-    write (g, juce::String::charToString (0xa9) + " 2026 ORBITAL SYSTEM. Free software under the GNU AGPLv3, without any warranty.", text, colour::muted, 72.0f, 354.0f);
-    write (g, "Made with JUCE, Signalsmith Stretch, Inter and Gilda Display.", text, colour::muted, 72.0f, 375.0f);
-    write (g, "At most once a day. GitHub then sees your IP address.", text, colour::muted, static_cast<float> (versions.getRight()) + 8.0f, 404.0f);
+    write (g, juce::String::charToString (0xa9) + " 2026 ORBITAL SYSTEM. Free software under the GNU AGPLv3, without any warranty.", text, colour::muted, 56.0f, 362.0f);
+    write (g, "Made with JUCE, Signalsmith Stretch, Inter and Gilda Display.", text, colour::muted, 56.0f, 383.0f);
+    write (g, "At most once a day. GitHub then sees your IP address.", text, colour::muted, static_cast<float> (versions.getRight()) + 8.0f, 412.0f);
 }
 
 } // namespace nebula::ui

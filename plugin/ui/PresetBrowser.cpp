@@ -11,7 +11,7 @@ namespace
 constexpr int columnRows = 6;
 constexpr int columnCount = 5;
 constexpr float scrollSpeed = 260.0f;   // pixels for a full unit of the wheel
-const juce::Rectangle<int> panelArea { 92, 430, 1256, 268 };
+const juce::Rectangle<int> panelArea { grid::left, grid::bottom - 268, grid::right - grid::left, 268 };
 
 // The line below the list. USER holds presets from anyone, so it says whose they are.
 juce::String lineAbout (const Preset& p)
@@ -171,18 +171,18 @@ PresetBrowser::PresetBrowser (NebulaProcessor& p, PresetLibrary& l) : processor 
     reach.setComponentID ("showInFolder");
     confirm.setComponentID ("confirmSave");
     cancel.setComponentID ("cancelSave");
-    init.setBounds (112, 446, 190, 34);
-    factory.setBounds (112, 499, 190, 32);
-    user.setBounds (112, 533, 190, 32);
-    artists.setBounds (112, 598, 198, 92);
-    reach.setBounds (1158, 654, 170, 32);
-    name.setBounds (338, 502, 488, 34);
-    by.setBounds (840, 502, 488, 34);
-    about.setBounds (338, 611, 729, 34);
+    init.setBounds (112, 440, 190, 34);
+    factory.setBounds (112, 493, 190, 32);
+    user.setBounds (112, 527, 190, 32);
+    artists.setBounds (112, 592, 198, 92);
+    reach.setBounds (1158, 648, 170, 32);
+    name.setBounds (338, 496, 488, 34);
+    by.setBounds (840, 496, 488, 34);
+    about.setBounds (338, 605, 729, 34);
     about.setInputRestrictions (Preset::longestDescription);
     about.setTextToShowWhenEmpty ("One short line", colour::muted);
-    cancel.setBounds (1098, 652, 110, 34);
-    confirm.setBounds (1218, 652, 110, 34);
+    cancel.setBounds (1098, 646, 110, 34);
+    confirm.setBounds (1218, 646, 110, 34);
     const auto addTags = [this] (juce::OwnedArray<TagButton>& buttons, const char* prefix, int x, int y)
     {
         for (const auto& each : presetTags())
@@ -193,8 +193,8 @@ PresetBrowser::PresetBrowser (NebulaProcessor& p, PresetLibrary& l) : processor 
             x = button->getRight() + 8;
         }
     };
-    addTags (filters, "tag:", 338, 444);
-    addTags (marks, "mark:", 492, 547);
+    addTags (filters, "tag:", 338, 438);
+    addTags (marks, "mark:", 492, 541);
     for (auto* button : filters)
         button->onClick = [this, button]
         {
@@ -383,7 +383,7 @@ void PresetBrowser::rebuild (bool showChosen)
         }
     }
     const int labels = shelf == Shelf::factory ? 21 : 0;
-    presets.setBounds (338, shelf == Shelf::factory ? 480 : 484, 1000, labels + columnRows * 25);
+    presets.setBounds (338, shelf == Shelf::factory ? 474 : 478, 1000, labels + columnRows * 25);
     presets.setColumns (std::move (columns), { labels, 197, 189, 25, 24 }, showChosen);
     repaint();
 }
@@ -457,35 +457,35 @@ void PresetBrowser::paint (juce::Graphics& g)
     g.fillRoundedRectangle (area, panelCorner);
     g.setColour (colour::line);
     g.drawRoundedRectangle (area.reduced (0.5f), panelCorner, 1.0f);
-    g.fillRect (322, 450, 1, 228);
-    g.fillRect (112, 489, 190, 1);
+    g.fillRect (322, 444, 1, 228);
+    g.fillRect (112, 483, 190, 1);
 
     const auto left = juce::Justification::centredLeft;
     const auto label = [&] (const char* text, float x, float baseline)
     {
         drawText (g, text, textFont (15.0f, 0.1f), colour::muted, { x, baseline - 15.0f, 260.0f, 20.0f }, left);
     };
-    label ("ARTIST", 126.0f, 588.0f);
+    label ("ARTIST", 126.0f, 582.0f);
     const auto has = [&] (auto&& test) { return std::any_of (library.presets().begin(), library.presets().end(), test); };
     if (! has ([] (const Preset& p) { return p.isArtist(); }))
-        drawText (g, "None yet", textFont (15.0f), colour::muted, { 126.0f, 598.0f, 176.0f, 32.0f }, left);
+        drawText (g, "None yet", textFont (15.0f), colour::muted, { 126.0f, 592.0f, 176.0f, 32.0f }, left);
     if (! saving)
     {
         const auto current = processor.preset();
         const auto* stored = library.find (current);
         drawText (g, isPointing ? pointed : lineAbout (stored != nullptr ? *stored : current), textFont (15.0f, 0.01f),
-                  isPointing ? colour::ink : colour::muted, { 352.0f, 660.0f, 790.0f, 20.0f }, left);
+                  isPointing ? colour::ink : colour::muted, { 352.0f, 654.0f, 790.0f, 20.0f }, left);
         const bool isBare = ! has ([this] (const Preset& p) { return isOnShelf (p); });
         if (isBare || ! has ([this] (const Preset& p) { return isOnShelf (p) && passes (p); }))
-            drawText (g, isBare ? juce::String { "The presets you save go here" } : "Nothing here for " + tag, textFont (15.0f, 0.02f), colour::muted, { 352.0f, 505.0f, 500.0f, 20.0f }, left);
+            drawText (g, isBare ? juce::String { "The presets you save go here" } : "Nothing here for " + tag, textFont (15.0f, 0.02f), colour::muted, { 352.0f, 499.0f, 500.0f, 20.0f }, left);
         return;
     }
 
-    drawText (g, "SAVE PRESET", mediumFont (16.0f, 0.16f), colour::ink, { 338.0f, 448.0f, 300.0f, 22.0f }, left);
-    label ("NAME", 338.0f, 493.0f);
-    label ("MADE BY", 840.0f, 493.0f);
-    label ("WORKS BEST ON", 338.0f, 566.0f);
-    label ("DESCRIPTION, OPTIONAL", 338.0f, 604.0f);
+    drawText (g, "SAVE PRESET", mediumFont (16.0f, 0.16f), colour::ink, { 338.0f, 442.0f, 300.0f, 22.0f }, left);
+    label ("NAME", 338.0f, 487.0f);
+    label ("MADE BY", 840.0f, 487.0f);
+    label ("WORKS BEST ON", 338.0f, 560.0f);
+    label ("DESCRIPTION, OPTIONAL", 338.0f, 598.0f);
     for (const auto* field : { &name, &by, &about })
     {
         const auto box = field->getBounds().toFloat();
@@ -494,7 +494,7 @@ void PresetBrowser::paint (juce::Graphics& g)
         g.setColour (field->hasKeyboardFocus (true) ? colour::accent : colour::line);
         g.drawRoundedRectangle (box.reduced (0.5f), 6.0f, 1.0f);
     }
-    drawText (g, message, textFont (15.0f), colour::muted, { 338.0f, 652.0f, 729.0f, 34.0f }, left);
+    drawText (g, message, textFont (15.0f), colour::muted, { 338.0f, 646.0f, 729.0f, 34.0f }, left);
 }
 
 } // namespace nebula::ui

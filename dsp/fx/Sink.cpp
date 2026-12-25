@@ -13,6 +13,7 @@ constexpr double rightLoop = 1.03, rightSwing = 1.15, rightLater = 0.02;   // cy
 constexpr double diffuserSeconds[] { 0.0113, 0.0197, 0.0311 };
 constexpr float diffusion = 0.55f;
 constexpr double lowestLoopHz = 60.0, highestLoopHz = 9000.0;
+constexpr double deepHz = 70.0;                      // the echoes have next to nothing below, so the sound itself keeps all of it
 constexpr double jumpSeconds = 0.12;                 // the song jumps, and the echoes blend over to the new place
 constexpr double smallestJump = 0.0005;              // seconds. Anything less is only rounding.
 constexpr double swingGlide = 0.25;                  // seconds
@@ -68,6 +69,8 @@ void Sink::prepare (double sampleRate)
     const auto f = [] (double v) { return static_cast<float> (v); };
     const double w = std::tan (std::numbers::pi * lowestLoopHz / rate), n = 1.0 / (1.0 + std::numbers::sqrt2 * w + w * w);
     lows = { f (n), f (-2.0 * n), f (n), f (2.0 * (w * w - 1.0) * n), f ((1.0 - std::numbers::sqrt2 * w + w * w) * n), {}, {} };
+    const double d = std::tan (std::numbers::pi * deepHz / rate), m = 1.0 / (1.0 + std::numbers::sqrt2 * d + d * d);
+    deep = { f (d * d * m), f (2.0 * d * d * m), f (d * d * m), f (2.0 * (d * d - 1.0) * m), f ((1.0 - std::numbers::sqrt2 * d + d * d) * m), {}, {} };
     const double v = std::tan (std::numbers::pi * highestLoopHz / rate);
     highs = { f (v / (1.0 + v)), f (v / (1.0 + v)), 0.0f, f ((v - 1.0) / (v + 1.0)), 0.0f, {}, {} };
 
@@ -86,7 +89,7 @@ void Sink::start (const FxValues::Sink& v)
 
 void Sink::clear()
 {
-    for (auto* filter : { &lows, &highs })
+    for (auto* filter : { &lows, &highs, &deep })
         filter->first = filter->second = {};
     for (auto& diffuser : diffusers)
     {
@@ -212,7 +215,7 @@ void Sink::process (float* left, float* right, int numSamples)
                 echo = diffuser.run (c, echo);
             const float in = sound[c][i];
             loop[c][at] = amount * in + back * echo;   // new sound does not break in when it is switched on
-            sound[c][i] = in + amount * (dry * in + wet * echo - in);
+            sound[c][i] = in + amount * (dry * in + (1.0f - dry) * deep.run (c, in) + wet * echo - in);
         }
         for (auto& diffuser : diffusers)
             diffuser.next();

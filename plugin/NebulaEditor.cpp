@@ -53,7 +53,7 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder,
         layer->setBounds (whole);
     for (auto* view : std::initializer_list<juce::Component*> { &main, &browser, &levels, &adv, &fx, &corners })
         view->setInterceptsMouseClicks (false, true);
-    header.setBounds (whole.withHeight (76));
+    header.setBounds (whole.withHeight (grid::header));
     main.addAndMakeVisible (caption);
     caption.setBounds (48, 358, 640, 60);
     about.onClose = [this] { showAbout (false); };

@@ -14,8 +14,7 @@ public:
     bool isOn() const { return button.getToggleState(); }
     void setSynced (bool);
     void showModulation (const Modulation&, const MovedTargets&);
-    // The knobs' centres are at y 240, in cells of this width.
-    void placeKnobs (float left, float cell);
+    void placeKnobs (const juce::Component& panel, float left, float apart);
 
     std::function<void()> onChange;
     EffectSwitch button;
@@ -28,7 +27,7 @@ private:
 class SpectralPanel final : public LockablePanel
 {
 public:
-    static constexpr float width = 636.0f;
+    static constexpr float width = grid::columnsWidth (6);
 
     SpectralPanel (NebulaProcessor&);
     void setSynced (bool);
@@ -49,7 +48,7 @@ private:
 class EffectPanel : public juce::Component
 {
 public:
-    static constexpr float openWidth = 296.0f, height = 328.0f;
+    static constexpr float openWidth = grid::columnsWidth (4), height = grid::lowerHeight;
 
     EffectPanel (NebulaProcessor&, const LfoLinks&, const juce::String& name, const juce::ParameterID& on);
     void setSynced (bool synced) { effect->setSynced (synced); }
@@ -73,8 +72,10 @@ protected:
 
     void add (std::vector<Knob*>);
     void repaintPicture();
+    virtual void switched() {}   // on or off
+    bool isOn() const { return effect->isOn(); }
     virtual void drawPicture (juce::Graphics&, juce::Rectangle<float> area, Look) const = 0;
-    virtual juce::Rectangle<float> picture() const { return { 28.0f, 68.0f, 240.0f, 90.0f }; }
+    virtual juce::Rectangle<float> picture() const { return { 20.0f, 74.0f, openWidth - 40.0f, 90.0f }; }
 
     struct Content final : juce::Component
     {
@@ -113,10 +114,13 @@ public:
 
 private:
     void drawPicture (juce::Graphics&, juce::Rectangle<float>, Look) const override;
-    juce::Rectangle<float> picture() const override { return { 28.0f, 104.0f, 240.0f, 72.0f }; }
+    juce::Rectangle<float> picture() const override { return { 20.0f, 112.0f, openWidth - 40.0f, 72.0f }; }
 
-    ChoiceBox matter;
-    Knob amount, notes, bright;
+    void switched() override { dimWhatWaits(); }
+    void dimWhatWaits();   // KEY and RETUNE, while SCALE has no use for them
+
+    ChoiceBox matter, scale, key;
+    Knob amount, notes, bright, retune;
     struct Line { float pitch = 60.0f, level = 0.0f; };
     std::array<Line, fx::mostNotes> lines {};   // shown
     int numLines = 5;

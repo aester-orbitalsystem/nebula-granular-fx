@@ -27,7 +27,7 @@ private:
     template <typename, int> friend class LineSwitch;
 
     static constexpr int lowestNote = 33, numNotes = 64;      // MIDI, one voice for each semitone
-    static constexpr int numMatters = 3;
+    static constexpr int numMatters = 4;
     static constexpr int numSpectra = 9, middle = numSpectra / 2;
     static constexpr std::size_t mostPeaks = 96;
 
@@ -46,15 +46,15 @@ private:
 
     struct Voice
     {
-        bool sounds = false;
+        bool sounds = false, isPassedOn = false;  // the second: its note rings out, but another plays it now
         float level = 0.0f, hz = 0.0f;            // at the end of this hop
-        float left = 0.0f, right = 0.0f;          // how loud on each side
-        const float* saw = nullptr;
+        Glide left, right;                        // how loud on each side
+        struct { const float* saw = nullptr; const float* square = nullptr; } waves;   // of its note
         Glide loudness, pitch;                    // the pitch in cycles a sample
         int quietFor = 1000;                      // spectra
         std::array<double, 2> phase {};           // cycles, up to 2
         std::array<Glide, 2> sway {};             // of the organ, in cycles
-        std::array<Glide, 3> softener {};         // of the saw
+        std::array<Glide, 3> softener {};         // of the saw and the square
         std::array<float, 2> first {}, second {};
     };
 
@@ -64,6 +64,15 @@ private:
     void collectPeaks (int, int from, int to);
     void findNote (int, int from, int to);
     void keepNotes (int, int, int);
+    bool isTuned() const { return wanted.scale != Scale::off; }
+    bool isInScale (std::size_t note) const;
+    std::size_t placeInScale (float hz) const;                // which note plays this pitch
+    int timesHeard (std::size_t note, int newestSpectra = numSpectra) const;
+    void followPartials();
+    bool isMasked (std::size_t note, float byHz) const;
+    bool isEnding (std::size_t note) const;
+    void passVoicesOn (const Notes& now);
+    std::array<float, 2> sidesOf (std::size_t note) const;    // left and right
 
     void nextNotes();
     void showNotes();
@@ -89,6 +98,8 @@ private:
     // The last spectra, and the voices that play the one in the middle.
     std::array<Notes, static_cast<std::size_t> (numSpectra)> spectra {};
     std::size_t newest = 0;
+    struct Partials { float hz = 0.0f; std::array<float, 4> power {}; bool isStill = false; };
+    std::array<Partials, static_cast<std::size_t> (numNotes)> partials {};   // of each note, with a scale
     std::array<Voice, static_cast<std::size_t> (numNotes)> voices {};
     std::array<int, static_cast<std::size_t> (mostNotes)> shown {};   // which voices are in the picture, -1 for none
 
@@ -102,15 +113,15 @@ private:
 
     std::array<Glide, static_cast<std::size_t> (numMatters)> shares {};
     Glide direct, wet, gain, overtone, highs, detune;
-    float cut = 1.0f;                                         // of the saw, in overtones
+    float cut = 1.0f;                                         // of the saw and the square, in overtones
     bool isFirst = true;
     double swayTime = 0.0;                                    // cycles
     double compared = 0.0;                                    // seconds of sound
     LevelMatch match;
 
     // One cycle, or two for the organ, with the first sample again at the end.
-    std::vector<float> sineWave, organLows, organHighs, sawPowers;
-    std::vector<std::vector<float>> sawWaves;                 // by the number of overtones
+    std::vector<float> sineWave, organLows, organHighs, sawPowers, squarePowers;
+    std::vector<std::vector<float>> sawWaves, squareWaves;    // by the number of overtones
 
     // For the samples up to the next call of advance.
     template <typename T> using Block = std::array<T, static_cast<std::size_t> (interval)>;

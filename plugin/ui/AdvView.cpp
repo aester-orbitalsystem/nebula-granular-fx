@@ -13,7 +13,7 @@ void glide (float& value, float wanted, float seconds, float time)
     value += (1.0f - std::exp (-3.0f * seconds / time)) * (wanted - value);
 }
 
-const juce::Rectangle<float> spatialPicture { 16.0f, 36.0f, 378.0f, 146.0f };
+const juce::Rectangle<float> spatialPicture { 20.0f, 44.0f, 368.0f, 146.0f };
 float number (int i) { return static_cast<float> (i); }
 }
 
@@ -64,7 +64,7 @@ void GrainPanel::showModulation (const Modulation& modulation, const MovedTarget
 
 void GrainPanel::resized() { placeKnobs (*this, { &shape, &size, &density, &spread, &jitter, &reverse }); }
 
-juce::Rectangle<float> GrainPanel::picture() const { return { 198.0f, 14.0f, static_cast<float> (getWidth()) - 218.0f, 96.0f }; }
+juce::Rectangle<float> GrainPanel::picture() const { return { 220.0f, 18.0f, static_cast<float> (getWidth() - 220 - grid::padding), 96.0f }; }
 
 float GrainPanel::widthOf (float ms) const
 {
@@ -208,12 +208,13 @@ void PositionPanel::showModulation (const Modulation& modulation, const MovedTar
 void PositionPanel::resized()
 {
     placeKnobs (*this, { &position, &range, &roam, &stretch, &stretchTime, &memory });
-    freeze.setBounds (28, 78, 134, 34);
-    freezeStart.setBounds (172, 78, 98, 34);
-    freezeLength.setBounds (280, 78, 110, 34);
+    // From the first ring to the fourth. The picture has the place above the last two.
+    freeze.setBounds (grid::padding, grid::secondBox, 140, grid::boxHeight);
+    freezeStart.setBounds (freeze.getRight() + grid::gap, grid::secondBox, 108, grid::boxHeight);
+    freezeLength.setBounds (freezeStart.getRight() + grid::gap, grid::secondBox, 108, grid::boxHeight);
 }
 
-juce::Rectangle<float> PositionPanel::picture() const { return { 406.0f, 23.0f, static_cast<float> (getWidth()) - 426.0f, 96.0f }; }
+juce::Rectangle<float> PositionPanel::picture() const { return { 420.0f, 20.0f, static_cast<float> (getWidth() - 420 - grid::padding), 96.0f }; }
 
 // The past is on the left and now on the right, as in the nebula. Counted from the left of the picture.
 float PositionPanel::placeOf (float seconds) const
@@ -329,8 +330,8 @@ void SpatialPanel::resized()
 {
     placeKnobs (*this, { &width, &pan, &monoLow });
     // On the line of the title.
-    cleanLow.setBounds (192, 20, 128, 26);
-    cleanLowHz.setBounds (324, 20, 60, 26);
+    cleanLow.setBounds (208, grid::titleAxis - 13, 116, 26);
+    cleanLowHz.setBounds (getWidth() - grid::padding - 60, grid::titleAxis - 13, 60, 26);
 }
 
 void SpatialPanel::advance()
@@ -550,11 +551,14 @@ std::vector<juce::Rectangle<float>> AdvView::panels() const
 
 void AdvView::resized()
 {
-    grain.setBounds (92, 92, 590, 256);
-    position.setBounds (696, 92, 652, 256);
-    algorithm.setBounds (92, 362, 409, 328);
-    modulation.setBounds (515, 362, 409, 328);
-    spatial.setBounds (938, 362, 410, 328);
+    grain.setBounds (grid::columnX (0), grid::top, grid::columnsWidth (6), grid::upperHeight);
+    position.setBounds (grid::columnX (6), grid::top, grid::columnsWidth (6), grid::upperHeight);
+    int first = 0;
+    for (auto* panel : std::initializer_list<juce::Component*> { &algorithm, &modulation, &spatial })
+    {
+        panel->setBounds (grid::columnX (first), grid::lowerY, grid::columnsWidth (4), grid::lowerHeight);
+        first += 4;
+    }
 }
 
 } // namespace nebula::ui

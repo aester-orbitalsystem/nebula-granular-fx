@@ -16,7 +16,9 @@ constexpr float turn = 2.0f * std::numbers::pi_v<float>;
 constexpr double silentEnergy = 1.0e-12;
 constexpr double matchSeconds = 1.5;
 constexpr float mostGain = 2.0f;
-const std::complex<float> aside = std::polar (1.0f, 0.5f);   // so that opposite channels do not cancel
+constexpr float pull = 0.1f;                     // of the way, at each spectrum
+constexpr float asideAngle = 0.5f;                // of the right, before the two are added, so that opposite channels do not cancel
+const std::complex<float> aside = std::polar (1.0f, asideAngle);
 
 float wrapped (float turns) { return turns - std::round (turns); }
 }
@@ -79,6 +81,12 @@ void SmearLine::hold (int, int from, int to)
         follow (h.left, l);
         follow (h.right, r);
         h.phase = wrapped (h.phase + h.step);
+        // While the sound goes on, a quarter turn from it, so that the two of them never cancel a held note.
+        if (std::max (l, r) > 0.5f * h.level())
+        {
+            const float apart = wrapped (h.phase - now + 0.5f * asideAngle / turn);
+            h.phase = wrapped (h.phase + pull * ((apart < 0.0f ? -0.25f : 0.25f) - apart));
+        }
         turns[k] = { h.phase, h.side };
         energyBefore += static_cast<double> (l) * l + static_cast<double> (r) * r;
         energyHeld += static_cast<double> (h.left) * h.left + static_cast<double> (h.right) * h.right;

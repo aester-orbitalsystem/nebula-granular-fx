@@ -114,6 +114,7 @@ figcaption b{color:var(--ink);font-weight:600}
 .big svg{max-height:236px}
 .three,.four,.two{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 20px}
 .four,.two{grid-template-columns:1fr 1fr}
+.four.row{grid-template-columns:repeat(4,1fr);gap:14px}
 .steps3 .n{margin-right:3px}
 .withicon{display:grid;grid-template-columns:44px 1fr;gap:16px}
 .beside{display:grid;grid-template-columns:184px 1fr;gap:26px;align-items:center;margin-top:auto}
@@ -152,7 +153,7 @@ thead th{color:var(--grey);font-weight:400;border:0}
 .all .lfo{width:30px;padding-right:0;text-align:center;font-size:9px;line-height:19px}
 .all i{display:none}
 
-.index{columns:3;column-gap:26px;font-size:12.2px;line-height:1.27}
+.index{columns:3;column-gap:26px;font-size:12.2px;line-height:1.245}
 .index section{break-inside:avoid;padding-bottom:4px}
 .index h3{font-size:13px;color:var(--grey);font-weight:400}
 .index a{display:flex;gap:8px}
@@ -192,6 +193,7 @@ thead th{color:var(--grey);font-weight:400;border:0}
   .steps3 figure{display:grid;grid-template-columns:42% 1fr;gap:16px;align-items:center}
   .steps3 figcaption{font-size:15px;color:var(--ink);margin:0}
   .three:not(.steps3){gap:12px}
+  .four.row{grid-template-columns:1fr 1fr;gap:12px 16px}
   .beside{grid-template-columns:42% 1fr;gap:18px}
   .kinds{gap:18px}
   .kinds li{grid-template-columns:42% 1fr;gap:16px}

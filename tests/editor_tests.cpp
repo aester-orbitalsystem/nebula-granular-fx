@@ -6,6 +6,8 @@
 #include "ui/Hints.h"
 #include "ui/LfoTabs.h"
 
+#include "WindowSupport.h"
+
 #include <doctest.h>
 
 using namespace nebula::ui;
@@ -331,11 +333,13 @@ TEST_CASE ("a project saved with DRIFT still opens with DRIFT")
     CHECK (saved->getDoubleAttribute ("value") == 1.0);
 }
 
-TEST_CASE ("a new window opens at 100 %, which is 1080 x 540")
+TEST_CASE ("a new window opens at 100 %, which is 1080 x 540, or at 75 % on a small screen")
 {
     Window w;
-    CHECK (w.editor->getWidth() == 1080);
-    CHECK (w.editor->getHeight() == 540);
+    const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    const bool isSmall = display != nullptr && display->userBounds.getWidth() < 1180;
+    CHECK (w.editor->getWidth() == (isSmall ? 810 : 1080));
+    CHECK (w.editor->getHeight() == (isSmall ? 405 : 540));
     w.editor->setWindowPercent (150);
     w.editor->setWindowPercent (100);
     CHECK (w.editor->getWidth() == 1080);
@@ -1306,8 +1310,7 @@ TEST_CASE ("the window opens with the nebula on, whatever the computer offers, a
     {
         Window w;
         CHECK (w.processor.nebulaMode == static_cast<int> (NebulaMode::full));
-        w.editor->addToDesktop (0);
-        w.editor->setVisible (true);
+        test::showOnScreen (*w.editor);
         juce::Thread::sleep (300);
         auto& size = w.value ("size");
         const float before = size.proportion();
@@ -1327,8 +1330,7 @@ TEST_CASE ("a control shows the keyboard's outline only after Tab, never after t
 {
     Window w;
     w.editor->setNebulaMode (NebulaMode::off);
-    w.editor->addToDesktop (0);
-    w.editor->setVisible (true);
+    test::showOnScreen (*w.editor);
     auto* peer = w.editor->getPeer();
     REQUIRE (peer != nullptr);
     const auto press = [&] (int key) { peer->handleKeyPress (juce::KeyPress { key }); };

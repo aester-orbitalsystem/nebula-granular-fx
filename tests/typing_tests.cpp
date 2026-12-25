@@ -2,6 +2,8 @@
 #include "ui/Controls.h"
 #include "ui/TypedValue.h"
 
+#include "WindowSupport.h"
+
 #include <doctest.h>
 
 using namespace nebula::ui;
@@ -306,8 +308,7 @@ TEST_CASE ("typing leaves dragging, double-click and the wheel as they were")
 TEST_CASE ("a field takes the keyboard while it is open, and gives it back")
 {
     TypingWindow w;
-    w.editor->addToDesktop (0);
-    w.editor->setVisible (true);
+    test::showOnScreen (*w.editor);
     w.editor->grabKeyboardFocus();
     const auto focused = [] { return juce::Component::getCurrentlyFocusedComponent(); };
     REQUIRE (focused() == w.editor.get());
@@ -343,8 +344,7 @@ TEST_CASE ("real clicks and keys: one click types, two reset, and a click on ano
     TypingWindow w;
     w.editor->showView (isAdv ? View::adv : View::main);
     w.editor->setNebulaMode (nebula::ui::NebulaMode::off);
-    w.editor->addToDesktop (0);
-    w.editor->setVisible (true);
+    test::showOnScreen (*w.editor);
     auto* peer = w.editor->getPeer();
     REQUIRE (peer != nullptr);
     juce::int64 time = juce::Time::currentTimeMillis();

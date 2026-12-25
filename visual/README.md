@@ -30,11 +30,12 @@ What to know:
 - **The hidden moments** (`Surprises.h`, `NebulaSurprises.cpp`). `Surprises::visitors` holds what the calendar brings; the plugin works it out in `plugin/ui/SkyDates.cpp`. `heart` is a glow deep in the gas, `ring` a ring of light that opens in 75 s, every 3 minutes, `comet` a comet that crosses in 95 s, every 260 s, `lean` moves the light a little to one side. They light the gas that is there, wait for the opening, leave during a supernova, and change no pixel when they are all 0. They exist only here, not in the web prototype.
 - `NebulaShaders.h` comes from the web prototype (`../prototype/matter.js` and `burst.js`). Change the look there first, then here.
 
-## Offscreen test (Linux)
+## Offscreen test (Linux, macOS)
 
 `tests/gl` holds Khronos headers used only by the test.
 
     g++ -std=c++20 -O2 -Itests/gl *.cpp tests/render.cpp -o render -lGL -lX11   # or -l:libGL.so.1 without the development package
+    clang++ -std=c++20 -O2 -Itests/gl *.cpp tests/render.cpp -o render -framework OpenGL   # macOS, then without xvfb-run
     ffmpeg -i sound.wav -ac 2 -ar 44100 -f f32le sound.f32
     xvfb-run ./render sound.f32 5 picture.ppm
 

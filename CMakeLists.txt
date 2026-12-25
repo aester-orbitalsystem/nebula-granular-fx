@@ -10,6 +10,12 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
+# On Apple's processors Clang joins a multiplication and an addition into one operation with one rounding. A setting saved
+# as 0 or 0.5 then comes back as 0.00000001 more, shows as "+0 %", and the sound differs from the other systems.
+if(APPLE)
+  add_compile_options(-ffp-contract=off)
+endif()
+
 add_library(nebula_warnings INTERFACE)
 if(MSVC)
   target_compile_options(nebula_warnings INTERFACE /W4)

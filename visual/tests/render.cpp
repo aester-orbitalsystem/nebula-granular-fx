@@ -12,7 +12,13 @@
 // With turnAtSecond the knobs start at SIZE 20 ms, DENSITY 2, TEXTURE 0, the grains read 0.1 s back, and all jump to the given values then; prints how much the pictures change.
 #include "../Nebula.h"
 #include "TestGl.h"
-#include <X11/Xlib.h>
+#ifdef __APPLE__
+ #define GL_SILENCE_DEPRECATION
+ #include <OpenGL/OpenGL.h>
+ #include <dlfcn.h>
+#else
+ #include <X11/Xlib.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -21,6 +27,7 @@
 #include <iterator>
 #include <string>
 
+#ifndef __APPLE__
 extern "C"
 {
 typedef struct Config* GLXFBConfig;
@@ -31,12 +38,22 @@ XID glXCreatePbuffer (Display*, GLXFBConfig, const int*);
 int glXMakeContextCurrent (Display*, XID, XID, GLXContext);
 void (*glXGetProcAddressARB (const unsigned char*)) ();
 }
+#endif
 
 using namespace nebula::visual;
 
 int main (int argc, char** argv)
 {
     if (argc < 4) return 2;
+#ifdef __APPLE__
+    const CGLPixelFormatAttribute wanted[] { kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute) kCGLOGLPVersion_3_2_Core, kCGLPFAColorSize, (CGLPixelFormatAttribute) 24, (CGLPixelFormatAttribute) 0 };
+    CGLPixelFormatObj format = nullptr;
+    CGLContextObj context = nullptr;
+    GLint count = 0;
+    if (CGLChoosePixelFormat (wanted, &format, &count) != kCGLNoError || CGLCreateContext (format, nullptr, &context) != kCGLNoError) { std::puts ("no OpenGL"); return 3; }
+    CGLSetCurrentContext (context);
+    const auto find = [] (const char* name) { return dlsym (RTLD_DEFAULT, name); };
+#else
     auto* display = XOpenDisplay (nullptr);
     int count = 0;
     const int wanted[] { 0x8010, 4, 0x8011, 1, 8, 8, 9, 8, 10, 8, 0 };
@@ -47,6 +64,8 @@ int main (int argc, char** argv)
     auto context = make (display, configs[0], nullptr, 1, version);
     const auto buffer = glXCreatePbuffer (display, configs[0], size);
     glXMakeContextCurrent (display, buffer, buffer, context);
+    const auto find = [] (const char* name) { return (void*) glXGetProcAddressARB ((const unsigned char*) name); };
+#endif
     std::printf ("%s | ", (const char*) glGetString (GL_VERSION));
 
     std::ifstream file (argv[1], std::ios::binary);
@@ -54,7 +73,6 @@ int main (int argc, char** argv)
     const auto* audio = (const float*) bytes.data();
     const size_t frames = bytes.size() / 8;
 
-    const auto find = [] (const char* name) { return (void*) glXGetProcAddressARB ((const unsigned char*) name); };
     Nebula nebula;
     if (! nebula.create (find)) { std::printf ("FAILED: %s\n", nebula.error()); return 1; }
     const char* form = std::getenv ("FORM");

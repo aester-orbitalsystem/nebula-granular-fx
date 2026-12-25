@@ -29,7 +29,7 @@ jobs:
           path: build-juce
           persist-credentials: false
       - name: Choose the version
-        run: echo "VERSION=0.1.0-alpha.5-dev+$(git rev-parse --short=7 HEAD)" | tee -a "$GITHUB_ENV"
+        run: echo "VERSION=0.1.0-alpha.4-dev+$(git rev-parse --short=7 HEAD)" | tee -a "$GITHUB_ENV"
 
       - name: Build
         run: |
@@ -116,11 +116,16 @@ jobs:
           echo "Now as on an Intel Mac"
           arch -x86_64 pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests --timeout-ms 300000 --validate /Library/Audio/Plug-Ins/VST3/Nebula.vst3
 
+  # GitHub's Macs draw OpenGL without a graphics card, so slowly. The window needs minutes to show the nebula there.
   look:
-    name: Look at the window
+    name: Look at the window (${{ matrix.view }})
     needs: plugin
     runs-on: macos-26
-    timeout-minutes: 10
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [main, adv, fx]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,20 +133,43 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tests
-      # The window as a Mac draws it, in the log, small.
       - run: |
           tar xzf tests.tgz
-          for view in main adv; do
-            build/nebula-preview tests/audio/phrase.wav $view > $view.txt 2>&1 &
-            preview=$!
-            sleep 20
-            screencapture -x $view.png & shot=$!
-            sleep 8
+          build/nebula-preview tests/audio/phrase.wav ${{ matrix.view }} scale=75 > log.txt 2>&1 &
+          preview=$!
+          for time in 40 240; do
+            sleep $time
+            screencapture -x $time.png & shot=$!
+            sleep 6
             kill $shot 2> /dev/null || true
             ps -o %cpu,etime,command -p $preview || true
-            sample $preview 1 -mayDie 2> /dev/null | grep -iE "opengl|render|shader" | head -12 || true
-            kill -9 $preview || true
-            cat $view.txt
-            sips -s format jpeg -s formatOptions 60 -Z 1200 $view.png --out $view.jpg || true
-            echo "PICTURE $view"; base64 -b 120 -i $view.jpg || true; echo "END $view"
+            sips -s format jpeg -s formatOptions 70 -Z 1100 $time.png --out $time.jpg || true
+            echo "PICTURE $time"; base64 -b 120 -i $time.jpg || true; echo "END $time"
           done
+          kill -9 $preview || true
+          cat log.txt
+
+  # The same nebula, picture by picture, without a window.
+  nebula:
+    name: Draw the nebula
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          cd visual
+          clang++ -std=c++20 -O2 -Itests/gl *.cpp tests/render.cpp -o render -framework OpenGL
+          python3 -c "
+          import array, wave
+          w = wave.open('../tests/audio/phrase.wav'); print(w.getparams())
+          a = array.array('h', w.readframes(w.getnframes())); n = w.getnchannels()
+          array.array('f', (a[i * n + (c if n > 1 else 0)] / 32768 for i in range(len(a) // n) for c in (0, 1))).tofile(open('sound.f32', 'wb'))"
+          time WIDTH=720 HEIGHT=240 RATE=15 ./render sound.f32 4 out.ppm
+          python3 -c "
+          import base64, zlib, struct
+          f = open('out.ppm', 'rb').read().split(b'\n', 3); w, h = map(int, f[1].split()); p = f[3]
+          c = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+          raw = b''.join(b'\0' + p[y * w * 3:(y + 1) * w * 3] for y in range(h))
+          print('PICTURE nebula'); print(base64.encodebytes(b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>2I5B', w, h, 8, 2, 0, 0, 0)) + c(b'IDAT', zlib.compress(raw, 9)) + c(b'IEND', b'')).decode()); print('END nebula')"

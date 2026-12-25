@@ -640,18 +640,19 @@ void PresetNameButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
     constexpr float widest = 300.0f, dot = 8.0f;
     const auto area = getLocalBounds().toFloat();
+    const float middle = area.getCentreY();
     const auto font = textFont (17.0f, 0.04f);
     auto shown = name.isEmpty() ? juce::String { "No preset" } : name;
     const auto width = [&] { return juce::GlyphArrangement::getStringWidth (font, shown); };
     for (int length = shown.length(); width() > widest && length > 0; --length)
         shown = name.substring (0, length).trimEnd() + "...";
-    drawText (g, shown, font, name.isEmpty() ? brighterWhen (highlighted, colour::muted) : brighterWhen (highlighted, colour::ink), area.withY (17.0f).withHeight (24.0f));
+    drawText (g, shown, font, name.isEmpty() ? brighterWhen (highlighted, colour::muted) : brighterWhen (highlighted, colour::ink), area.withY (middle - 21.0f).withHeight (24.0f));
     if (changed && name.isNotEmpty())
     {
         g.setColour (colour::accent);
-        g.fillEllipse (juce::Rectangle<float> { dot, dot }.withCentre ({ area.getCentreX() - 0.5f * width() - 11.0f, 29.5f }));
+        g.fillEllipse (juce::Rectangle<float> { dot, dot }.withCentre ({ area.getCentreX() - 0.5f * width() - 11.0f, middle - 8.5f }));
     }
-    drawText (g, hint.isEmpty() ? line : hint, textFont (15.0f, hint.isEmpty() ? 0.1f : 0.0f), colour::muted, area.withY (41.0f).withHeight (22.0f));
+    drawText (g, hint.isEmpty() ? line : hint, textFont (15.0f, hint.isEmpty() ? 0.1f : 0.0f), colour::muted, area.withY (middle + 3.0f).withHeight (22.0f));
     drawFocus (g, *this, area.reduced (0.0f, 8.0f), 6.0f);
 }
 

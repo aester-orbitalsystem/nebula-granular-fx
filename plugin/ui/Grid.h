@@ -21,9 +21,9 @@ static_assert (column * numColumns == right - left + gutter);
 constexpr int columnX (int first) { return left + first * column; }
 constexpr int columnsWidth (int count) { return count * column - gutter; }
 
-// Two rows, below the header.
-inline constexpr int header = 76;
-inline constexpr int top = header + gutter, bottom = 720 - margin;
+// Two rows, below the header, which stands midway between the window's edge and the panels.
+inline constexpr int header = 92;
+inline constexpr int top = header, bottom = 720 - margin;
 inline constexpr int upperHeight = 256, lowerY = top + upperHeight + gutter, lowerHeight = bottom - lowerY;
 
 // Inside a panel.

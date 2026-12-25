@@ -158,7 +158,10 @@ TEST_CASE ("the header, the sides and the buttons stand on the grid in every vie
         auto& tab = w.control (names[static_cast<int> (view)]);
         under.push_back (w.ink (tab));
         if (view == View::main)
+        {
+            CHECK_AT ("the preset's name, above the middle", w.ink (w.control ("presets")).getCentreY(), 0.5f * grid::header - 9.0f);
             continue;
+        }
         for (const auto& [id, axis] : { std::pair { &nebula::id::inLevel, grid::leftAxis }, std::pair { &nebula::id::outLevel, grid::rightAxis } })
         {
             auto& bar = w.control (id->getParamID());

@@ -118,8 +118,8 @@ page(7, "Start", "Setting a value", "The same moves work on every ring of the pl
      + note("Type it the way you think of it", "<kbd>350</kbd>, <kbd>350 ms</kbd> or <kbd>0,35 s</kbd>. <kbd>-6 dB</kbd>. <kbd>L 30</kbd> for PAN. In SYNC, <kbd>1/8T</kbd>, <kbd>1/8.</kbd> or <kbd>2 bars</kbd>. Nonsense changes nothing."))
 
 # --- MAIN
-marks = [(1, 50, 0, 28), (2, 454, 0, 30), (3, 620, 0, 34), (4, 686, 0, 34), (5, 837, 0, 34), (6, 958, 0, 28), (7, 430, 330, None)] + [(8 + i, 164 + 168.4 * i, 672, None) for i in range(5)]
-marks += [(13, 38.5, 1000, -22), (14, 97, 1000, -22), (15, 155.5, 1000, -22), (16, 516, 1000, -92), (17, 961.5, 1000, -22)]
+marks = [(1, 36, 0, 40), (2, 444, 0, 42), (3, 610, 0, 46), (4, 689, 0, 46), (5, 844, 0, 46), (6, 964, 0, 40), (7, 430, 330, None)] + [(8 + i, px(240 * (i + 1)), 672, None) for i in range(5)]
+marks += [(13, px(52), 1000, -22), (14, px(146), 1000, -22), (15, px(240), 1000, -22), (16, 529, 1000, -88), (17, px(1388), 1000, -22)]
 page(8, "MAIN", "The MAIN view", "Everything you need to play is on this first view.",
      plate(main_view(), marks) + key((1, "Logo and name", "Version, updates, help.", 34), (2, "Preset", "All the presets, by name.", 32), (3, "SAVE", "Keeps your sound as a preset.", 33), (4, "SYNC", "Grains on the song’s grid.", 13),
          (5, "MAIN, ADV, FX", "The three views.", 14), (6, "Settings", "Size and drawing quality.", 11), (7, "The nebula", "Your sound, drawn as it plays.", 11), ("8–12", "The five rings", "What shapes the grains.", 9),
@@ -189,7 +189,7 @@ page(13, "Time", "SYNC", "One click in the header, and grains start on the song�
 
 # --- ADV
 page(14, "ADV", "The ADV view", "The same sound as in MAIN, with everything that MAIN keeps simple.",
-     plate(adv_view(), [(1, 87, 170, None), (2, 504, 170, None), (3, 87, 546, None), (4, 379, 546, None), (5, 673, 546, None), (6, 38.5, 0, 126), (7, 961.5, 0, 126)])
+     plate(adv_view(), [(1, 84, 171, None), (2, 525.6, 171, None), (3, 84, 549, None), (4, 378, 549, None), (5, 673, 549, None), (6, px(52), 460, None), (7, px(1388), 460, None)])
      + key((1, "GRAIN ENGINE", "How each grain is made.", 15), (2, "POSITION", "Where grains come from.", 16), (3, "ALGORITHM", "How they behave together.", 18), (4, "MODULATION", "The two LFOs.", 24), (5, "SPATIAL", "Their place in the stereo field.", 17), ("6, 7", "IN and OUT", "The levels.", 17))
      + "<p>In ADV and FX, one line at the top of the window says what the control under your mouse does.</p>"
      + note("The gold arc", "TEXTURE, in MAIN, raises three settings of ADV at once: SPREAD, JITTER and RANGE. On each, the gold arc shows what TEXTURE adds to your setting. With TEXTURE at 0, only your settings count."))
@@ -282,7 +282,7 @@ page(26, "LFOs", "The LFO bank", "Click the shape’s name or its drawing to ope
 
 # --- FX
 page(27, "FX", "The FX view", "Six effects that come after the grains, the algorithm and PITCH. The sound goes through them from left to right.",
-     plate(fx_view(), [(1, 87, 548, None), (2, 300, 548, None), (3, 780.5, 548, None), (4, 887.5, 548, None), (5, 872, 0, 150)])
+     plate(fx_view(), [(1, 84, 549, None), (2, 378, 549, None), (3, px(1197), 545, None), (4, px(1303), 545, None), (5, 874, 0, 150)])
      + key((1, "RECAST", "The notes, in another matter.", 28), (2, "SPECTRAL", "SIFT, SMEAR and AURORA.", 29), (3, "COMB", "A tuned string.", 30), (4, "SINK", "A pitch that sinks and returns.", 31), (5, "LFO 1 and LFO 2", "Drag them from here too.", 24))
      + "<ul><li>Each effect has its own switch. All are off in a new Nebula FX, and its knobs wait for the switch.</li><li>The dry sound never goes through them.</li><li>SPECTRAL is always open. Of the others, one is open and the rest wait as narrow panels: click one to open it.</li><li>A dot beside FX, seen from the other views, means that at least one effect is on.</li></ul>")
 organ = lambda t: 42 - 13 * (sin(6 * pi * t) + .7 * sin(12 * pi * t) + .5 * sin(18 * pi * t))

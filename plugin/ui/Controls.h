@@ -160,7 +160,7 @@ private:
 class AboutButton final : public PushButton
 {
 public:
-    static inline const juce::Rectangle<int> area { 20, 6, 372, 64 };   // in the header
+    static inline const juce::Rectangle<int> area { 20, 14, 372, 64 };   // in the header
 
     AboutButton() : PushButton ("About Nebula") {}
     double secondsHeld() const;   // with the mouse, Space or Enter; 0 when it is not

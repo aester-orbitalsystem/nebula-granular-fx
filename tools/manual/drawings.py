@@ -75,21 +75,22 @@ def switch(x, y, on):
 LOGO = "M27 46C12 53 0 51 5 41 12 27 47 9 72 8 89 8 88 17 70 28"
 STAR = "M0-13C.6-4.5 1.6-2.4 11-1 1.6 0 .4 2.4-1.5 15-2.1 2.6-3.4.6-13 .6-3.8-1.2-2-3.6 0-13Z"
 
-# The plugin's window, 1000 x 500.
+# The plugin's window, 1000 x 500. Its places are those of plugin/ui/Grid.h, which counts 1440 x 720.
+px = lambda v: round(v / 1.44, 1)
 def window(tab, inside, label):
     w = box(1, 1, 999, 499)
-    w += line("M157 12V42M730 16V37M930 16V37", 1.4, S)
-    w += f'<g transform="translate(30 12) scale(.42)">{line(LOGO, 3.6)}<path transform="translate(46 28) scale(1.15)" d="{STAR}" fill="{I}"/></g>'
-    w += text(77, 24, "ORBITAL", 12, "start") + text(77, 38, "SYSTEM", 12, "start")
-    w += f'<text x="180" y="35" font-size="26" font-family="Gilda Display" fill="{I}">Nebula</text>' + line("M271 26l5 5 5-5", 1.6)
-    if tab == "MAIN": w += line("M332 21l-5 5 5 5M574 21l5 5-5 5", 1.6) + text(454, 31, "Init", 15) + text(620, 31, "SAVE", 13)
-    w += text(686, 31, "SYNC", 13)
-    for x, t in ((772, "MAIN"), (837, "ADV"), (895, "FX")):
-        w += text(x, 31, t, 13) + (line(f"M{x - 25} 40H{x + 25}", 1.6) if t == tab else "")
-    w += f'<circle cx="958" cy="26" r="6" fill="none" stroke="{I}" stroke-width="1.6"/>' + line("M958 16v3M958 33v3M948 26h3M965 26h3M951 19l2 2M963 31l2 2M965 19l-2 2M953 31l-2 2", 1.6)
-    w += button(22, 429, "panic") + text(38.5, 480, "PANIC") + button(945, 429, "bypass") + text(961.5, 480, "BYPASS")
+    w += line("M137 18V48M733 22V43M935 22V43", 1.4, S)
+    w += f'<g transform="translate(18 18) scale(.42)">{line(LOGO, 3.6)}<path transform="translate(46 28) scale(1.15)" d="{STAR}" fill="{I}"/></g>'
+    w += text(64, 30, "ORBITAL", 12, "start") + text(64, 44, "SYSTEM", 12, "start")
+    w += f'<text x="158" y="41" font-size="26" font-family="Gilda Display" fill="{I}">Nebula</text>' + line("M250 32l5 5 5-5", 1.6)
+    if tab == "MAIN": w += line("M324 27l-5 5 5 5M564 27l5 5-5 5", 1.6) + text(444, 37, "Init", 15) + text(610, 37, "SAVE", 13)
+    w += text(689, 37, "SYNC", 13)
+    for x, t in ((778, "MAIN"), (844, "ADV"), (901, "FX")):
+        w += text(x, 37, t, 13) + (line(f"M{x - 25} 46H{x + 25}", 1.6) if t == tab else "")
+    w += f'<g transform="translate(6 6)"><circle cx="958" cy="26" r="6" fill="none" stroke="{I}" stroke-width="1.6"/>' + line("M958 16v3M958 33v3M948 26h3M965 26h3M951 19l2 2M963 31l2 2M965 19l-2 2M953 31l-2 2", 1.6) + "</g>"
+    w += button(px(28), 433, "panic") + text(px(52), 481, "PANIC") + button(px(1364), 433, "bypass") + text(px(1388), 481, "BYPASS")
     if tab != "MAIN":
-        for x, t in ((38.5, "IN"), (961.5, "OUT")): w += line(f"M{x} 70V390", 6, S) + line(f"M{x} 170V390", 6) + text(x, 418, t)
+        for x, t in ((px(52), "IN"), (px(1388), "OUT")): w += line(f"M{x} 67V397", 6, S) + line(f"M{x} 170V397", 6) + text(x, 420, t)
     return f'<svg viewBox="0 0 1000 500" role="img" aria-label="{label}">{w}{inside}</svg>'
 
 OUTER, INNER = "M150 92C230 58 300 98 400 88S560 118 620 104 740 128 700 172 640 246 560 238 440 262 370 232 250 220 210 172 96 124 150 92Z", "M250 118C320 92 380 128 450 122S580 144 590 170 520 212 460 202 350 208 310 172 208 142 250 118Z"
@@ -98,40 +99,41 @@ def cloud(dx=0, dy=0, size=1):
     return f'<g transform="translate({dx} {dy}) scale({size})">' + line(OUTER, stroke, S) + line(INNER, stroke, S) + "</g>"
 
 def main_view():
-    x = lambda i: 164 + 168.4 * i
+    x = lambda i: px(240 * (i + 1))
     w = cloud() + "".join(dial(x(i), 336, v) + text(x(i), 399, t, 13) for i, (v, t) in enumerate(((.47, "SIZE"), (.5, "DENSITY"), (.37, "POSITION"), (.5, "PITCH"), (.28, "TEXTURE"))))
-    w += button(80.5, 429, "freeze") + text(97, 480, "FREEZE") + button(139, 429, "random") + text(155.5, 480, "RANDOM") + slider(216, 820, 446, .5) + text(884, 451, "MIX", 13)
+    w += button(px(122), 433, "freeze") + text(px(146), 481, "FREEZE") + button(px(216), 433, "random") + text(px(240), 481, "RANDOM") + slider(215, 843, 450, .5) + text(904, 455, "MIX", 13)
     return window("MAIN", w, "The MAIN view, drawn in outline, with seventeen numbered parts")
 
-def small_dials(x0, x1, y, *named, r=23):
-    step = (x1 - x0) / len(named)
-    return "".join(dial(x0 + step * (i + .5), y, v, r, 4) + text(round(x0 + step * (i + .5), 1), y + r + 18, t, 10.5) for i, (t, v) in enumerate(named))
+# The rings of a panel. x is the first one's middle, apart the distance to the next, both on 1440.
+def small_dials(x, apart, y, *named, r=27):
+    return "".join(dial(px(x + apart * i), y, v, r, 4) + text(px(x + apart * i), y + r + 16, t, 10.5) for i, (t, v) in enumerate(named))
+UPPER, LOWER = 182, 421   # where they stand
+def panel(x0, x1, y0, y1, title): return box(px(x0), px(y0), px(x1), px(y1)) + text(px(x0) + 52, px(y0) + 26, title, 12, "start")
 
 def adv_view():
-    panels = ((67, 64, 474, 241, "GRAIN ENGINE"), (484, 64, 936, 241, "POSITION"), (67, 252, 348, 479, "ALGORITHM"), (359, 252, 642, 479, "MODULATION"), (653, 252, 936, 479, "SPATIAL"))
-    w = "".join(box(a, b, c, d) + text(a + 52, b + 25, t, 12, "start") for a, b, c, d, t in panels)
-    w += grain(330, 90, 1, 138, 52)
-    w += small_dials(80, 461, 180, ("SHAPE", .5), ("SIZE", .47), ("DENSITY", .5), ("SPREAD", 0), ("JITTER", 0), ("REVERSE", 0))
-    w += menu(505, 104, 92, "HOLD") + menu(605, 104, 68, "FREE") + menu(681, 104, 74, "1 BAR") + recording(776, 918, 112, 22) + line("M850 88V136", 2)
-    w += small_dials(497, 923, 180, ("POSITION", .37), ("RANGE", 0), ("ROAM", 0), ("STRETCH", 0), ("RETURN", .6), ("MEMORY", 0))
-    w += menu(218, 262, 112, "ORBIT") + orbit(145, 340, .42) + small_dials(77, 338, 424, ("RADIUS", .6), ("RATE", .35), ("GAP", .45))
-    w += box(496, 262, 624, 284, 4, 1.1, S) + line("M560 262V284", 1.1, S) + text(528, 277, "LFO 1", 11) + text(592, 277, "LFO 2", 11)
-    w += curve(lambda t: 340 - 28 * sin(4 * pi * t), 362, 640, 1.6) + small_dials(366, 510, 424, ("RATE", .4), ("DEPTH", 1))
-    w += "".join(text(520, y + 4, t, 10.5, "start") + slider(576, 624, y, v, 4) for y, t, v in ((408, "LEAN", 0), (430, "SMOOTH", 0), (452, "START", 0)))
-    w += text(918, 277, "CLEAN LOW", 11, "end") + fan(795, 380, 58) + small_dials(666, 923, 424, ("WIDTH", .5), ("PAN", 0), ("MONO LOW", .25))
+    w = "".join(panel(*p) for p in ((92, 712, 92, 348, "GRAIN ENGINE"), (728, 1348, 92, 348, "POSITION"), (92, 500, 364, 692, "ALGORITHM"), (516, 924, 364, 692, "MODULATION"), (940, 1348, 364, 692, "SPATIAL")))
+    w += grain(349, 90, 1, 138, 52)
+    w += small_dials(152, 100, UPPER, ("SHAPE", .5), ("SIZE", .47), ("DENSITY", .5), ("SPREAD", 0), ("JITTER", 0), ("REVERSE", 0))
+    w += menu(px(748), 121, 97, "HOLD") + menu(px(900), 121, 75, "FREE") + menu(px(1020), 121, 75, "1 BAR") + recording(803, 921, 111, 22) + line("M875 88V134", 2)
+    w += small_dials(788, 100, UPPER, ("POSITION", .37), ("RANGE", 0), ("ROAM", 0), ("STRETCH", 0), ("RETURN", .6), ("MEMORY", 0))
+    w += menu(px(304), 268, 122, "ORBIT") + orbit(143, 340, .42) + small_dials(152, 144, LOWER, ("RADIUS", .6), ("RATE", .35), ("GAP", .45))
+    w += box(px(728), 268, px(904), 291, 4, 1.1, S) + line(f"M{px(816)} 268V291", 1.1, S) + text(px(772), 283, "LFO 1", 11) + text(px(860), 283, "LFO 2", 11)
+    w += curve(lambda t: 340 - 28 * sin(4 * pi * t), px(516) + 2, px(924) - 2, 1.6) + small_dials(576, 96, LOWER, ("RATE", .4), ("DEPTH", 1))
+    w += "".join(text(px(728), y + 4, t, 10.5, "start") + slider(565, 625, y, v, 4) for y, t, v in ((397, "LEAN", 0), (421, "SMOOTH", 0), (445, "START", 0)))
+    w += text(px(1328), 283, "CLEAN LOW", 11, "end") + fan(px(1144), 378, 58) + small_dials(1000, 144, LOWER, ("WIDTH", .5), ("PAN", 0), ("MONO LOW", .25))
     return window("ADV", w, "The ADV view, drawn in outline, with numbered panels")
 
 def fx_view():
-    panels = ((67, 253, 270, 480, "RECAST"), (280, 253, 721, 480, "SPECTRAL"))
-    w = cloud(60, -6, .88) + "".join(box(a, b, c, d) + text(a + 52, b + 25, t, 12, "start") for a, b, c, d, t in panels)
-    w += box(789, 78, 917, 101, 4, 1.1, S) + line("M853 78V101", 1.1, S) + text(821, 94, "LFO 1", 11) + text(885, 94, "LFO 2", 11)
-    w += switch(226, 268, True) + menu(86, 294, 80, "SAW") + "".join(through([(86 + 28 * i + d, y + e) for i in range(6) for d, e in ((0, 0), (20, -9), (22, 0))], 1.3) for y in (344, 358, 372))
-    w += small_dials(74, 263, 424, ("AMOUNT", 1), ("NOTES", .6), ("BRIGHT", .55))
-    w += threads(400, 700, 316) + menu(300, 298, 72, "1024")
-    for x, t, a, b in ((288, "SIFT", ("AMOUNT", .7), ("TILT", .6)), (433, "SMEAR", ("AMOUNT", .55), ("LENGTH", .6)), (578, "AURORA", ("WIDTH", .65), ("RATE", .35))):
-        w += text(x + 12, 388, t, 11, "start") + switch(x + 104, 377, True) + small_dials(x, x + 138, 424, a, b)
-    for a, t in ((732, "COMB"), (839, "SINK")): w += box(a, 253, a + 97, 480) + text(a + 48.5, 308, t, 12) + switch(a + 35.5, 318, False)
-    w += line("M770 352V456" + "".join(f"M770 {y}h{12 + (y % 3)}" for y in range(356, 456, 9)), 1.3) + curve(lambda t: 352 + 104 * t, 880, 880, 1.3, S) + through([(880 + 18 * sin(pi * t / 40), 352 + 104 * t / 40) for t in range(41)], 1.6)
+    w = cloud(60, -2, .88) + panel(92, 500, 364, 692, "RECAST") + panel(516, 1136, 364, 692, "SPECTRAL")
+    w += box(px(1152), 78, px(1328), 101, 4, 1.1, S) + line(f"M{px(1240)} 78V101", 1.1, S) + text(px(1196), 94, "LFO 1", 11) + text(px(1284), 94, "LFO 2", 11)
+    w += switch(px(480) - 26, 272, True) + menu(px(112), 299, px(136), "SAW") + menu(px(260), 299, px(136), "MINOR") + menu(px(408), 299, px(72), "A")
+    w += "".join(through([(px(112) + 42.5 * i + d, y + e) for i in range(6) for d, e in ((0, 0), (32, -9), (34, 0))], 1.3) for y in (349, 363, 377))
+    w += small_dials(152, 96, LOWER, ("AMOUNT", 1), ("NOTES", .6), ("BRIGHT", .55), ("RETUNE", .4))
+    w += threads(480, 770, 316) + menu(px(536), 310, px(106), "1024")
+    for x, t, a, b in ((536, "SIFT", ("AMOUNT", .7), ("TILT", .6)), (740, "SMEAR", ("AMOUNT", .55), ("LENGTH", .6)), (944, "AURORA", ("WIDTH", .65), ("RATE", .35))):
+        w += text(px(x), 380, t, 11, "start") + switch(px(x + 172) - 26, 369, True) + small_dials(x + 40, 92, LOWER, a, b)
+    for a, t in ((1152, "COMB"), (1258, "SINK")): w += box(px(a), px(364), px(a + 90), px(692)) + text(px(a + 45), 311, t, 12) + switch(px(a + 45) - 13, 321, False)
+    w += line("M822 352V456" + "".join(f"M822 {y}h{12 + (y % 3)}" for y in range(356, 456, 9)), 1.3) + curve(lambda t: 352 + 104 * t, 897, 897, 1.3, S) + through([(897 + 18 * sin(pi * t / 40), 352 + 104 * t / 40) for t in range(41)], 1.6)
     return window("FX", w, "The FX view, drawn in outline, with numbered panels")
 
 # What the algorithms do.

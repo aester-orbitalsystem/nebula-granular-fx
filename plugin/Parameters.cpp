@@ -107,6 +107,7 @@ public:
         : AudioParameterChoice (id::recastMatter, "Recast Matter", { "SINE", "ORGAN", "SAW", "SQUARE" }, 2) {}   // in the order of Matter
 
     const juce::NormalisableRange<float>& getNormalisableRange() const override { return places; }
+    juce::StringArray getAllValueStrings() const override { return choices; }   // each once, in the order of the menu
 
 private:
     float getDefaultValue() const override { return 1.0f; }

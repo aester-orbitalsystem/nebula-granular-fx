@@ -177,6 +177,7 @@ TEST_CASE ("SQUARE is in the menu of RECAST, and the matters before it keep the 
         if (auto* matter = dynamic_cast<juce::AudioParameterChoice*> (parameter); matter != nullptr && matter->paramID == "recastMatter")
         {
             CHECK (matter->choices == juce::StringArray { "SINE", "ORGAN", "SAW", "SQUARE" });
+            CHECK (matter->getAllValueStrings() == matter->choices);
             CHECK (matter->getCurrentChoiceName() == "SAW");
             CHECK (juce::exactlyEqual (static_cast<juce::AudioProcessorParameter*> (matter)->getDefaultValue(), 1.0f));
             for (const auto& [place, name] : { std::pair { 0.0f, "SINE" }, { 0.5f, "ORGAN" }, { 1.0f, "SAW" }, { 0.75f, "SQUARE" } })

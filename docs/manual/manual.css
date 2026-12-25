@@ -114,6 +114,7 @@ figcaption b{color:var(--ink);font-weight:600}
 .big svg{max-height:236px}
 .three,.four,.two{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 20px}
 .four,.two{grid-template-columns:1fr 1fr}
+.four.row{grid-template-columns:repeat(4,1fr);gap:14px}
 .steps3 .n{margin-right:3px}
 .withicon{display:grid;grid-template-columns:44px 1fr;gap:16px}
 .beside{display:grid;grid-template-columns:184px 1fr;gap:26px;align-items:center;margin-top:auto}

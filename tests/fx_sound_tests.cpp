@@ -195,7 +195,7 @@ TEST_CASE ("RECAST: with AMOUNT at 0 the sound only comes later")
 
 TEST_CASE ("RECAST: every matter plays the note at its true pitch and level, also between two semitones")
 {
-    for (const auto matter : { Matter::sine, Matter::organ, Matter::saw })
+    for (const auto matter : { Matter::sine, Matter::organ, Matter::saw, Matter::square })
         for (const double hz : { 82.4, 226.5, 880.0 })
         {
             CAPTURE (static_cast<int> (matter)); CAPTURE (hz);
@@ -452,10 +452,28 @@ TEST_CASE ("RECAST: SCALE, KEY and RETUNE change without a click")
         CHECK (roughness (part (out, from, 0.6)) < 1.3 * calm);   // a jump of a semitone at RETUNE zero is part of it
 }
 
+TEST_CASE ("RECAST: SQUARE has only the odd overtones, and is as loud as SAW")
+{
+    const auto x = sine (220, 5, rate, 0.3f);
+    const auto of = [&] (Matter matter) { return part (play (recast (matter), both (x)).left, 2, 2.5); };
+    const auto saw = of (Matter::saw), square = of (Matter::square);
+    const auto partial = [] (const Mono& sound, double hz)   // each side is a few cents off
+    {
+        double most = 0.0;
+        for (double cent = -9.0; cent <= 9.0; cent += 0.5)
+            most = std::max (most, levelAt (sound, hz * std::exp2 (cent / 1200.0)));
+        return most;
+    };
+    CHECK (partial (square, 440) < 0.01 * partial (square, 220));
+    CHECK (partial (square, 660) > 0.2 * partial (square, 220));
+    CHECK (partial (saw, 440) > 0.3 * partial (saw, 220));
+    CHECK (std::abs (decibels (rms (square) / rms (saw))) < 0.5);
+}
+
 TEST_CASE ("RECAST: MATTER changes without a click")
 {
     const auto x = sine (330, 5, rate, 0.3f);
-    for (const auto other : { Matter::organ, Matter::saw })
+    for (const auto other : { Matter::organ, Matter::saw, Matter::square })
     {
         CAPTURE (static_cast<int> (other));
         const auto out = play (recast (Matter::sine), both (x), 64, [&] (FxValues& v, std::size_t at) { v.recast.matter = at > 96000 && at < 192000 ? other : Matter::sine; }).left;
@@ -492,7 +510,7 @@ TEST_CASE ("RECAST: BRIGHT opens every matter")
         for (int h = 2; h <= 12; ++h) sum += levelFrom (out, 1.5, 1, 110.0 * h);
         return sum / rms (part (out, 1.5, 1));
     };
-    for (const auto matter : { Matter::sine, Matter::organ, Matter::saw })
+    for (const auto matter : { Matter::sine, Matter::organ, Matter::saw, Matter::square })
     {
         CAPTURE (static_cast<int> (matter));
         CHECK (highs (matter, 1) > 1.3 * highs (matter, 0));

@@ -118,7 +118,7 @@ const std::map<juce::String, std::vector<const char*>> choices
                           "The middle satellite turns twice as fast as the outer, the inner four times",
                           "Closer speeds, so the satellites meet again every two turns" } },
     { "orbitPlay", { "The satellites take turns, starting again with every bar", "All three satellites play on every step" } },
-    { "recastMatter", { "The softest and the darkest", "Round and full, like a soft organ", "The richest, warm and slightly rough" } },
+    { "recastMatter", { "The softest and the darkest", "Round and full, like a soft organ", "The richest, warm and slightly rough", "Hollow and woody, like a clarinet" } },
     { "recastScale", { "Leaves the notes where they are", "Moves each note to the nearest semitone", "The seven notes of a major scale", "The seven notes of a natural minor scale",
                        "Minor, with a raised seventh note", "Five notes of the major scale, with no semitones", "Five notes of the minor scale, with no semitones" } },
     { "recastKey", { "The scale begins on C", "The scale begins on C#", "The scale begins on D", "The scale begins on D#", "The scale begins on E", "The scale begins on F",

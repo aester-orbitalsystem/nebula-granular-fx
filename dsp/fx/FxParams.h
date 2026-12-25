@@ -11,7 +11,7 @@
 namespace nebula
 {
 
-enum class Matter { sine, organ, saw };
+enum class Matter { sine, organ, saw, square };
 
 // The notes that RECAST may play, counted from the key. All is every semitone. The order is saved in projects.
 enum class Scale { off, all, major, minor, harmonic, majorPenta, minorPenta };

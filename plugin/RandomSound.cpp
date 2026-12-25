@@ -164,7 +164,7 @@ void drawEffect (Draw& d, const juce::String& effect, Targets& targets)
     }
     else if (effect == "recast")
     {
-        d.choose ("recastMatter", { "SINE", "ORGAN", "SAW" });
+        d.choose ("recastMatter", { "SINE", "ORGAN", "SAW", "SQUARE" });
         d.set ("recastAmount", d.between (40.0, 90.0));
         d.set ("recastNotes", 4 + d.random.nextInt (4));
         d.set ("recastBright", d.between (30.0, 60.0));

@@ -98,7 +98,36 @@ constexpr std::array<NoteDivision, 5> freezeLengths { { { "1/4", { 1.0 } }, { "1
 constexpr std::array<NoteDivision, 6> sinkCycles { { { "1 BAR", { 0.0, 1.0 } }, { "2 BARS", { 0.0, 2.0 } }, { "4 BARS", { 0.0, 4.0 } }, { "8 BARS", { 0.0, 8.0 } },
                                                      { "16 BARS", { 0.0, 16.0 } }, { "32 BARS", { 0.0, 32.0 } } } };
 
-const juce::StringArray matters { "SINE", "ORGAN", "SAW" };   // in the order of Matter
+// MATTER of RECAST. SQUARE came after a release, so the first three keep the places that hosts have stored for them, 0, a half
+// and 1, and SQUARE has the one at three quarters. The five steps are those quarters: the first two are both near SINE.
+class MatterParameter final : public juce::AudioParameterChoice
+{
+public:
+    MatterParameter()
+        : AudioParameterChoice (id::recastMatter, "Recast Matter", { "SINE", "ORGAN", "SAW", "SQUARE" }, 2) {}   // in the order of Matter
+
+    const juce::NormalisableRange<float>& getNormalisableRange() const override { return places; }
+
+private:
+    float getDefaultValue() const override { return 1.0f; }
+    int getNumSteps() const override { return 5; }
+
+    static float matterAt (float, float, float place)
+    {
+        if (place > 0.7f && place < 0.8f)
+            return 3.0f;
+        return static_cast<float> (juce::roundToInt (2.0f * juce::jlimit (0.0f, 1.0f, place)));
+    }
+    static float placeOf (float, float, float matter)
+    {
+        const int index = juce::roundToInt (matter);
+        return index == 3 ? 0.75f : 0.5f * static_cast<float> (index);
+    }
+    static float legal (float start, float end, float matter) { return static_cast<float> (juce::roundToInt (juce::jlimit (start, end, matter))); }
+
+    const juce::NormalisableRange<float> places { 0.0f, 3.0f, matterAt, placeOf, legal };
+};
+
 const juce::StringArray scaleNames { "NO SCALE", "ALL NOTES", "MAJOR", "MINOR", "HARMONIC", "MAJ PENTA", "MIN PENTA" };   // in the order of Scale
 const juce::StringArray keyNames { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
@@ -291,7 +320,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                 number (id::sinkTail, "Sink Tail", range (200.0f, 20000.0f, 4000.0f, 1.0f), 13000.0f, "ms"),
                 lingerNotes (id::sinkTailNote, "Sink Tail (Sync)", "4 BARS"),
                 std::make_unique<SwitchParameter> (id::recastOn, "Recast"),
-                std::make_unique<juce::AudioParameterChoice> (id::recastMatter, "Recast Matter", matters, 2),
+                std::make_unique<MatterParameter>(),
                 number (id::recastAmount, "Recast Amount", { 0.0f, 100.0f, 0.1f }, 100.0f, "%"),
                 number (id::recastNotes, "Recast Notes", { 1.0f, static_cast<float> (fx::mostNotes), 1.0f }, 5.0f, ""),
                 number (id::recastBright, "Recast Bright", { 0.0f, 100.0f, 0.1f }, 55.0f, "%"),

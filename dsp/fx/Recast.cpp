@@ -46,7 +46,7 @@ constexpr float usualBright = 0.55f;                 // where the matters sound 
 constexpr float sawCut = 4.0f, struckSawCut = 10.0f, brightOctaves = 4.0f;   // in overtones
 constexpr float struckOvertone = 0.25f, brightOvertone = 0.3f;
 constexpr double swayHz = 0.7, swaySeconds = 0.00056, swayAside = 1.6;
-constexpr float matterDetune[] { 0.0025f, 0.0f, 0.0032f };
+constexpr float matterDetune[] { 0.0025f, 0.0f, 0.0032f, 0.0032f };
 constexpr double mostAside = 0.45;
 constexpr int powersPerOctave = 4, numSawPowers = 48;   // of cuts from 1/4 of an overtone up
 
@@ -130,17 +130,28 @@ void RecastLine::makeWaves()
     organLows = organWave (organLow);
     organHighs = organWave (organHigh);
     sawWaves.assign (static_cast<std::size_t> (mostSawOvertones) + 1, std::vector<float> (waveSize + 1));
+    squareWaves = sawWaves;
     for (std::size_t n = 1; n < sawWaves.size(); ++n)
         for (std::size_t i = 0; i <= waveSize; ++i)
-            sawWaves[n][i] = sawWaves[n - 1][i] + sineWave[i * n % waveSize] / static_cast<float> (n);
+        {
+            const float overtone = sineWave[i * n % waveSize] / static_cast<float> (n);
+            sawWaves[n][i] = sawWaves[n - 1][i] + overtone;
+            squareWaves[n][i] = squareWaves[n - 1][i] + (n % 2 == 1 ? overtone : 0.0f);
+        }
     sawPowers.resize (static_cast<std::size_t> (numSawPowers));
+    squarePowers.resize (sawPowers.size());
     for (std::size_t i = 0; i < sawPowers.size(); ++i)
     {
         const double edge = 0.25 * std::exp2 (static_cast<double> (i) / powersPerOctave);
-        double sum = 0.0;
+        double sum = 0.0, odd = 0.0;
         for (int n = 1; n <= mostSawOvertones; ++n)
-            sum += 0.5 / (n * n * (1.0 + std::pow (n / edge, 4.0)));
+        {
+            const double one = 0.5 / (n * n * (1.0 + std::pow (n / edge, 4.0)));
+            sum += one;
+            odd += n % 2 == 1 ? one : 0.0;
+        }
         sawPowers[i] = static_cast<float> (sum);
+        squarePowers[i] = static_cast<float> (odd);
     }
     for (std::size_t c = 0; c < voices.size(); ++c)
     {
@@ -150,7 +161,8 @@ void RecastLine::makeWaves()
         voice.right.jump (sides[1]);
         const double highest = 440.0 * std::exp2 ((lowestNote + static_cast<double> (c) + 0.5 - 69.0) / 12.0);
         const double most = std::min (brightestSawHz, highestShare * rate) / highest;
-        voice.saw = sawWaves[static_cast<std::size_t> (std::clamp (most, 1.0, static_cast<double> (mostSawOvertones)))].data();
+        const auto overtones = static_cast<std::size_t> (std::clamp (most, 1.0, static_cast<double> (mostSawOvertones)));
+        voice.waves = { sawWaves[overtones].data(), squareWaves[overtones].data() };
     }
 }
 
@@ -188,7 +200,7 @@ void RecastLine::forget()
         Voice fresh;
         fresh.left.jump (sides[0]);
         fresh.right.jump (sides[1]);
-        fresh.saw = voice.saw;
+        fresh.waves = voice.waves;
         voice = fresh;
     }
     shown.fill (-1);
@@ -416,7 +428,7 @@ void RecastLine::passVoicesOn (const Notes& now)
             continue;
         auto& last = voices[static_cast<std::size_t> (from)];
         std::swap (voices[c], last);
-        std::swap (voices[c].saw, last.saw);             // it belongs to the note
+        std::swap (voices[c].waves, last.waves);         // they belong to the note
         voices[c].quietFor = 0;
         last.isPassedOn = true;
         for (auto& place : shown)
@@ -582,16 +594,17 @@ void RecastLine::aimMatter()
 float RecastLine::aimVoices()
 {
     const auto atEnd = [] (const Glide& g) { return g.now + interval * g.step; };
-    const float sine = atEnd (shares[0]), organ = atEnd (shares[1]), saw = atEnd (shares[2]);
+    const float sine = atEnd (shares[0]), organ = atEnd (shares[1]), saw = atEnd (shares[2]), square = atEnd (shares[3]);
     const float place = std::clamp (std::log2 (cut * 4.0f) * powersPerOctave, 0.0f, numSawPowers - 1.001f);
     const auto whole = static_cast<std::size_t> (place);
-    const float sawPower = sawPowers[whole] + (place - static_cast<float> (whole)) * (sawPowers[whole + 1] - sawPowers[whole]);
+    const auto atCut = [&] (const std::vector<float>& powers) { return powers[whole] + (place - static_cast<float> (whole)) * (powers[whole + 1] - powers[whole]); };
     static const float lows = meanPower (organLow), organTop = meanPower (organHigh);
-    const float each = sine * sine * 0.5f * (1.0f + atEnd (overtone) * atEnd (overtone)) + organ * organ * (lows + organTop * atEnd (highs) * atEnd (highs)) + saw * saw * sawPower;
+    const float each = sine * sine * 0.5f * (1.0f + atEnd (overtone) * atEnd (overtone)) + organ * organ * (lows + organTop * atEnd (highs) * atEnd (highs)) + saw * saw * atCut (sawPowers)
+                     + square * (square + 2.0f * saw) * atCut (squarePowers);   // the overtones they share add up
 
     swayTime += swayHz * interval / rate;
     swayTime -= std::floor (swayTime);
-    const bool isSaw = shares[2].now > 0.0f || saw > 0.0f, isOrgan = shares[1].now > 0.0f || organ > 0.0f;
+    const bool hasEdges = shares[2].now > 0.0f || saw > 0.0f || shares[3].now > 0.0f || square > 0.0f, isOrgan = shares[1].now > 0.0f || organ > 0.0f;
     float sum = 0.0f;
     for (std::size_t c = 0; c < voices.size(); ++c)
     {
@@ -606,7 +619,7 @@ float RecastLine::aimVoices()
                 const double depth = swaySeconds * static_cast<double> (voice.hz);
                 voice.sway[side].aim (static_cast<float> (depth * std::sin (2.0 * std::numbers::pi * swayTime + swayAside * static_cast<double> (side) + static_cast<double> (c))));
             }
-        if (! isSaw)
+        if (! hasEdges)
         {
             voice.first = voice.second = {};
             voice.softener[0].now = 0.0f;
@@ -680,7 +693,8 @@ void RecastLine::play (Voice& voice, int numSamples)
         loud[i] = voice.loudness.next();
         pitch[i] = voice.pitch.next();
     }
-    std::array<Block<float>, 2> sound {}, raw;
+    const bool hasEdges = heardMatters[2] || heardMatters[3];
+    std::array<Block<float>, 2> sound {}, raw {};
     for (std::size_t side = 0; side < 2; ++side)
     {
         Block<double> phase, cycle;
@@ -703,22 +717,25 @@ void RecastLine::play (Voice& voice, int numSamples)
             }
         if (heardMatters[2])
             for (std::size_t i = 0; i < n; ++i)
-                raw[side][i] = read (voice.saw, cycle[i]);
+                raw[side][i] = shared.share[2][i] * read (voice.waves.saw, cycle[i]);
+        if (heardMatters[3])
+            for (std::size_t i = 0; i < n; ++i)
+                raw[side][i] += shared.share[3][i] * read (voice.waves.square, cycle[i]);
     }
-    if (heardMatters[2])
+    if (hasEdges)
     {
         auto softener = voice.softener;
         auto first = voice.first, second = voice.second;
         for (std::size_t i = 0; i < n; ++i)
         {
-            const float a = softener[0].next(), b = softener[1].next(), c = softener[2].next(), share = shared.share[2][i];
+            const float a = softener[0].next(), b = softener[1].next(), c = softener[2].next();
             for (std::size_t side = 0; side < 2; ++side)
             {
                 const float v3 = raw[side][i] - second[side];
                 const float v1 = a * first[side] + b * v3, v2 = second[side] + b * first[side] + c * v3;
                 first[side] = 2.0f * v1 - first[side];
                 second[side] = 2.0f * v2 - second[side];
-                sound[side][i] += share * v2;
+                sound[side][i] += v2;
             }
         }
         voice.softener = softener;
@@ -742,7 +759,7 @@ void RecastLine::process (const float* inLeft, const float* inRight, float* outL
             play (voice, numSamples);
     for (int i = 0; i < numSamples; ++i, ++time)
     {
-        for (auto* glide : { &shares[0], &shares[1], &shares[2], &overtone, &highs, &detune, &direct, &wet, &gain })
+        for (auto* glide : { &shares[0], &shares[1], &shares[2], &shares[3], &overtone, &highs, &detune, &direct, &wet, &gain })
             glide->next();
         take (placeOf (time), inLeft[i], inRight[i]);
         const auto late = placeOf (time - latency());

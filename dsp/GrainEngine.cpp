@@ -295,7 +295,7 @@ void GrainEngine::setParams (const EngineParams& p)
     params.afterimage.lingerMs = limit (p.afterimage.lingerMs, 50.0f, 600000.0f, defaults.afterimage.lingerMs);
     params.afterimage.blur = limit (p.afterimage.blur, 0.0f, 1.0f, defaults.afterimage.blur);
     params.recast = p.recast;
-    params.recast.matter = std::clamp (p.recast.matter, Matter::sine, Matter::saw);
+    params.recast.matter = std::clamp (p.recast.matter, Matter::sine, Matter::square);
     params.recast.amount = limit (p.recast.amount, 0.0f, 1.0f, defaults.recast.amount);
     params.recast.notes = std::clamp (p.recast.notes, 1, fx::mostNotes);
     params.recast.bright = limit (p.recast.bright, 0.0f, 1.0f, defaults.recast.bright);

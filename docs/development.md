@@ -229,7 +229,7 @@ The FX tab holds effects that the processed sound goes through after the grains,
 
 | Effect | What it does | Settings |
 | --- | --- | --- |
-| RECAST | Plays the notes of the sound again, in another matter | MATTER is a sine, an organ or a saw. AMOUNT goes from the original sound to the new one, NOTES sets how many play at the same time, up to 8, and BRIGHT how bright they are. SCALE, off at first, moves each note to the nearest one of a scale that begins on KEY, and RETUNE is how long it takes to glide there |
+| RECAST | Plays the notes of the sound again, in another matter | MATTER is a sine, an organ, a saw or a square, which hosts store at 0, 0.5, 1 and 0.75. AMOUNT goes from the original sound to the new one, NOTES sets how many play at the same time, up to 8, and BRIGHT how bright they are. SCALE, off at first, moves each note to the nearest one of a scale that begins on KEY, and RETUNE is how long it takes to glide there |
 | SIFT | Cuts every frequency below a threshold, and leaves the others untouched | AMOUNT raises the threshold. TILT lets the lows or the highs through first. FFT, from 512 to 4096, goes from quick and blurred to clear and slow |
 | SMEAR | Melts the attacks, so that the notes flow into a pad | AMOUNT, and LENGTH from 0.1 to 4 s, or a note length in SYNC |
 | AURORA | Gives each frequency its own place from left to right | WIDTH, and RATE for how fast they travel |

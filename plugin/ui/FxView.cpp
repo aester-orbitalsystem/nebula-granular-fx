@@ -323,9 +323,9 @@ void RecastPanel::drawPicture (juce::Graphics& g, juce::Rectangle<float> area, L
             return 0.8f * (0.8f * std::sin (t) + (0.3f + 0.4f * brightness) * std::sin (2.0f * t) + 0.5f * brightness * std::sin (4.0f * t));
         const int partials = juce::roundToInt (2.0f + 12.0f * brightness);
         float sum = 0.0f;
-        for (int k = 1; k <= partials; ++k)
+        for (int k = 1; k <= partials; k += kind == Matter::square ? 2 : 1)
             sum += std::sin (static_cast<float> (k) * t) / static_cast<float> (k) * (1.0f - static_cast<float> (k) / static_cast<float> (partials + 3));
-        return 0.75f * sum;
+        return (kind == Matter::square ? 1.1f : 0.75f) * sum;
     };
     for (int i = 0; i < numLines; ++i)
     {

@@ -170,6 +170,33 @@ TEST_CASE ("a project from before FX opens with every effect off, and the old pa
         CHECK (all[i]->getCurrentValueAsText() == b.getParameters()[i]->getCurrentValueAsText());
 }
 
+TEST_CASE ("SQUARE is in the menu of RECAST, and the matters before it keep the places that hosts have stored")
+{
+    NebulaProcessor p;
+    for (auto* parameter : p.getParameters())
+        if (auto* matter = dynamic_cast<juce::AudioParameterChoice*> (parameter); matter != nullptr && matter->paramID == "recastMatter")
+        {
+            CHECK (matter->choices == juce::StringArray { "SINE", "ORGAN", "SAW", "SQUARE" });
+            CHECK (matter->getCurrentChoiceName() == "SAW");
+            CHECK (juce::exactlyEqual (static_cast<juce::AudioProcessorParameter*> (matter)->getDefaultValue(), 1.0f));
+            for (const auto& [place, name] : { std::pair { 0.0f, "SINE" }, { 0.5f, "ORGAN" }, { 1.0f, "SAW" }, { 0.75f, "SQUARE" } })
+            {
+                CAPTURE (name);
+                matter->setValueNotifyingHost (place);
+                CHECK (matter->getCurrentChoiceName() == name);
+                CHECK (juce::exactlyEqual (static_cast<juce::AudioProcessorParameter*> (matter)->getValue(), place));
+                CHECK (matter->getCurrentValueAsText() == name);
+            }
+            juce::MemoryBlock data;
+            p.getStateInformation (data);
+            NebulaProcessor other;
+            other.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
+            CHECK (other.getParameters()[matter->getParameterIndex()]->getCurrentValueAsText() == "SQUARE");
+            return;
+        }
+    FAIL ("no MATTER");
+}
+
 TEST_CASE ("the FREEZE menu makes the plugin repeat the last bar")
 {
     const auto firstOutput = [] (const char* mode)

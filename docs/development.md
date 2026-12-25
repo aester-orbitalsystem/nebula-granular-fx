@@ -50,6 +50,8 @@ In the window, dragging up or down turns a ring, 600 design pixels for its whole
 
 When the plugin's window first opens, a light draws the logo's orbit and the nebula unrolls behind it. This happens once each time the plugin is loaded: `NebulaProcessor::nebulaOpening` remembers it, because hosts make the window again at any time. A window that opens later shows the nebula at once, in the same form. Without sound the nebula stays, calmer, at 40 % of its presence. `nebula-preview` shows both with `silent` and `reopen=11`.
 
+Everything in the window stands on the lines of `plugin/ui/Grid.h`: a margin, twelve columns, two rows, and one padding inside the panels. Place new panels and controls from there. `tests/layout_tests.cpp` measures what is drawn and fails when something leaves the grid. With `NEBULA_SNAPSHOTS=folder` it also saves each view, with and without the lines drawn over it: `nebula_plugin_tests -tc="the lines of the grid*"`.
+
 In ADV and FX, the header says in one line what the control under the mouse does, or the item under it in a menu. The lines are in `plugin/ui/Hints.cpp`. A new parameter or menu choice needs one, and a test checks that each is there and fits.
 
 In ADV and FX the same nebula goes on behind the panels. `plugin/ui/Glass` takes its finished picture, leaves it where it is, and blurs and limits it where a panel lies, so text keeps a contrast of at least 4.5 to 1. It does not depend on how the nebula is drawn. The controls of every view are children of `NebulaView`, and JUCE paints them over the picture. `plugin/ui/ViewFade` times the change from one view to another.

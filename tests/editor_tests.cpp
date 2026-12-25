@@ -1032,8 +1032,8 @@ TEST_CASE ("in FX one effect is open beside SPECTRAL, a click opens another, and
         {
             CHECK (isOpen (i) == (i == opened));
             CHECK (w.control (names[i]).isVisible() == (i != opened));
-            CHECK (panelOf (i).getWidth() >= (i == opened ? 295 : 140));
-            CHECK (panelOf (i).getWidth() <= (i == opened ? 297 : 142));
+            CHECK (panelOf (i).getWidth() >= (i == opened ? 301 : 142));
+            CHECK (panelOf (i).getWidth() <= (i == opened ? 303 : 144));
             right = juce::jmax (right, panelOf (i).getRight());
         }
         CHECK (right == 1348);
@@ -1445,9 +1445,9 @@ TEST_CASE ("the bars of an LFO move sideways")
 {
     Window w;
     w.editor->showView (View::adv);
-    Window::drag (w.control ("lfo1Smooth"), { 90, 16 }, { 13, 0 });
+    Window::drag (w.control ("lfo1Smooth"), { 100, 16 }, { 17.6f, 0 });
     CHECK (w.actual (nebula::id::lfo (1, "Smooth")) == doctest::Approx (20).epsilon (0.02));
-    Window::drag (w.control ("lfo1Lean"), { 120, 16 }, { -26, 0 });
+    Window::drag (w.control ("lfo1Lean"), { 120, 16 }, { -35.2f, 0 });
     CHECK (w.actual (nebula::id::lfo (1, "Lean")) == doctest::Approx (-80).epsilon (0.02));
 }
 

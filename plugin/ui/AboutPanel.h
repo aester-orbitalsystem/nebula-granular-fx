@@ -2,6 +2,7 @@
 
 #include "About.h"
 #include "Controls.h"
+#include "Grid.h"
 
 namespace nebula::ui
 {
@@ -11,7 +12,7 @@ namespace nebula::ui
 class AboutPanel final : public juce::Component, private juce::Timer
 {
 public:
-    static inline const juce::Rectangle<int> area { 44, 84, 700, 336 };
+    static inline const juce::Rectangle<int> area { grid::margin, grid::top, 700, 336 };
 
     AboutPanel();
 

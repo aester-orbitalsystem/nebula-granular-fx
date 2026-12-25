@@ -460,7 +460,7 @@ TEST_CASE ("a click beside the presets closes them, but keeps a form that is bei
     // Not a click on the panel itself, between the names or on its edge, nor the arrows, which show the next preset in it.
     w.click ("presets");
     clickAt (326, 460);
-    clickAt (720, 694);
+    clickAt (720, 688);
     w.click ("next preset");
     CHECK (w.browser().isOpen());
 

@@ -212,8 +212,8 @@ TargetList::TargetList (LfoLinks& l, bool isNarrow) : links (l), narrow (isNarro
 }
 
 juce::Rectangle<float> TargetList::bar (int row) const { return { narrow ? 154.0f : 188.0f, listTop + static_cast<float> (row * rowHeight), narrow ? 54.0f : 106.0f, 30.0f }; }
-juce::Rectangle<float> TargetList::cross (int row) const { return { static_cast<float> (getWidth()) - 52.0f, listTop - 1.0f + static_cast<float> (row * rowHeight), 32.0f, 32.0f }; }
-juce::Rectangle<float> TargetList::back() const { return narrow ? juce::Rectangle<float> {} : juce::Rectangle<float> { 20.0f, static_cast<float> (getHeight()) - 52.0f, 100.0f, 40.0f }; }
+juce::Rectangle<float> TargetList::cross (int row) const { return { static_cast<float> (getWidth()) - 41.0f, listTop - 1.0f + static_cast<float> (row * rowHeight), 32.0f, 32.0f }; }
+juce::Rectangle<float> TargetList::back() const { return narrow ? juce::Rectangle<float> {} : juce::Rectangle<float> { 12.0f, static_cast<float> (getHeight()) - 52.0f, 100.0f, 40.0f }; }
 
 void TargetList::setLfo (int index)
 {
@@ -353,10 +353,10 @@ void TargetList::paint (juce::Graphics& g)
         const auto line = bar (row);
         const auto name = targetName (target);
         const auto font = textFont (15.0f, 0.06f);
-        drawText (g, name, font, colour::ink.withMultipliedAlpha (visible), line.withLeft (28.0f).withRight (line.getX() - 8.0f), left);
+        drawText (g, name, font, colour::ink.withMultipliedAlpha (visible), line.withLeft (20.0f).withRight (line.getX() - 8.0f), left);
         if (owner.isNotEmpty())
             drawText (g, owner, textFont (12.0f, 0.03f), colour::muted.withMultipliedAlpha (visible),
-                      line.withLeft (34.0f + juce::GlyphArrangement::getStringWidth (font, name)).withRight (line.getX() - 6.0f), left);
+                      line.withLeft (26.0f + juce::GlyphArrangement::getStringWidth (font, name)).withRight (line.getX() - 6.0f), left);
 
         const float amount = amounts[static_cast<std::size_t> (first + row)], middle = line.getCentreX(), end = middle + 0.5f * line.getWidth() * amount;
         const auto stroke = [&] (float from, float to, juce::Colour c)
@@ -367,7 +367,7 @@ void TargetList::paint (juce::Graphics& g)
         };
         stroke (line.getX(), line.getRight(), colour::ring);
         stroke (middle, end, link::colourOf (lfo));
-        drawText (g, shownAmount (amount), textFont (15.0f), colour::ink.withMultipliedAlpha (visible), line.withLeft (line.getRight()).withRight (area.getRight() - 56.0f), right);
+        drawText (g, shownAmount (amount), textFont (15.0f), colour::ink.withMultipliedAlpha (visible), line.withLeft (line.getRight()).withRight (area.getRight() - 48.0f), right);
 
         const auto x = cross (row).withSizeKeepingCentre (10.0f, 10.0f);
         g.setColour (hovered == Place { Part::cross, target } ? colour::ink : colour::muted);
@@ -376,7 +376,7 @@ void TargetList::paint (juce::Graphics& g)
     }
     if (count > rows())
         drawText (g, juce::String (first + 1) + "-" + juce::String (juce::jmin (count, first + rows())) + " / " + juce::String (count), textFont (15.0f), colour::muted,
-                  area.withTop (area.getHeight() - 52.0f).withHeight (40.0f).withTrimmedRight (28.0f), right);
+                  area.withTop (area.getHeight() - 52.0f).withHeight (40.0f).withTrimmedRight (20.0f), right);
     if (narrow)
         return;
     const auto button = back();

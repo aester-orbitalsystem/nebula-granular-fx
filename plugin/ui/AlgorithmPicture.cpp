@@ -26,8 +26,8 @@ AlgorithmPicture::AlgorithmPicture (const Reading& reading, const Controls& c)
 juce::Rectangle<float> AlgorithmPicture::areaOf (Algorithm a)
 {
     if (a == Algorithm::orbit)
-        return { 14.0f, 48.0f, 204.0f, 144.0f };   // beside the boxes
-    return { 14.0f, 54.0f, a == Algorithm::drift ? 204.0f : 380.0f, 130.0f };
+        return { 20.0f, 50.0f, 184.0f, 144.0f };   // beside the boxes
+    return { 20.0f, 60.0f, a == Algorithm::drift ? 184.0f : 368.0f, 130.0f };
 }
 
 void AlgorithmPicture::advance (Algorithm chosen, bool synced)

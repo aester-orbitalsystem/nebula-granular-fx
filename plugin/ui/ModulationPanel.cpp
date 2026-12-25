@@ -131,23 +131,27 @@ void ModulationPanel::setSynced (bool synced)
 
 void ModulationPanel::resized()
 {
-    tabs.setBounds (getWidth() - 212, 17, 184, 34);
-    const auto stage = wide ? juce::Rectangle<int> { 344, 54, 307, 201 } : juce::Rectangle<int> { 1, 52, 407, 144 };
-    const auto onTop = [&] (int x, int width) { return juce::Rectangle<int> { stage.getX() + x, stage.getY() + 4, width, 30 }; };
-    display.setBounds (stage.withTrimmedTop (10));
-    previous.setBounds (onTop (19, 24));
-    next.setBounds (onTop (139, 24));
-    list.setBounds (wide ? juce::Rectangle<int> { 0, 44, 332, getHeight() - 44 } : getLocalBounds().withTrimmedTop (66));
+    tabs.setBounds (getWidth() - grid::padding - 176, grid::padding, 176, grid::boxHeight);
+    const int right = getWidth() - grid::padding;
+    const auto stage = wide ? juce::Rectangle<int> { 356, 56, getWidth() - 357, 199 } : juce::Rectangle<int> { 1, 56, getWidth() - 2, 134 };
+    const auto onTop = [&] (int x, int width) { return juce::Rectangle<int> { x, stage.getY() + 4, width, 30 }; };
+    // The light goes to the panel's edges. What stands on it keeps the padding.
+    const int first = (wide ? stage.getX() : grid::padding) - 9;
+    display.setBounds (stage.withTrimmedTop (6));
+    previous.setBounds (onTop (first, 24));
+    next.setBounds (onTop (first + 120, 24));
+    list.setBounds (wide ? juce::Rectangle<int> { 0, 44, 344, getHeight() - 44 } : getLocalBounds().withTrimmedTop (66));
+    // The knobs and the bars stand where ALGORITHM has its first three knobs.
+    constexpr int apart = 96, barsX = grid::padding + 2 * apart;
+    const int middle = getHeight() - grid::ringFromBottom + grid::ring / 2;
     for (auto& lfo : lfos)
     {
-        lfo.name.setBounds (onTop (41, 98));
-        lfo.targets.setBounds (onTop (stage.getWidth() - 140, 116));
-        lfo.bank.setBounds (wide ? juce::Rectangle<int> { 28, 62, 318, 177 } : juce::Rectangle<int> { 28, 199, 357, 123 });
-        const int middle = wide ? 142 : 248;
-        const auto place = [middle] (Knob& knob, int x) { knob.setBounds (x - 52, middle - 40 - static_cast<int> (link::room), 104, knob.height()); };
-        place (lfo.rate, wide ? 62 : 70);
-        place (lfo.depth, wide ? 148 : 166);
-        const juce::Rectangle<int> bars { wide ? 203 : 228, middle - 50, wide ? 129 : 153, 32 };
+        lfo.name.setBounds (onTop (first + 22, 98));
+        lfo.targets.setBounds (onTop (right + 4 - 108, 108));
+        lfo.bank.setBounds (wide ? juce::Rectangle<int> { grid::padding, 62, 328, 177 } : juce::Rectangle<int> { grid::padding, 192, right + 4 - grid::padding, 123 });
+        placeKnob (*this, lfo.rate, grid::padding);
+        placeKnob (*this, lfo.depth, grid::padding + apart);
+        const juce::Rectangle<int> bars { barsX, middle - 50, (wide ? 344 : right) - barsX, 32 };
         lfo.lean.setBounds (bars);
         lfo.wild.setBounds (bars);
         lfo.smooth.setBounds (bars.translated (0, 34));

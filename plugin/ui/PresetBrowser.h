@@ -62,7 +62,7 @@ private:
     bool lit = false;
 };
 
-// The presets, in place of MAIN's controls: Init, Factory and the artists on the left, their presets beside them, and the
+// The presets, in place of MAIN's controls: Init, FACTORY, USER and the artists on the left, their presets beside them, and the
 // form that saves one. It covers the whole view, so that every place is in design pixels of the window.
 // A click beside the panel closes it, unless the form is open: what was typed would be lost.
 class PresetBrowser final : public juce::Component, public juce::AsyncUpdater
@@ -97,7 +97,10 @@ private:
     void visibilityChanged() override { startTyping(); }   // it fades in after it opens
     void startTyping();
     void setSaving (bool);
-    void showArtist (const juce::String& artist);
+    enum class Shelf { factory, user, artist };
+    void show (Shelf, const juce::String& artist = {});
+    void turnTo (const Preset&);   // the shelf it is on
+    bool isOnShelf (const Preset&) const;
     void rebuild (bool showChosen);
     void checkForm();
     void savePreset();
@@ -108,15 +111,16 @@ private:
     NebulaProcessor& processor;
     PresetLibrary& library;
     bool opened = false, saving = false;
-    juce::String artist;    // whose presets are shown; empty for Factory
+    Shelf shelf = Shelf::factory;   // whose presets are shown
+    juce::String artist;            // which one, on the artists' shelf
     std::function<void()> clicked;   // waits for handleAsyncUpdate
     juce::String message;   // beside the form's buttons
     juce::String tag;       // only presets with it are shown; empty for all
     juce::String pointed;   // the description of what is under the mouse
     bool isPointing = false;
-    NameList init, factory, artists, presets;
+    NameList init, factory, user, artists, presets;
     juce::OwnedArray<TagButton> filters, marks;   // marks are in the form
-    BoxButton show { "SHOW IN FOLDER" }, cancel { "CANCEL" }, confirm { "SAVE PRESET", true };
+    BoxButton reach { "SHOW IN FOLDER" }, cancel { "CANCEL" }, confirm { "SAVE PRESET", true };
     Field name { "Name" }, by { "Artist" }, about { "Description" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PresetBrowser)

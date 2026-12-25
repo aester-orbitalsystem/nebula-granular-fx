@@ -62,19 +62,19 @@ Nebula also looks for a newer version, and only says so: a star that twinkles be
 
 ## Presets
 
-The name in the header opens the presets, in place of MAIN's controls. The name again, Escape or a click beside the panel closes them; while a preset is being saved, a click beside the panel does nothing. FACTORY is built into the plugin. ARTIST lists everyone's own presets, by artist.
+The name in the header opens the presets, in place of MAIN's controls. The name again, Escape or a click beside the panel closes them; while a preset is being saved, a click beside the panel does nothing. FACTORY and ARTIST are built into the plugin: ARTIST holds the presets of invited artists, by artist. USER lists every preset saved from the plugin or put in the presets folder, whoever made it.
 
 - Init, at the top, is where a new Nebula starts: every setting at its default. It is a way back from anything.
-- DRUMS, GUITAR, KEYS, VOCALS, PADS and TEXTURES are tags. A click on one shows only the presets that suit that source, in FACTORY and ARTIST, and the arrows in the header stay among them. A second click shows them all again. With the mouse on a preset, a line below the list says what it does.
+- DRUMS, GUITAR, KEYS, VOCALS, PADS and TEXTURES are tags. A click on one shows only the presets that suit that source, in FACTORY, USER and ARTIST, and the arrows in the header stay among them. A second click shows them all again. With the mouse on a preset, a line below the list says what it does.
 - RANDOM, the die in MAIN, draws a new sound at each throw, within ranges chosen to stay musical (`plugin/RandomSound.cpp`). IN, OUT, MIX, PITCH, SYNC, MONO LOW, FREEZE, BYPASS and CLEAN LOW never move. The left arrow in the header takes back one throw per click, until another preset is loaded.
 - A click on the name of a control locks it against RANDOM, and the title of a panel locks all of it (`plugin/Locks`). A locked setting of an algorithm or an effect keeps that one in use, and an LFO on a locked control goes on as it was. A right-click on the die unlocks everything. Locks are saved with the project and belong to no preset.
-- SAVE asks for a name and an artist, and if you like for tags and a line of up to 58 characters, and writes `Documents/ORBITAL SYSTEM/Nebula/Presets/Artist/<artist>/<name>.nebula`. When that preset exists, the button reads REPLACE.
+- SAVE asks for a name and who made it, and if you like for tags and a line of up to 58 characters, and writes `Documents/ORBITAL SYSTEM/Nebula/Presets/User/<artist>/<name>.nebula`. When that preset exists, the button reads REPLACE. Until 0.1.0-alpha.3 the folder was `Presets/Artist/<artist>/`: presets that are there stay there, and are in USER too.
 - SHOW IN FOLDER shows the current preset's file, or the presets folder. To share a preset, send its file. A file received can go anywhere in the presets folder; the list is read again each time it opens.
 - A preset holds every setting of MAIN, ADV and FX except whether FREEZE is pressed, BYPASS and CLEAN LOW. The window's size and the nebula's quality are not part of it.
 - The file is JSON: numbers as the plugin shows them, choices by name. A setting that it does not name takes its default value, so older presets keep their sound when Nebula gains settings. A choice's name in the plugin must therefore never change. Two defaults have changed since: a preset or project that does not name TEXTURE or MONO LOW still gets the old ones, 25 % and off.
 - The project stores the current preset too. A dot beside the name means that a setting has moved since.
 
-To build presets into the plugin, put their files in `assets/presets/Factory/<group>/` or `assets/presets/Artist/<artist>/` and build again. A person's own file replaces a built-in preset of the same artist and name. Then check them:
+To build presets into the plugin, put their files in `assets/presets/Factory/<group>/` or `assets/presets/Artist/<artist>/` and build again. Only that makes an artist appear in ARTIST. A person's own file with the same artist and name stays in USER, beside it. Then check them:
 
 ```
 build/nebula-presets all guitar.wav ambient.wav

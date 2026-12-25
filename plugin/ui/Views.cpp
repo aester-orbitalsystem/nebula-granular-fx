@@ -62,7 +62,7 @@ void Header::showPresets (bool shouldShow)
 void Header::setPreset (const Preset& p, bool changed)
 {
     const bool isPlain = p.name.isEmpty() || p.isInit() || isRandomSound (p);
-    preset.setPreset (p.name, isPlain ? juce::String {} : p.isFactory() ? juce::String { "FACTORY" } : p.artist, changed);
+    preset.setPreset (p.name, isPlain ? juce::String {} : p.own ? juce::String { "USER" } : p.isFactory() ? juce::String { "FACTORY" } : p.artist, changed);
     save.setChanged (changed);
 }
 

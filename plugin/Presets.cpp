@@ -4,6 +4,8 @@
 
 #include <NebulaPresets.h>
 
+#include <array>
+
 namespace nebula
 {
 
@@ -192,7 +194,9 @@ LfoAmounts movedInPreset (const Preset& preset, const juce::RangedAudioParameter
     return withOldTargets (preset.connections.value_or (LfoAmounts {}), { old (firstTarget), old (secondTarget) });
 }
 
-PresetLibrary::PresetLibrary (const juce::File& presetsFolder) : root (presetsFolder), builtIn (readBuiltIn())
+PresetLibrary::PresetLibrary (const juce::File& presetsFolder) : PresetLibrary (presetsFolder, readBuiltIn()) {}
+
+PresetLibrary::PresetLibrary (const juce::File& presetsFolder, std::vector<Preset> shipped) : root (presetsFolder), builtIn (std::move (shipped))
 {
     refresh();
 }
@@ -210,7 +214,7 @@ const Preset* PresetLibrary::find (const Preset& wanted) const
 
 void PresetLibrary::refresh()
 {
-    std::vector<Preset> own;
+    all = builtIn;
     for (const auto& entry : juce::RangedDirectoryIterator (root, true, "*" + extension, juce::File::findFiles, juce::File::FollowSymlinks::noCycles))
     {
         if (entry.getFileSize() > largestFile)
@@ -222,16 +226,12 @@ void PresetLibrary::refresh()
         if (preset->artist.isEmpty())
         {
             const auto parent = file.getParentDirectory();
-            preset->artist = parent == root || parent == artistsFolder() ? juce::String { "Unknown" } : parent.getFileName();
+            preset->artist = parent == root || parent == userFolder() || parent == root.getChildFile ("Artist") ? juce::String { "Unknown" } : parent.getFileName();
         }
         preset->file = file;
-        own.push_back (std::move (*preset));
+        preset->own = true;   // wherever it is: only the plugin has artists
+        all.push_back (std::move (*preset));
     }
-    // A file replaces the built-in preset of the same artist and name.
-    all = own;
-    for (const auto& preset : builtIn)
-        if (std::none_of (own.begin(), own.end(), [&] (const Preset& p) { return p.isSameAs (preset); }))
-            all.push_back (preset);
     std::stable_sort (all.begin(), all.end(), [] (const Preset& a, const Preset& b)
     {
         if (a.isFactory() != b.isFactory())
@@ -239,7 +239,10 @@ void PresetLibrary::refresh()
         const auto place = [] (const Preset& p) { return static_cast<unsigned> (groupOrder.indexOf (p.group)); };
         if (place (a) != place (b))
             return place (a) < place (b);
-        for (const auto part : { &Preset::artist, &Preset::group, &Preset::name })
+        if (a.own != b.own)
+            return a.own;
+        const auto parts = a.own ? std::array { &Preset::name, &Preset::artist } : std::array { &Preset::artist, &Preset::name };
+        for (const auto part : parts)
             if (const int order = (a.*part).compareNatural (b.*part); order != 0)
                 return order < 0;
         return a.file.getFullPathName() < b.file.getFullPathName();
@@ -248,9 +251,9 @@ void PresetLibrary::refresh()
 
 juce::File PresetLibrary::fileFor (const juce::String& name, const juce::String& artist) const
 {
-    if (const auto* own = find ({ .name = cleaned (name), .artist = cleaned (artist), .group = {}, .values = {}, .file = {} }); own != nullptr && own->file != juce::File {})
+    if (const auto* own = find ({ .name = cleaned (name), .artist = cleaned (artist), .group = {}, .values = {}, .file = {}, .own = true }); own != nullptr)
         return own->file;
-    return artistsFolder().getChildFile (fileNameFor (cleaned (artist))).getChildFile (fileNameFor (cleaned (name)) + extension);
+    return userFolder().getChildFile (fileNameFor (cleaned (artist))).getChildFile (fileNameFor (cleaned (name)) + extension);
 }
 
 juce::Result PresetLibrary::save (Preset& preset)
@@ -259,6 +262,7 @@ juce::Result PresetLibrary::save (Preset& preset)
     preset.artist = cleaned (preset.artist);
     preset.description = cleaned (preset.description, Preset::longestDescription);
     preset.group = {};
+    preset.own = true;
     if (preset.name.isEmpty() || preset.artist.isEmpty())
         return juce::Result::fail ("A preset needs a name and an artist");
     preset.file = fileFor (preset.name, preset.artist);

@@ -86,7 +86,7 @@ TEST_CASE ("a preset resets what it does not name, and survives wrong or newer c
     }
 }
 
-TEST_CASE ("a preset is saved in its artist's folder and found again")
+TEST_CASE ("a preset is saved in USER, in its artist's folder, and found again")
 {
     const TemporaryFolder temporary;
     PresetLibrary library { temporary.presets };
@@ -94,7 +94,7 @@ TEST_CASE ("a preset is saved in its artist's folder and found again")
     set (p, nebula::id::size, "432");
     auto preset = p.capturePreset ("Nuit / 1", juce::String::fromUTF8 (" Zo\xc3\xab "));
     REQUIRE (library.save (preset).wasOk());
-    CHECK (preset.file == temporary.presets.getChildFile (juce::String::fromUTF8 ("Artist/Zo\xc3\xab/Nuit  1.nebula")));
+    CHECK (preset.file == temporary.presets.getChildFile (juce::String::fromUTF8 ("User/Zo\xc3\xab/Nuit  1.nebula")));
     CHECK (preset.file.existsAsFile());
     CHECK (library.lastArtist() == juce::String::fromUTF8 ("Zo\xc3\xab"));
 
@@ -103,7 +103,9 @@ TEST_CASE ("a preset is saved in its artist's folder and found again")
     REQUIRE (found != nullptr);
     CHECK (found->artist == juce::String::fromUTF8 ("Zo\xc3\xab"));
     CHECK (found->file == preset.file);
-    CHECK (again.presets().back().name == "Nuit / 1");   // artists come after Factory
+    CHECK (found->own);
+    CHECK_FALSE (found->isArtist());
+    CHECK (again.presets().back().name == "Nuit / 1");   // USER comes after Factory
 
     auto nameless = p.capturePreset (" ", "Someone");
     CHECK (library.save (nameless).failed());
@@ -119,8 +121,8 @@ TEST_CASE ("names that Windows refuses still make a file inside the artist's fol
         CAPTURE (name);
         auto preset = p.capturePreset (name, "..");
         REQUIRE (library.save (preset).wasOk());
-        CHECK (preset.file.isAChildOf (temporary.presets.getChildFile ("Artist")));
-        CHECK (preset.file.getParentDirectory().getParentDirectory() == temporary.presets.getChildFile ("Artist"));
+        CHECK (preset.file.isAChildOf (temporary.presets.getChildFile ("User")));
+        CHECK (preset.file.getParentDirectory().getParentDirectory() == temporary.presets.getChildFile ("User"));
         CHECK_FALSE (preset.file.getFileNameWithoutExtension().trimCharactersAtEnd (". ").isEmpty());
         CHECK_FALSE (preset.file.getFileNameWithoutExtension().equalsIgnoreCase ("con"));
         CHECK (find (library, name) != nullptr);
@@ -139,6 +141,8 @@ TEST_CASE ("a file received from a friend appears wherever it is put, and broken
     PresetLibrary library { temporary.presets };
     REQUIRE (find (library, "Gift") != nullptr);
     CHECK (find (library, "Gift")->artist == "Max");
+    for (const auto& preset : library.presets())
+        CHECK_FALSE (preset.isArtist());   // not even from the folder where alpha 3 saved them
     REQUIRE (find (library, "Loose") != nullptr);
     CHECK (find (library, "Loose")->artist == "Lou");
     REQUIRE (find (library, "Nobody") != nullptr);
@@ -279,6 +283,27 @@ TEST_CASE ("wrong amounts in a file are left out")
     CHECK (read->connections->count (1) == 0);
 }
 
+TEST_CASE ("a project tells an artist's preset from a saved one, and one from alpha 3 only had saved ones")
+{
+    Preset artists { .name = "Same", .artist = "Zoe", .group = {}, .values = { { "size", 300.0 } }, .file = {} };
+    REQUIRE (artists.isArtist());
+    NebulaProcessor from, to;
+    from.loadPreset (artists);
+    juce::MemoryBlock project;
+    from.getStateInformation (project);
+    to.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
+    CHECK (to.preset().isArtist());
+    CHECK (to.preset().isSameAs (artists));
+
+    auto xml = juce::AudioProcessor::getXmlFromBinary (project.getData(), static_cast<int> (project.getSize()));
+    REQUIRE (xml != nullptr);
+    REQUIRE (xml->hasAttribute ("presetIsArtist"));
+    xml->removeAttribute ("presetIsArtist");
+    juce::AudioProcessor::copyXmlToBinary (*xml, project);
+    to.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
+    CHECK (to.preset().own);
+}
+
 TEST_CASE ("the project remembers its preset, and tells whether it was changed")
 {
     juce::MemoryBlock project;
@@ -295,6 +320,7 @@ TEST_CASE ("the project remembers its preset, and tells whether it was changed")
     p.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
     CHECK (p.preset().name == "Mine");
     CHECK (p.preset().artist == "Zoe");
+    CHECK (p.preset().own);
     CHECK (p.differsFrom (p.preset()));
     CHECK (shown (p, nebula::id::mix) == "12");   // the change is kept
     p.loadPreset (p.preset());
@@ -484,7 +510,8 @@ TEST_CASE ("SAVE writes what is heard, warns before it replaces, and shows the f
 
     w.click ("presets");
     w.click ("showInFolder");
-    CHECK (shownFile == w.temporary.presets.getChildFile ("Artist"));
+    CHECK (shownFile == w.temporary.presets);
+    CHECK (shownFile.getChildFile ("User").isDirectory());
     CHECK (shownFile.isDirectory());
 
     set (w.processor, nebula::id::size, "321");
@@ -503,7 +530,7 @@ TEST_CASE ("SAVE writes what is heard, warns before it replaces, and shows the f
     CHECK_FALSE (w.processor.differsFrom (w.processor.preset()));
     CHECK (w.isVisible ("preset:Brume"));
     w.click ("showInFolder");
-    CHECK (shownFile == w.temporary.presets.getChildFile ("Artist/oka/Brume.nebula"));
+    CHECK (shownFile == w.temporary.presets.getChildFile ("User/oka/Brume.nebula"));
 
     // The same name again.
     set (w.processor, nebula::id::size, "500");
@@ -534,7 +561,8 @@ TEST_CASE ("a preset from before tags gets them from SAVE, without a change to i
     file.replaceWithText (R"({"nebulaPreset": 1, "name": "Old Friend", "artist": "Mina", "values": {"size": 333, "mix": 80, "outLevel": -3.5,
         "siftOn": true, "siftAmount": 61, "lfo1Target": "Position", "lfo1Shape": "Triangle", "lfo1Depth": 40}, "connections": {"lfo2": {"siftTilt": 35}}})");
     w.click ("presets");
-    w.click ("preset:Mina");
+    w.click ("preset:USER");
+    CHECK (PresetWindow::search (w.editor, "preset:Mina") == nullptr);
     w.click ("preset:Old Friend");
     CHECK (w.processor.preset().tags.isEmpty());
     CHECK_FALSE (w.processor.differsFrom (w.processor.preset()));
@@ -693,7 +721,7 @@ TEST_CASE ("a tag filters the presets and the arrows, and the form saves tags an
     w.get<juce::TextEditor> ("presetDescription").setText ("Soft fog");
     w.click ("confirmSave");
     CHECK (w.isVisible ("preset:Brume"));   // the filter is off again
-    const auto saved = Preset::fromJson (w.temporary.presets.getChildFile ("Artist/oka/Brume.nebula").loadFileAsString());
+    const auto saved = Preset::fromJson (w.temporary.presets.getChildFile ("User/oka/Brume.nebula").loadFileAsString());
     REQUIRE (saved.has_value());
     CHECK (saved->tags == juce::StringArray { "KEYS" });
     CHECK (saved->description == "Soft fog");
@@ -1035,4 +1063,87 @@ TEST_CASE ("RANDOM throws its die, then draws a sound, and the left arrow takes 
     w.click ("previous preset");
     CHECK (w.processor.preset().name != "Random");
     CHECK (w.processor.preset().name != "Three Moons");
+}
+
+// Set NEBULA_SNAPSHOTS to a folder to look at the presets.
+static void saveSnapshot (juce::Component& c, const juce::String& name)
+{
+    const auto image = c.createComponentSnapshot (c.getLocalBounds());
+    REQUIRE (image.isValid());
+    if (const auto folder = juce::SystemStats::getEnvironmentVariable ("NEBULA_SNAPSHOTS", {}); folder.isNotEmpty())
+    {
+        juce::FileOutputStream out { juce::File { folder }.getChildFile (name + ".png") };
+        out.setPosition (0);
+        juce::PNGImageFormat {}.writeImageToStream (image, out);
+    }
+}
+
+TEST_CASE ("ARTIST holds what comes with Nebula, by artist, and never what is saved")
+{
+    const TemporaryFolder temporary;
+    const auto shipped = [] (const char* name, const char* artist, const char* group = "") { return Preset { .name = name, .artist = artist, .group = group, .values = {}, .file = {} }; };
+    PresetLibrary library { temporary.presets, { shipped ("Dust", "Zoe"), shipped ("Tar", "Ana"), shipped ("Fog", "Zoe"), shipped ("Plain", "", "Space") } };
+    NebulaProcessor p;
+    nebula::ui::PresetBrowser browser { p, library };
+    const auto has = [&] (const char* name) { return PresetWindow::search (browser, "preset:" + juce::String { name }) != nullptr; };
+    const auto click = [&] (const char* id)
+    {
+        auto* button = dynamic_cast<juce::Button*> (PresetWindow::search (browser, id));
+        REQUIRE_MESSAGE (button != nullptr, id);
+        button->onClick();
+        browser.handleUpdateNowIfNeeded();
+    };
+    const auto type = [&] (const char* id, const char* text)
+    {
+        auto* field = dynamic_cast<juce::TextEditor*> (PresetWindow::search (browser, id));
+        REQUIRE (field != nullptr);
+        field->setText (text, false);
+        field->onTextChange();
+    };
+
+    browser.setSize (nebula::ui::designWidth, nebula::ui::designHeight);
+    browser.open (false);
+    CHECK (has ("Plain"));
+    CHECK (has ("Ana"));
+    CHECK (has ("Zoe"));
+    CHECK_FALSE (has ("Dust"));
+    click ("preset:Zoe");
+    CHECK (has ("Dust"));
+    CHECK (has ("Fog"));
+    CHECK_FALSE (has ("Tar"));
+    click ("preset:Dust");
+    CHECK (p.preset().isArtist());
+    saveSnapshot (browser, "presets-artist");
+
+    // Saved under the same name and artist, it goes beside the artist's own, which stays as it was.
+    browser.open (true);
+    auto* name = dynamic_cast<juce::TextEditor*> (PresetWindow::search (browser, "presetName"));
+    REQUIRE (name != nullptr);
+    CHECK (name->getText().isEmpty());
+    type ("presetName", "Dust");
+    type ("presetArtist", "Zoe");
+    CHECK (dynamic_cast<juce::Button*> (PresetWindow::search (browser, "confirmSave"))->getButtonText() == "SAVE");
+    saveSnapshot (browser, "presets-form");
+    click ("confirmSave");
+    CHECK (p.preset().own);
+    CHECK (has ("Dust"));
+    CHECK_FALSE (has ("Fog"));   // USER is open
+    saveSnapshot (browser, "presets-user");
+    click ("preset:Zoe");
+    CHECK (has ("Dust"));
+    CHECK (has ("Fog"));
+
+    // Someone new to the plugin saves: no artist appears.
+    browser.open (true);
+    type ("presetName", "Mine");
+    type ("presetArtist", "Me");
+    click ("confirmSave");
+    CHECK (has ("Mine"));
+    CHECK (has ("Dust"));
+    CHECK_FALSE (has ("Me"));
+
+    juce::StringArray order;
+    for (const auto& preset : browser.steps())
+        order.add (preset.name + "/" + preset.artist);
+    CHECK (order.joinIntoString (" ") == "Init/ Plain/ Dust/Zoe Mine/Me Tar/Ana Dust/Zoe Fog/Zoe");
 }

@@ -17,19 +17,22 @@ namespace nebula
 struct Preset
 {
     juce::String name;
-    juce::String artist;                 // empty for Factory
+    juce::String artist;                 // who made it; empty for Factory
     juce::String group;                  // Factory only: its column in the menu
     juce::NamedValueSet values;          // by parameter ID
     juce::File file;                     // only for a preset in the presets folder
     std::optional<LfoAmounts> connections = {};   // absent from the presets of alpha 1
     juce::StringArray tags = {};         // what it works best on, from presetTags and in that order
     juce::String description = {};       // one line, or nothing
+    bool own = false;                    // saved from the plugin or put in the presets folder, so in USER whoever made it
 
     static constexpr int longestDescription = 58;
 
-    bool isFactory() const { return artist.isEmpty(); }
+    // Every preset is in one of FACTORY, USER and ARTIST. ARTIST only has presets that come with Nebula.
+    bool isFactory() const { return ! own && artist.isEmpty(); }
+    bool isArtist() const { return ! own && artist.isNotEmpty(); }
     bool isInit() const { return isFactory() && name == "Init"; }
-    bool isSameAs (const Preset& other) const { return name.equalsIgnoreCase (other.name) && artist.equalsIgnoreCase (other.artist); }
+    bool isSameAs (const Preset& other) const { return own == other.own && name.equalsIgnoreCase (other.name) && artist.equalsIgnoreCase (other.artist); }
 
     juce::String toJson() const;
     static std::optional<Preset> fromJson (const juce::String&);
@@ -59,18 +62,19 @@ class PresetLibrary
 {
 public:
     explicit PresetLibrary (const juce::File& presetsFolder = defaultFolder());
+    PresetLibrary (const juce::File& presetsFolder, std::vector<Preset> builtIn);
 
     static juce::File defaultFolder();   // Documents/ORBITAL SYSTEM/Nebula/Presets
     const juce::File& folder() const { return root; }
-    juce::File artistsFolder() const { return root.getChildFile ("Artist"); }
+    juce::File userFolder() const { return root.getChildFile ("User"); }
 
     void refresh();   // reads the folder again
-    // Factory first, from the gentlest group to the strongest, then artists in alphabetical order.
+    // Factory first, from the gentlest group to the strongest, then USER by name, then ARTIST by artist.
     const std::vector<Preset>& presets() const { return all; }
 
-    const Preset* find (const Preset&) const;   // the one with the same name and artist, or null
+    const Preset* find (const Preset&) const;   // the same one as it is now, or null
 
-    // Where a preset is saved: the file it already has, or Artist/<artist>/<name>.nebula
+    // Where a preset is saved: the file it already has, or User/<artist>/<name>.nebula. Until 0.1.0-alpha.3 it was Artist/<artist>/.
     juce::File fileFor (const juce::String& name, const juce::String& artist) const;
     juce::Result save (Preset&);   // replaces the file if there is one, and sets preset.file
 

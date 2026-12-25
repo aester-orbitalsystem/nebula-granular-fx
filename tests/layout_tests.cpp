@@ -159,7 +159,7 @@ TEST_CASE ("the header, the sides and the buttons stand on the grid in every vie
         under.push_back (w.ink (tab));
         if (view == View::main)
         {
-            CHECK_AT ("the preset's name, above the middle", w.ink (w.control ("presets")).getCentreY(), 0.5f * grid::header - 9.0f);
+            CHECK_AT ("the preset's name", w.ink (w.control ("presets")).getCentreY(), 0.5f * grid::header);   // Init has no line under it
             continue;
         }
         for (const auto& [id, axis] : { std::pair { &nebula::id::inLevel, grid::leftAxis }, std::pair { &nebula::id::outLevel, grid::rightAxis } })

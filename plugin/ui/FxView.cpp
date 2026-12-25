@@ -259,6 +259,7 @@ void EffectPanel::Tile::paintButton (juce::Graphics& g, bool highlighted, bool)
 RecastPanel::RecastPanel (NebulaProcessor& p, const LfoLinks& l)
     : EffectPanel (p, l, "RECAST", id::recastOn),
       matter ("MATTER", p.parameter (id::recastMatter)),
+      tune ("TUNE", p.parameter (id::recastTune)),
       amount ("AMOUNT", p.parameter (id::recastAmount), inPercent, panelKnob),
       notes ("NOTES", p.parameter (id::recastNotes), inWhole, panelKnob),
       bright ("BRIGHT", p.parameter (id::recastBright), inPercent, panelKnob)
@@ -268,6 +269,8 @@ RecastPanel::RecastPanel (NebulaProcessor& p, const LfoLinks& l)
     bright.setModTarget (ModTarget::recastBright);
     content.addAndMakeVisible (matter);
     matter.setBounds (28, 62, 114, 34);
+    content.addAndMakeVisible (tune);
+    tune.setBounds (154, 62, 114, 34);
     add ({ &amount, &notes, &bright });
 }
 

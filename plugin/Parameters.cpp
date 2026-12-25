@@ -301,6 +301,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     layout.add (std::make_unique<SwitchParameter> (id::cleanLowOn, "Clean Low"),
                 number (id::cleanLow, "Clean Low Frequency", range (CleanLow::lowestHz, CleanLow::highestHz, 120.0f, 1.0f), 120.0f, "Hz"));
     layout.add (std::make_unique<SwitchParameter> (id::bypass, "Bypass"));
+    layout.add (std::make_unique<SwitchParameter> (id::recastTune, "Recast Tune"));
     return layout;
 }
 
@@ -534,6 +535,7 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state, con
       recastAmount (*state.getRawParameterValue (id::recastAmount.getParamID())),
       recastNotes (*state.getRawParameterValue (id::recastNotes.getParamID())),
       recastBright (*state.getRawParameterValue (id::recastBright.getParamID())),
+      recastTune (*state.getRawParameterValue (id::recastTune.getParamID())),
       auroraOn (*state.getRawParameterValue (id::auroraOn.getParamID())),
       auroraWidth (*state.getRawParameterValue (id::auroraWidth.getParamID())),
       auroraRate (*state.getRawParameterValue (id::auroraRate.getParamID())),
@@ -612,7 +614,8 @@ EngineParams ParameterReader::read() const
                          .matter = static_cast<Matter> (juce::roundToInt (recastMatter.load())),
                          .amount = recastAmount / 100.0f,
                          .notes = juce::roundToInt (recastNotes.load()),
-                         .bright = recastBright / 100.0f },
+                         .bright = recastBright / 100.0f,
+                         .tuned = recastTune > 0.5f },
              .sift = { .on = siftOn > 0.5f,
                        .amount = siftAmount / 100.0f,
                        .tilt = siftTilt / 100.0f,

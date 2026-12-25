@@ -924,6 +924,26 @@ TEST_CASE ("in FX each effect has a switch, is off at first, and its knobs work 
     CHECK (w.processor.settings().sink.on);
 }
 
+TEST_CASE ("TUNE of RECAST is off at first, and presets keep it")
+{
+    Window w;
+    w.editor->showView (View::fx);
+    auto& tune = dynamic_cast<juce::Button&> (w.control ("recastTune"));
+    CHECK_FALSE (w.processor.settings().recast.tuned);
+    const auto before = w.processor.capturePreset ("Before", {});
+    tune.setToggleState (true, juce::sendNotificationSync);
+    CHECK (w.processor.settings().recast.tuned);
+    const auto tuned = w.processor.capturePreset ("Tuned", {});
+    auto old = tuned;   // from before TUNE
+    old.values.remove ("recastTune");
+    w.processor.loadPreset (old);
+    CHECK_FALSE (w.processor.settings().recast.tuned);
+    w.processor.loadPreset (tuned);
+    CHECK (w.processor.settings().recast.tuned);
+    w.processor.loadPreset (before);
+    CHECK_FALSE (w.processor.settings().recast.tuned);
+}
+
 TEST_CASE ("in SYNC the lengths in FX are notes, and CYCLE is always in bars")
 {
     Window w;
@@ -1669,7 +1689,7 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
     CHECK (count == 66 + 41);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 24 for the LFOs and their list, 5 for SPATIAL, and the names that lock
     count = 0;
     check (*w.control ("siftTilt").getParentComponent()->getParentComponent());
-    CHECK (count == 53 + 20);   // 23 for the effects, a panel and a switch for each of the 3 that can wait, 24 for the LFOs, and the names that lock
+    CHECK (count == 54 + 20);   // 24 for the effects, a panel and a switch for each of the 3 that can wait, 24 for the LFOs, and the names that lock
     count = 0;
     check (*w.control ("inLevel").getParentComponent());
     CHECK (count == 2);

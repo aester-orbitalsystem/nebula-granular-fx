@@ -288,7 +288,7 @@ page(27, "FX", "The FX view", "Six effects that come after the grains, the algor
 organ = lambda t: 42 - 13 * (sin(6 * pi * t) + .7 * sin(12 * pi * t) + .5 * sin(18 * pi * t))
 page(28, "FX", "RECAST", "Plays the notes of the sound again, in another matter.",
      '<div class="three">' + figure("A round wave", tone(3), "SINE: soft and dark") + figure("A fuller wave", floor(42) + curve(organ), "ORGAN: round and full") + figure("A wave with teeth", floor(46) + line("M0 46L33 20V72L100 20V72L167 20V72L200 46", 1.8), "SAW: rich, slightly rough") + "</div>"
-     + controls(c("MATTER", "recastMatter", "What the notes are made of, as above."), c("AMOUNT", "recastAmount", "From the original sound to the new one."), c("NOTES", "recastNotes", "How many can play at the same time."), c("BRIGHT", "recastBright", "How bright the new matter is.")), False)
+     + controls(c("MATTER", "recastMatter", "What the notes are made of, as above."), c("AMOUNT", "recastAmount", "From the original sound to the new one."), c("NOTES", "recastNotes", "How many can play at the same time."), c("BRIGHT", "recastBright", "How bright the new matter is."), c("TUNE", "recastTune", "Moves each note to the nearest semitone.")), False)
 bars = lambda f, cut=None: floor() + "".join(line(f"M{x} 76V{76 - f(i):.0f}", 5, S if cut and f(i) < cut else I) for i, x in enumerate(range(8, 198, 12))) + (line(f"M0 {76 - cut}H200", 1.2, I, ' stroke-dasharray="4 4"') if cut else "")
 tall = lambda i: 10 + 54 * abs(sin(i * 2.3 + .6)) * (1 - i * .025)
 page(29, "FX", "SIFT, SMEAR and AURORA", "Three effects that work on frequencies, in the SPECTRAL panel. Its picture shows them over the last 3.5 seconds, lows at the bottom.",
@@ -369,7 +369,7 @@ groups = {
          ("TIDE", [("FLOW", "tideFlow", "tideFlowNote"), ("RATE", "tideRate", "tideRateNote"), ("SWELL", "tideSwell"), ("WAVES", "tideWaves")]),
          ("AFTERIMAGE", [("EXPOSE", "afterExpose"), ("RATE", "afterRate", "afterRateNote"), ("LINGER", "afterLinger", "afterLingerNote"), ("BLUR", "afterBlur")])],
     40: [("LFO 1 and LFO 2", [("Shape, first five", "lfo1Shape"), ("Shape, the others", "lfo1Bank"), ("RATE", "lfo1Rate", "lfo1RateNote"), ("DEPTH", "lfo1Depth"), ("LEAN", "lfo1Lean"), ("FLARE", "lfo1Wild"), ("SMOOTH", "lfo1Smooth"), ("START", "lfo1Phase"), ("Target", "lfo1Target")]),
-         ("RECAST", [("RECAST", "recastOn"), ("MATTER", "recastMatter"), ("AMOUNT", "recastAmount"), ("NOTES", "recastNotes"), ("BRIGHT", "recastBright")]),
+         ("RECAST", [("RECAST", "recastOn"), ("MATTER", "recastMatter"), ("AMOUNT", "recastAmount"), ("NOTES", "recastNotes"), ("BRIGHT", "recastBright"), ("TUNE", "recastTune")]),
          ("SIFT", [("SIFT", "siftOn"), ("FFT", "siftSize"), ("AMOUNT", "siftAmount"), ("TILT", "siftTilt")])],
     41: [("SMEAR", [("SMEAR", "smearOn"), ("AMOUNT", "smearAmount"), ("LENGTH", "smearLength", "smearLengthNote")]),
          ("AURORA", [("AURORA", "auroraOn"), ("WIDTH", "auroraWidth"), ("RATE", "auroraRate")]),
@@ -392,7 +392,7 @@ index = {"AFTERIMAGE": 23, "Algorithms": 18, "AURORA": 29, "LFO bank": 26, "BLOO
          "EXPOSE": 23, "FFT": 29, "FL Studio": 36, "FLARE": 25, "FLOAT": 26, "FLOW": 22, "FREEZE": 12, "FREQ": 30, "GAP": 20, "Settings": 11, "GLOW": 21, "Grain": 6, "HALO": 21, "HOLD": 12, "IN": 17, "Init": 32, "Installing": 4, "JITTER": 15, "Keyboard": 7, "LEAN": 25, "LEAPS": 26,
          "LENGTH, FREEZE": 12, "LENGTH, SMEAR": 29, "LFO": 24, "LINGER": 23, "Links": 24, "LOOP BAR": 12, "MATTER": 28, "MEMORY": 16, "MIX": 10, "MONO LOW": 17, "NOTES": 28, "ORBIT": 20, "OUT": 17, "PAN": 17, "PANIC": 10, "PITCH": 9, "PLAY": 20, "POSITION": 9, "Presets": 32,
          "RADIUS": 20, "RANDOM": 32, "RANGE": 16, "RATE, LFO": 25, "REACH": 19, "RECAST": 28, "RESONANCE": 20, "RETURN": 16, "REVERSE": 15, "RING": 30, "ROAM": 16, "Sharing": 33, "SHAPE": 15, "SIFT": 29, "SINK": 31, "SIZE": 9, "SMEAR": 29, "SMOOTH": 25, "SPREAD": 15,
-         "START, FREEZE": 12, "START, LFO": 25, "STRETCH": 16, "SWELL": 22, "SYNC": 13, "TAIL": 31, "Tags": 32, "TEXTURE": 9, "TIDE": 22, "TILT": 29, "TINT": 21, "Typing a value": 7, "Updates": 34, "WANDER": 19, "WAVES": 22, "WIDTH, AURORA": 29, "WIDTH, SPATIAL": 17, "Window size": 11,
+         "START, FREEZE": 12, "START, LFO": 25, "STRETCH": 16, "SWELL": 22, "SYNC": 13, "TAIL": 31, "Tags": 32, "TEXTURE": 9, "TIDE": 22, "TILT": 29, "TINT": 21, "TUNE": 28, "Typing a value": 7, "Updates": 34, "WANDER": 19, "WAVES": 22, "WIDTH, AURORA": 29, "WIDTH, SPATIAL": 17, "Window size": 11,
          "Patience": 11, "Sleep": 11, "Weight": 9, "Comet": 11, "Crab": 11, "Pearls": 11, "Solstice": 11, "Wishes": 11}
 french_words = table(Path(__file__).with_name("fr.txt"))
 def index_of(words):

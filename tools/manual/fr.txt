@@ -439,6 +439,7 @@ What the notes are made of, as above. => De quoi sont faites les notes, comme ci
 From the original sound to the new one. => Du son de départ au nouveau.
 How many can play at the same time. => Combien peuvent jouer en même temps.
 How bright the new matter is. => La brillance de la nouvelle matière.
+Moves each note to the nearest semitone. => Place chaque note sur le demi-ton le plus proche.
 Three effects that work on frequencies, in the SPECTRAL panel. Its picture shows them over the last 3.5 seconds, lows at the bottom. => Trois effets qui travaillent les fréquences, dans le panneau SPECTRAL. Son image les montre sur les 3,5 dernières secondes, graves en bas.
 Cuts every frequency that is too quiet, and leaves the rest alone. => Coupe chaque fréquence trop faible, et laisse le reste intact.
 Frequencies, loud and quiet => Des fréquences, fortes et faibles

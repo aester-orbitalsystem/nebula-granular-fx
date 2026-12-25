@@ -649,7 +649,7 @@ void GrainEngine::updateFx()
     const double turn = turnOf (params.sink.cycle);
     const double cycles = clock.songPosition (0.0) / turn;
     fxValues = { .recast = { params.recast.on, params.recast.matter, share (params.recast.amount, modulation.recastAmount),
-                             std::clamp (params.recast.notes + static_cast<int> (std::lround (modulation.recastNotes)), 1, fx::mostNotes), share (params.recast.bright, modulation.recastBright) },
+                             std::clamp (params.recast.notes + static_cast<int> (std::lround (modulation.recastNotes)), 1, fx::mostNotes), share (params.recast.bright, modulation.recastBright), params.recast.tuned },
                  .sift = { params.sift.on, share (params.sift.amount, modulation.siftAmount), share (params.sift.tilt, modulation.siftTilt, -1.0f), params.sift.size },
                  .smear = { params.smear.on, share (params.smear.amount, modulation.smearAmount), seconds (params.smear.lengthMs, params.smear.lengthNote, modulation.smearLength) },
                  .aurora = { params.aurora.on, share (params.aurora.width, modulation.auroraWidth), share (params.aurora.rate, modulation.auroraRate) },

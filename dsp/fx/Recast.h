@@ -64,6 +64,7 @@ private:
     void collectPeaks (int, int from, int to);
     void findNote (int, int from, int to);
     void keepNotes (int, int, int);
+    std::size_t tunedNote (std::size_t note, float hz) const;
 
     void nextNotes();
     void showNotes();

@@ -6,7 +6,7 @@ namespace nebula
 namespace
 {
 constexpr const char* randomName = "Random";
-constexpr std::array<const char*, 6> kept { "inLevel", "outLevel", "mix", "pitch", "sync", "monoLow" };
+constexpr std::array<const char*, 7> kept { "inLevel", "outLevel", "mix", "pitch", "sync", "monoLow", "recastTune" };
 
 struct Draw
 {

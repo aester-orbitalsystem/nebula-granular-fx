@@ -61,6 +61,7 @@ const std::map<juce::String, const char*> controls
     { "recastAmount", "From the original sound to the notes played again" },
     { "recastNotes", "How many notes can play at the same time" },
     { "recastBright", "How bright the new matter is" },
+    { "recastTune", "Moves each note to the nearest semitone" },
     { "auroraOn", "Gives each frequency its own place from left to right" },
     { "auroraWidth", "How far each frequency leaves the centre. The lows stay there" },
     { "auroraRate", "How fast each frequency travels. At zero, they all stay in place" },

@@ -244,6 +244,64 @@ TEST_CASE ("RECAST: NOTES says how many notes are played, the loudest first, and
     }
 }
 
+TEST_CASE ("RECAST: with TUNE every note is on a semitone, and a pitch between two of them plays only one")
+{
+    const auto notesIn = [] (const Mono& x, bool tuned)
+    {
+        auto v = recast (Matter::saw);
+        v.recast.tuned = tuned;
+        FxChain chain;
+        chain.prepare (rate, 64);
+        std::vector<std::vector<float>> heard;
+        Mono left = x, right = x;
+        for (std::size_t at = 0; at + 64 <= x.size(); at += 64)
+        {
+            chain.set (v);
+            chain.process (left.data() + at, right.data() + at, 64, nullptr);
+            if (at < 48000)
+                continue;
+            FxNow now;
+            chain.report (now);
+            heard.emplace_back();
+            for (std::size_t i = 0; i < now.recastPitch.size(); ++i)
+                if (now.recastLevel[i] > 0.05f) heard.back().push_back (now.recastPitch[i]);
+        }
+        return heard;
+    };
+    const auto most = [] (const auto& heard) { std::size_t n = 0; for (const auto& h : heard) n = std::max (n, h.size()); return n; };
+
+    // Around the middle between A and A sharp, 10 cents up and down.
+    Mono wavering (4 * 48000);
+    double cycles = 0.0;
+    for (std::size_t i = 0; i < wavering.size(); ++i)
+    {
+        cycles += 452.9 * std::exp2 (10.0 / 1200.0 * std::sin (2.0 * std::numbers::pi * 5.0 * static_cast<double> (i) / rate)) / rate;
+        wavering[i] = 0.3f * static_cast<float> (std::sin (2.0 * std::numbers::pi * cycles));
+    }
+    CHECK (most (notesIn (wavering, false)) == 2);
+    const auto tuned = notesIn (wavering, true);
+    CHECK (most (tuned) == 1);
+    for (const auto& notes : tuned)
+        for (const float n : notes) REQUIRE (std::abs (n - std::round (n)) < 0.001f);
+
+    // Two notes a semitone apart are still two, where the spectrum tells them apart.
+    auto pair = sine (880.0, 3, rate, 0.2f);
+    const auto above = sine (932.33, 3, rate, 0.2f);
+    for (std::size_t i = 0; i < pair.size(); ++i) pair[i] += above[i];
+    const auto both = notesIn (pair, true);
+    REQUIRE (both.back().size() == 2);
+    CHECK (std::abs (both.back()[0] - both.back()[1]) == doctest::Approx (1.0).epsilon (0.001));
+}
+
+TEST_CASE ("RECAST: TUNE switches without a click, and leaves nothing behind")
+{
+    const auto x = sine (330.0 * std::exp2 (0.4 / 12.0), 6, rate, 0.3f);
+    const auto out = play (recast (Matter::sine), both (x), 64, [] (FxValues& v, std::size_t at) { v.recast.tuned = at > 96000 && at < 192000; }).left;
+    const double calm = roughness (part (out, 1.2, 0.6));
+    CHECK (roughness (part (out, 1.9, 0.6)) < 1.2 * calm);
+    CHECK (roughness (part (out, 3.9, 0.6)) < 1.2 * calm);
+}
+
 TEST_CASE ("RECAST: MATTER changes without a click")
 {
     const auto x = sine (330, 5, rate, 0.3f);

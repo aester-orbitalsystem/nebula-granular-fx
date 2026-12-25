@@ -116,6 +116,7 @@ private:
     juce::Rectangle<float> picture() const override { return { 28.0f, 104.0f, 240.0f, 72.0f }; }
 
     ChoiceBox matter;
+    ToggleBox tune;
     Knob amount, notes, bright;
     struct Line { float pitch = 60.0f, level = 0.0f; };
     std::array<Line, fx::mostNotes> lines {};   // shown

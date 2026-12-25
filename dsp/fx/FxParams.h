@@ -21,6 +21,7 @@ struct RecastParams
     float amount = 1.0f;    // 0 = the original sound
     int notes = 5;          // at the same time, 1 to 8
     float bright = 0.55f;
+    bool tuned = false;     // to the nearest semitones
 };
 
 // Cuts every frequency below a threshold, and leaves the others untouched.
@@ -72,7 +73,7 @@ struct SinkParams
 // What the effects have to do now: with the LFOs, within limits, and with every note in seconds.
 struct FxValues
 {
-    struct Recast { bool on = false; Matter matter = Matter::saw; float amount = 0.0f; int notes = 5; float bright = 0.0f; } recast {};
+    struct Recast { bool on = false; Matter matter = Matter::saw; float amount = 0.0f; int notes = 5; float bright = 0.0f; bool tuned = false; } recast {};
     struct Sift { bool on = false; float amount = 0.0f, tilt = 0.0f; int size = 1024; } sift {};
     struct Smear { bool on = false; float amount = 0.0f; double seconds = 0.9; } smear {};
     struct Aurora { bool on = false; float width = 0.0f, rate = 0.0f; } aurora {};

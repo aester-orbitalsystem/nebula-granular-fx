@@ -774,6 +774,7 @@ TEST_CASE ("no preset stores CLEAN LOW or changes it, and a project keeps it")
 TEST_CASE ("a random sound names real settings with values they accept, and leaves level, key and time alone")
 {
     NebulaProcessor p;
+    p.parameter (nebula::id::recastTune).setValueNotifyingHost (1.0f);
     set (p, nebula::id::mix, "73");
     set (p, nebula::id::inLevel, "-4");
     set (p, nebula::id::outLevel, "2");
@@ -809,7 +810,7 @@ TEST_CASE ("a random sound names real settings with values they accept, and leav
         CHECK (shown (p, nebula::id::outLevel) == "2.0");
         CHECK (shown (p, nebula::id::pitch) == "+5");
         CHECK (shown (p, nebula::id::monoLow) == "90");
-        for (const auto& id : { nebula::id::sync, nebula::id::cleanLowOn, nebula::id::freeze, nebula::id::bypass })
+        for (const auto& id : { nebula::id::recastTune, nebula::id::sync, nebula::id::cleanLowOn, nebula::id::freeze, nebula::id::bypass })
             CHECK (p.parameter (id).getValue() == 1.0f);
     }
 }

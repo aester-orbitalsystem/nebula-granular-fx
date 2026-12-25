@@ -24,6 +24,7 @@ constexpr int sureAfter = 4;                         // spectra of numSpectra th
 constexpr double riseSeconds = 0.006, fallSeconds = 0.07;
 constexpr int newAfter = 30;                         // quiet spectra, then the pitch starts afresh
 constexpr float pitchShare = 0.045f;                 // of the way to the pitch heard, at each spectrum
+constexpr double stillTheSame = 0.75;                // semitones, with TUNE
 constexpr float quietestVoice = 1.0e-4f;             // of the loudest frequency
 
 constexpr double levelSeconds = 1100.0 / 44100.0;    // window that the rhythm is measured with
@@ -46,6 +47,9 @@ constexpr int powersPerOctave = 4, numSawPowers = 48;   // of cuts from 1/4 of a
 
 struct Overtone { double ratio, level; };
 constexpr Overtone organLow[] { { 0.5, 0.35 }, { 1.0, 0.8 } }, organHigh[] { { 2.0, 0.5 }, { 3.0, 0.28 }, { 4.0, 0.2 }, { 6.0, 0.08 } };
+
+double pitchOf (float hz) { return 69.0 + 12.0 * std::log2 (static_cast<double> (hz) / 440.0); }   // MIDI
+float hzOfNote (int note) { return static_cast<float> (440.0 * std::exp2 ((note - 69.0) / 12.0)); }
 
 template <typename Overtones>
 float meanPower (const Overtones& overtones)
@@ -275,12 +279,28 @@ void RecastLine::findNote (int, int from, int)
             p.power = &p == best ? 0.0f : std::max (0.0f, p.power - 2.0f * own / (overtone * std::sqrt (overtone)));
             p.root = std::sqrt (p.power);
         }
-    const int note = static_cast<int> (std::lround (69.0 + 12.0 * std::log2 (static_cast<double> (hz) / 440.0))) - lowestNote;
+    const int note = static_cast<int> (std::lround (pitchOf (hz))) - lowestNote;
     if (note >= 0 && note < numNotes)
     {
-        auto& heard = finding[static_cast<std::size_t> (note)];
+        const auto own = static_cast<std::size_t> (note), place = wanted.tuned ? tunedNote (own, hz) : own;
+        auto& heard = finding[place];
+        if (wanted.tuned && heard.level > 0.0f)
+            ++notesLeft;                                 // no new note, so there is room for another
         heard = { std::hypot (heard.level, std::sqrt (whole)), hz };
     }
+}
+
+// Two semitones side by side rub, so a pitch between them goes to one only: to the one that has it already, or that
+// had it more often in the last spectra.
+std::size_t RecastLine::tunedNote (std::size_t note, float hz) const
+{
+    const double exact = pitchOf (hz) - lowestNote;
+    const auto beside = static_cast<int> (note) + (exact > static_cast<double> (note) ? 1 : -1);
+    if (finding[note].level > 0.0f || beside < 0 || beside >= numNotes || std::abs (exact - beside) >= stillTheSame)
+        return note;
+    const auto other = static_cast<std::size_t> (beside);
+    const auto times = [this] (std::size_t n) { return std::count_if (spectra.begin(), spectra.end(), [n] (const Notes& s) { return s[n].level > 0.0f; }); };
+    return finding[other].level > 0.0f || times (other) > times (note) ? other : note;
 }
 
 void RecastLine::keepNotes (int, int, int)
@@ -305,9 +325,10 @@ void RecastLine::nextNotes()
         const bool wasNew = voice.quietFor > newAfter;
         if (heard.level > 0.0f)
         {
+            const float hz = wanted.tuned ? hzOfNote (lowestNote + static_cast<int> (c)) : heard.hz;
             if (wasNew)
-                voice.hz = heard.hz;
-            voice.hz += pitchShare * (heard.hz - voice.hz);
+                voice.hz = hz;
+            voice.hz += pitchShare * (hz - voice.hz);
             voice.quietFor = 0;
         }
         else

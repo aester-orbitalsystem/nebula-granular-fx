@@ -558,7 +558,7 @@ TEST_CASE ("the host is told that a released sound goes on until its line")
     CHECK (e.tailSeconds() == doctest::Approx (before + 2.0));
 }
 
-TEST_CASE ("with PITCH, FREEZE starts early enough to be heard on the line")
+TEST_CASE ("with PITCH, FREEZE is heard on the line")
 {
     const auto in = melody (6);
     EngineParams p { .pitchSemitones = 5, .freezeStart = quarter };
@@ -571,8 +571,9 @@ TEST_CASE ("with PITCH, FREEZE starts early enough to be heard on the line")
         p.freeze = pos >= static_cast<std::size_t> (4.1 * second);
         g.setParams (p);
     });
-    CHECK (frozenFrom > 4.40);
-    CHECK (frozenFrom < 4.41);
+    // The host makes up for the delay, so the engine works as without PITCH.
+    CHECK (frozenFrom >= 4.49);
+    CHECK (frozenFrom < 4.51);
 }
 
 TEST_CASE ("FREEZE follows the lines of the song when it starts, jumps or loops")

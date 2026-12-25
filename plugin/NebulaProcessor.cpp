@@ -66,7 +66,7 @@ void NebulaProcessor::prepareToPlay (double sampleRate, int)
     engine.setParams (parameters.read());
     engine.prepare ({ .sampleRate = sampleRate });
     setLatencySamples (engine.latency());
-    latest.setSize (2, engine.latency());
+    latest.setSize (2, engine.mostLatency());
     latest.clear();
     nextLatest = 0;
     switchedOff = false;
@@ -74,6 +74,13 @@ void NebulaProcessor::prepareToPlay (double sampleRate, int)
     bypassed.reset (sampleRate, bypassSeconds);
     bypassed.setCurrentAndTargetValue (isBypassed() ? 1.0f : 0.0f);
     updateTail();
+}
+
+// PITCH needs time, and only while it is in use. JUCE passes the news on from the message thread.
+void NebulaProcessor::updateLatency()
+{
+    if (engine.latency() != getLatencySamples())
+        setLatencySamples (engine.latency());
 }
 
 void NebulaProcessor::updateTail()
@@ -124,11 +131,13 @@ void NebulaProcessor::processBlockBypassed (juce::AudioBuffer<float>& audio, juc
 void NebulaProcessor::swapWithLatest (juce::AudioBuffer<float>& late, const juce::AudioBuffer<float>& input)
 {
     const int inputs = getMainBusNumInputChannels(), outputs = getMainBusNumOutputChannels();
+    const int size = latest.getNumSamples(), later = size - engine.latency();
     for (int i = 0; i < input.getNumSamples(); ++i)
     {
         const float in[] { input.getSample (0, i), input.getSample (inputs - 1, i) };
+        const int due = nextLatest + later >= size ? nextLatest + later - size : nextLatest + later;
         for (int c = 0; c < outputs; ++c)
-            late.setSample (c, i, latest.getSample (c, nextLatest));
+            late.setSample (c, i, latest.getSample (c, due));
         for (int c = 0; c < 2; ++c)
             latest.setSample (c, nextLatest, in[c]);
         nextLatest = nextLatest + 1 == latest.getNumSamples() ? 0 : nextLatest + 1;
@@ -182,10 +191,14 @@ void NebulaProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiB
         resume();
     bypassed.setTargetValue (isBypassed() ? 1.0f : 0.0f);
     if (bypassed.isSmoothing() || bypassed.getTargetValue() > 0.0f)
-        return processAndFade (audio);
+    {
+        processAndFade (audio);
+        return updateLatency();
+    }
     keepInput (audio);
     engine.process (audio.getArrayOfReadPointers(), getMainBusNumInputChannels(),
                     audio.getArrayOfWritePointers(), getMainBusNumOutputChannels(), audio.getNumSamples());
+    updateLatency();
 }
 
 template <typename Visit>

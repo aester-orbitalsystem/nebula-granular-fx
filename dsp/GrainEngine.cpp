@@ -121,7 +121,7 @@ void GrainEngine::prepare (const EngineConfig& newConfig)
         satelliteMeters[i].prepare (config.sampleRate, 0.25 * static_cast<double> (i + 1));
     limiter.prepare (config.sampleRate);
     outLimiter.prepare (config.sampleRate);
-    waiting.assign (static_cast<std::size_t> (limiter.latency()), {});
+    waiting.assign (static_cast<std::size_t> (limiter.latency() + transpose.latency()), {});
     field.prepare (config.sampleRate);
     cleanLow.prepare (config.sampleRate);
     roamPhase.setCyclesPerSample (roamHz / config.sampleRate);
@@ -222,7 +222,7 @@ void GrainEngine::emptyAll()
     tideMixer.reset();
     afterimageMixer.reset();
     updateTiming();
-    transpose.reset();
+    transpose.empty();
     effects.reset();
     updateFx();
     lateGrains.reset (effects.latency());
@@ -349,6 +349,7 @@ void GrainEngine::setParams (const EngineParams& p)
 void GrainEngine::setTransport (const Transport& transport)
 {
     clock.setTransport (transport);
+    transpose.setPlaying (transport.playing);
     updateTiming();
 }
 
@@ -391,10 +392,11 @@ void GrainEngine::updateModulation()
     // LFO on that same line. Grains also start early when something after them adds a delay.
     const double early = wetDelay();
     auto now = modulationAt (early + 1.0);
-    const auto heard = modulationAt (1.0);
-    now.mix = heard.mix;
-    // The effects change what is heard now, or a little later behind those with a delay.
-    const auto spectral = effects.latency() > 0 ? modulationAt (effects.latency() + 1.0) : heard;
+    const double late = lateForPitch();
+    const auto heard = modulationAt (1.0 - late);
+    now.mix = modulationAt (1.0).mix;   // it waits with the dry sound
+    // The effects change what is heard now, or a little later behind those with a delay. PITCH gives them older sound.
+    const auto spectral = effects.latency() > 0 ? modulationAt (effects.latency() + 1.0 - late) : heard;
     now.siftAmount = spectral.siftAmount;
     now.siftTilt = spectral.siftTilt;
     now.smearAmount = spectral.smearAmount;
@@ -650,7 +652,7 @@ void GrainEngine::updateFx()
         return std::clamp (length * octaves (moved), shortestFxSeconds, longestFxSeconds);
     };
     const double turn = turnOf (params.sink.cycle);
-    const double cycles = clock.songPosition (0.0) / turn;
+    const double cycles = clock.songPosition (-lateForPitch()) / turn;
     fxValues = { .recast = { params.recast.on, params.recast.matter, share (params.recast.amount, modulation.recastAmount),
                              std::clamp (params.recast.notes + static_cast<int> (std::lround (modulation.recastNotes)), 1, fx::mostNotes), share (params.recast.bright, modulation.recastBright),
                              params.recast.scale, params.recast.key, params.recast.retuneMs },
@@ -673,7 +675,7 @@ double GrainEngine::tideCycles() const
     return tideTurns.cycles (clock.songPosition (ahead), turnOf (params.tide.rateNote));
 }
 
-double GrainEngine::tideAhead() const { return tideMixer.samplesAhead() + (transpose.isEngaged() ? transpose.latency() : 0.0) + effects.latency(); }
+double GrainEngine::tideAhead() const { return tideMixer.samplesAhead() + effects.latency(); }
 
 double GrainEngine::orbitCycles (double samplesAhead) const
 {
@@ -806,10 +808,15 @@ double GrainEngine::roamDelay() const
     return step * std::min (std::round (place * most / step), std::floor (most / step + 1.0e-6));
 }
 
+// PITCH does not count: the dry sound waits for it, and the host makes up for it.
 double GrainEngine::wetDelay() const
 {
-    return (transpose.isEngaged() ? transpose.latency() : 0.0) + (tideMixer.isEngaged() ? tideMixer.latency() : 0.0) + effects.latency();
+    return (tideMixer.isEngaged() ? tideMixer.latency() : 0.0) + effects.latency();
 }
+
+double GrainEngine::lateForPitch() const { return transpose.isLate() ? transpose.latency() : 0.0; }
+
+int GrainEngine::latency() const { return mostLatency() - (transpose.isLate() ? 0 : transpose.latency()); }
 
 void GrainEngine::updateLookahead()
 {
@@ -1408,25 +1415,42 @@ GrainEngine::MixGains GrainEngine::mixGains (float mix)
     return { std::cos (angle), std::sin (angle) };
 }
 
+// What leaves now of the dry sound. The ring holds the longest wait, so the oldest is what PITCH needs.
+GrainEngine::Waiting GrainEngine::waited (float lateShare) const
+{
+    if (lateShare >= 1.0f)
+        return waiting[nextWaiting];
+    const auto soon = nextWaiting + static_cast<std::size_t> (transpose.latency());
+    const auto& a = waiting[soon >= waiting.size() ? soon - waiting.size() : soon];
+    if (lateShare <= 0.0f)
+        return a;
+    const auto& b = waiting[nextWaiting];
+    const auto between = [lateShare] (float x, float y) { return x + lateShare * (y - x); };
+    return { { between (a.dry.left, b.dry.left), between (a.dry.right, b.dry.right) },
+             { between (a.low.left, b.low.left), between (a.low.right, b.low.right) },
+             { between (a.mix.dry, b.mix.dry), between (a.mix.wet, b.mix.wet) }, between (a.gain, b.gain) };
+}
+
 void GrainEngine::resume (const float* left, const float* right)
 {
     const auto read = [this] (const float* samples, int i) { return std::isfinite (samples[i]) ? params.inGain * samples[i] : 0.0f; };
-    const int leaving = outLimiter.latency();   // the older part has already passed MIX and OUT
     const auto gains = mixGains (wetAmount);
     // CLEAN LOW goes on from before the pause too.
     cleanLow.begin();
-    const auto split = [&] (int i) { return cleanLow.isWorking() ? cleanLow.split (0, read (left, i), read (right, i)) : CleanLow::Parts { {}, { read (left, i), read (right, i) }, {} }; };
-    for (int i = 0; i < leaving; ++i)
-    {
-        const auto parts = split (i);
-        float l = params.outGain * (gains.dry * parts.dry.left + parts.low.left), r = params.outGain * (gains.dry * parts.dry.right + parts.low.right);
-        outLimiter.process (l, r, params.inGain > 1.0f || params.outGain > 1.0f || mixesBoth (wetAmount) || cleanLow.isWorking());
-    }
+    // What left the engine last has already passed MIX and OUT.
+    const int size = static_cast<int> (waiting.size());
+    const int leaving = mostLatency() - latency();
     nextWaiting = 0;
-    for (std::size_t i = 0; i < waiting.size(); ++i)
+    for (int i = 0; i < mostLatency(); ++i)
     {
-        const auto parts = split (leaving + static_cast<int> (i));
-        waiting[i] = { parts.dry, parts.low, gains, params.outGain };
+        const auto parts = cleanLow.isWorking() ? cleanLow.split (0, read (left, i), read (right, i)) : CleanLow::Parts { {}, { read (left, i), read (right, i) }, {} };
+        if (i >= leaving && i < leaving + outLimiter.latency())
+        {
+            float l = params.outGain * (gains.dry * parts.dry.left + parts.low.left), r = params.outGain * (gains.dry * parts.dry.right + parts.low.right);
+            outLimiter.process (l, r, params.inGain > 1.0f || params.outGain > 1.0f || mixesBoth (wetAmount) || cleanLow.isWorking());
+        }
+        if (const int place = i - (mostLatency() - size); place >= 0)
+            waiting[static_cast<std::size_t> (place)] = { parts.dry, parts.low, gains, params.outGain };
     }
 }
 
@@ -1592,7 +1616,10 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
     haloMixer.process (wetLeft, wetRight, numSamples);
     tideMixer.process (wetLeft, wetRight, numSamples);
     afterimageMixer.process (wetLeft, wetRight, numSamples);
-    transpose.process (wetLeft, wetRight, numSamples);
+    float lateShare[maxSegment];
+    transpose.process (wetLeft, wetRight, lateShare, numSamples);
+    // How long a sound can be on its way here.
+    const int underway = 1 + limiter.latency() + (transpose.isEngaged() ? transpose.latency() : 0);
     effects.process (wetLeft, wetRight, numSamples, feed != nullptr && feed->wantsFx() ? &meter : nullptr);
     field.process (wetLeft, wetRight, numSamples);
     if (keepsLows)
@@ -1607,7 +1634,7 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
         }
 
     if (params.inGain > 1.0f || params.outGain > 1.0f)
-        boostLeft = static_cast<int> (mixRampSeconds * config.sampleRate) + 1 + limiter.latency();
+        boostLeft = static_cast<int> (mixRampSeconds * config.sampleRate) + underway;
     for (int i = 0; i < numSamples; ++i)
     {
         const bool boosts = boostLeft > 0;
@@ -1618,10 +1645,11 @@ void GrainEngine::processSegment (const float* const* input, int numInputs,
         // time with the song.
         const float wetNow = mix.next();
         if (mixesBoth (wetNow) || (keepsLows && cleanLow.isHeard (i)))
-            boostLeft = std::max (boostLeft, 1 + limiter.latency());
+            boostLeft = std::max (boostLeft, underway);
         if (std::exchange (lastMix, wetNow) != wetNow)
             lastGains = mixGains (wetNow);
-        const auto now = std::exchange (waiting[nextWaiting], { dry[i], low[i], lastGains, outGain.next() });
+        const auto now = waited (lateShare[i]);
+        waiting[nextWaiting] = { dry[i], low[i], lastGains, outGain.next() };
         nextWaiting = nextWaiting + 1 == waiting.size() ? 0 : nextWaiting + 1;
         float left = now.gain * (now.mix.dry * now.dry.left + now.low.left + now.mix.wet * wetLeft[i]);
         float right = now.gain * (now.mix.dry * now.dry.right + now.low.right + now.mix.wet * wetRight[i]);
@@ -1663,7 +1691,8 @@ double GrainEngine::tailSeconds() const
     const double passes = std::max (1.0, std::log (0.001) / std::log (static_cast<double> (std::clamp (MemoryLoop::mostReturned * returned, 1.0e-6f, 0.99f))));
     // A released sound goes on until its line.
     const double waits = params.freeze && freezeWaits() ? freezeStep() / clock.quartersPerSample() / config.sampleRate : 0.0;
-    return std::min (once * passes, std::max (once, longestTailSeconds)) + waits + 0.5 + (haloMixer.isWorking() ? haloMixer.tailSeconds() : 0.0) + tideMixer.tailSeconds() + std::min (afterimageMixer.tailSeconds(), longestTailSeconds) + std::min (effects.tailSeconds(), longestTailSeconds);
+    return std::min (once * passes, std::max (once, longestTailSeconds)) + waits + 0.5 + (haloMixer.isWorking() ? haloMixer.tailSeconds() : 0.0) + tideMixer.tailSeconds() + std::min (afterimageMixer.tailSeconds(), longestTailSeconds) + std::min (effects.tailSeconds(), longestTailSeconds)
+         + (transpose.isEngaged() ? transpose.latency() / config.sampleRate : 0.0);
 }
 
 float GrainEngine::effectiveReachMs() const { return static_cast<float> (reach * 1000.0 / config.sampleRate); }

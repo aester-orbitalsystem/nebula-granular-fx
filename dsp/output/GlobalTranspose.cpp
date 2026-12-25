@@ -1,10 +1,10 @@
 #include "GlobalTranspose.h"
 
-#include <signalsmith-stretch.h>
+#include "TimbreTranspose.h"
 
 #include <algorithm>
 #include <cmath>
-#include <vector>
+#include <utility>
 
 namespace nebula
 {
@@ -14,20 +14,8 @@ namespace
 constexpr float smallestShift = 0.001f;
 constexpr double idleSeconds = 2.0;       // stays on this long at zero, so turning the knob through it is smooth
 constexpr double blendSeconds = 0.02;
-// Longer blocks hold chords steadier, and shorter ones keep attacks sharper.
-constexpr double blockSeconds = 0.12;
-constexpr double intervalSeconds = 0.02;
-// Leans the window towards the present: it hears low notes like a long block, with the delay of a short one.
-constexpr float lean = 0.4f;
-constexpr double exactBelowHz = 500.0;      // where the ear hears a wrong pitch and the blocks are short for it
-constexpr float silence = 1.0e-15f;       // energy of one sample, as in the transposer
+constexpr float silence = 1.0e-15f;       // energy of one sample
 }
-
-struct GlobalTranspose::Stretcher
-{
-    signalsmith::stretch::SignalsmithStretch<float> stretch { 1 };
-    std::vector<float> left, right;
-};
 
 GlobalTranspose::GlobalTranspose() = default;
 GlobalTranspose::~GlobalTranspose() = default;
@@ -37,57 +25,76 @@ GlobalTranspose& GlobalTranspose::operator= (GlobalTranspose&&) noexcept = defau
 void GlobalTranspose::prepare (double sampleRate, int maxSamples)
 {
     rate = sampleRate;
-    stretcher = std::make_unique<Stretcher>();
-    // Spreads each spectral frame over time, so small host buffers do not get a burst of work.
-    stretcher->stretch.configure (2, static_cast<int> (blockSeconds * sampleRate), static_cast<int> (intervalSeconds * sampleRate), true, lean);
-    stretcher->stretch.setExactBelow (static_cast<float> (exactBelowHz / sampleRate));
-    stretcher->left.assign (static_cast<std::size_t> (maxSamples), 0.0f);
-    stretcher->right.assign (static_cast<std::size_t> (maxSamples), 0.0f);
-    // Before the transposer finds it by itself, which it does for a whole segment at once.
-    longestSilence = 2 * stretcher->stretch.blockSamples() - maxSamples;
-    delay = stretcher->stretch.inputLatency() + stretcher->stretch.outputLatency();
-    blend.prepare (std::max (1, static_cast<int> (blendSeconds * sampleRate)));
+    transposer = std::make_unique<TimbreTranspose>();
+    transposer->prepare (sampleRate);
+    delay = transposer->latency();
+    longestSilence = delay + transposer->longestWindow();
+    for (std::size_t c = 0; c < 2; ++c)
+    {
+        transposed[c].assign (static_cast<std::size_t> (maxSamples), 0.0f);
+        past[c].assign (static_cast<std::size_t> (delay), 0.0f);
+    }
+    for (auto* blend : { &lateBlend, &pitchBlend })
+        blend->prepare (std::max (1, static_cast<int> (blendSeconds * sampleRate)));
     reset();
 }
 
 void GlobalTranspose::reset()
 {
-    stretcher->stretch.reset();
-    silentFor = 0;
-    engaged = false;
-    warmUp = 0;
-    blend.setTarget (0.0f);
-    blend.jumpToTarget();
+    engaged = late = runs = false;
     setSemitones (target);
-    if (engaged)
+    // Nothing has played yet, so there is nothing to blend from.
+    late = engaged;
+    untilPast = untilPitch = 0;
+    for (auto* blend : { &lateBlend, &pitchBlend })
     {
-        // Nothing has played yet, so there is nothing to blend from.
-        warmUp = 0;
-        blend.setTarget (1.0f);
-        blend.jumpToTarget();
+        blend->setTarget (engaged ? 1.0f : 0.0f);
+        blend->jumpToTarget();
     }
+    empty();
+}
+
+void GlobalTranspose::empty()
+{
+    for (auto& channel : past)
+        std::fill (channel.begin(), channel.end(), 0.0f);
+    oldest = 0;
+    transposer->setSemitones (target);
+    transposer->reset();
+    silentFor = longestSilence;
+}
+
+void GlobalTranspose::start()
+{
+    transposer->reset();
+    silentFor = 0;
+    runs = true;
+    untilPitch = delay;
 }
 
 void GlobalTranspose::setSemitones (float semitones)
 {
     target = semitones;
-    if (stretcher == nullptr)
+    if (transposer == nullptr)
         return;
-    if (std::abs (semitones) > smallestShift)
+    transposer->setSemitones (semitones);
+    if (std::abs (semitones) <= smallestShift)
+        return;
+    idleCountdown = static_cast<int> (idleSeconds * rate);
+    if (! engaged)
     {
-        if (! engaged)
-        {
-            stretcher->stretch.reset();
-            silentFor = 0;
-            engaged = true;
-            warmUp = delay;
-        }
-        idleCountdown = static_cast<int> (idleSeconds * rate);
-        if (warmUp == 0)
-            blend.setTarget (1.0f);
+        engaged = true;
+        untilPast = delay;
     }
-    if (engaged)
-        stretcher->stretch.setTransposeSemitones (semitones);   // the highs too, or they would be out of tune
+    else if (untilPast == 0)
+    {
+        late = true;
+        lateBlend.setTarget (1.0f);
+    }
+    if (! runs)
+        start();
+    else if (untilPitch == 0)
+        pitchBlend.setTarget (1.0f);
 }
 
 // Once its last sound has left, the transposer rests, and it begins anew on the first sample that is not silent. So
@@ -111,41 +118,63 @@ void GlobalTranspose::run (const float* left, const float* right, float* outLeft
             std::fill (outRight + from, outRight + to, 0.0f);
             if (to < numSamples)
             {
-                stretcher->stretch.reset();
+                transposer->reset();
                 silentFor = 0;
             }
         }
         else
         {
-            const float* in[] { left + from, right + from };
-            float* out[] { outLeft + from, outRight + from };
-            stretcher->stretch.process (in, to - from, out, to - from);
+            transposer->process (left + from, right + from, outLeft + from, outRight + from, to - from);
         }
         from = to;
     }
 }
 
-void GlobalTranspose::process (float* left, float* right, int numSamples)
+void GlobalTranspose::process (float* left, float* right, float* lateShare, int numSamples)
 {
+    std::fill (lateShare, lateShare + numSamples, 0.0f);
     if (! engaged)
         return;
 
-    const float* out[] { stretcher->left.data(), stretcher->right.data() };
-    run (left, right, stretcher->left.data(), stretcher->right.data(), numSamples);
+    const bool ran = runs;
+    if (ran)
+        run (left, right, transposed[0].data(), transposed[1].data(), numSamples);
 
     const bool wanted = std::abs (target) > smallestShift;
+    float* sound[] { left, right };
     for (int i = 0; i < numSamples; ++i)
     {
-        if (warmUp > 0 && --warmUp == 0)
-            blend.setTarget (1.0f);
+        if (untilPitch > 0 && --untilPitch == 0)
+            pitchBlend.setTarget (1.0f);
+        if (untilPast > 0 && --untilPast == 0)
+        {
+            late = true;
+            lateBlend.setTarget (1.0f);
+        }
         if (! wanted && idleCountdown > 0 && --idleCountdown == 0)
-            blend.setTarget (0.0f);
-        const float amount = blend.next();
-        left[i] += amount * (out[0][i] - left[i]);
-        right[i] += amount * (out[1][i] - right[i]);
+            pitchBlend.setTarget (0.0f);
+        const float pitch = pitchBlend.next();
+        const bool rests = ! wanted && idleCountdown == 0 && untilPitch == 0 && pitchBlend.isAt (0.0f);
+        if (rests)
+            runs = false;
+        if (rests && ! songPlays && late)
+        {
+            late = false;
+            lateBlend.setTarget (0.0f);
+        }
+        const float share = lateShare[i] = lateBlend.next();
+        for (std::size_t c = 0; c < 2; ++c)
+        {
+            const float now = sound[c][i];
+            float before = std::exchange (past[c][oldest], now);
+            if (ran)
+                before = pitch >= 1.0f ? transposed[c][static_cast<std::size_t> (i)] : before + pitch * (transposed[c][static_cast<std::size_t> (i)] - before);
+            sound[c][i] = share >= 1.0f ? before : now + share * (before - now);
+        }
+        oldest = oldest + 1 == past[0].size() ? 0 : oldest + 1;
     }
 
-    if (idleCountdown == 0 && blend.isAt (0.0f))
+    if (! runs && ! late && untilPast == 0 && lateBlend.isAt (0.0f))
         engaged = false;
 }
 

@@ -203,7 +203,7 @@ void AboutPanel::paint (juce::Graphics& g)
     }
 
     write (g, juce::String::charToString (0xa9) + " 2026 ORBITAL SYSTEM. Free software under the GNU AGPLv3, without any warranty.", text, colour::muted, 56.0f, 362.0f);
-    write (g, "Made with JUCE, Signalsmith Stretch, Inter and Gilda Display.", text, colour::muted, 56.0f, 383.0f);
+    write (g, "Made with JUCE, Inter and Gilda Display.", text, colour::muted, 56.0f, 383.0f);
     write (g, "At most once a day. GitHub then sees your IP address.", text, colour::muted, static_cast<float> (versions.getRight()) + 8.0f, 412.0f);
 }
 

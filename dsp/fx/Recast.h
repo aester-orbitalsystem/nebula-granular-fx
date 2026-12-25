@@ -68,6 +68,8 @@ private:
     bool isInScale (std::size_t note) const;
     std::size_t placeInScale (float hz) const;                // which note plays this pitch
     int timesHeard (std::size_t note, int newestSpectra = numSpectra) const;
+    void followPartials();
+    bool isMasked (std::size_t note, float byHz) const;
     bool isEnding (std::size_t note) const;
     void passVoicesOn (const Notes& now);
     std::array<float, 2> sidesOf (std::size_t note) const;    // left and right
@@ -96,6 +98,8 @@ private:
     // The last spectra, and the voices that play the one in the middle.
     std::array<Notes, static_cast<std::size_t> (numSpectra)> spectra {};
     std::size_t newest = 0;
+    struct Partials { float hz = 0.0f; std::array<float, 4> power {}; bool isStill = false; };
+    std::array<Partials, static_cast<std::size_t> (numNotes)> partials {};   // of each note, with a scale
     std::array<Voice, static_cast<std::size_t> (numNotes)> voices {};
     std::array<int, static_cast<std::size_t> (mostNotes)> shown {};   // which voices are in the picture, -1 for none
 

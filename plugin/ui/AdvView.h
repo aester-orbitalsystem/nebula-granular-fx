@@ -24,7 +24,7 @@ private:
 };
 
 // The window of the grains, and beside it those that are starting.
-class GrainPanel final : public juce::Component
+class GrainPanel final : public LockablePanel
 {
 public:
     GrainPanel (NebulaProcessor&, const Reading&);
@@ -52,7 +52,7 @@ private:
 };
 
 // The last four seconds on the scale of POSITION, the part that the grains read, and where they start.
-class PositionPanel final : public juce::Component
+class PositionPanel final : public LockablePanel
 {
 public:
     PositionPanel (NebulaProcessor&, const Reading&);
@@ -78,7 +78,7 @@ private:
 };
 
 // The grains in the room. The listener is the star at the bottom, and each grain is a light where it is heard.
-class SpatialPanel final : public juce::Component
+class SpatialPanel final : public LockablePanel
 {
 public:
     SpatialPanel (NebulaProcessor&, const Reading&);

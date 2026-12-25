@@ -119,11 +119,11 @@ page(7, "Start", "Setting a value", "The same moves work on every ring of the pl
 
 # --- MAIN
 marks = [(1, 50, 0, 28), (2, 454, 0, 30), (3, 620, 0, 34), (4, 686, 0, 34), (5, 837, 0, 34), (6, 958, 0, 28), (7, 430, 330, None)] + [(8 + i, 164 + 168.4 * i, 672, None) for i in range(5)]
-marks += [(13, 38.5, 1000, -22), (14, 120.5, 1000, -68), (15, 516, 1000, -92), (16, 961.5, 1000, -22)]
+marks += [(13, 38.5, 1000, -22), (14, 97, 1000, -22), (15, 155.5, 1000, -22), (16, 516, 1000, -92), (17, 961.5, 1000, -22)]
 page(8, "MAIN", "The MAIN view", "Everything you need to play is on this first view.",
      plate(main_view(), marks) + key((1, "Logo and name", "Version, updates, help.", 34), (2, "Preset", "All the presets, by name.", 32), (3, "SAVE", "Keeps your sound as a preset.", 33), (4, "SYNC", "Grains on the song’s grid.", 13),
          (5, "MAIN, ADV, FX", "The three views.", 14), (6, "Settings", "Size and drawing quality.", 11), (7, "The nebula", "Your sound, drawn as it plays.", 11), ("8–12", "The five rings", "What shapes the grains.", 9),
-         (13, "PANIC", "Quiets it all. Settings stay.", 10), (14, "FREEZE", "Stops time for the grains.", 12), (15, "MIX", "Dry sound to processed.", 10), (16, "BYPASS", "Your track, untouched.", 10)))
+         (13, "PANIC", "Quiets it all. Settings stay.", 10), (14, "FREEZE", "Stops time for the grains.", 12), (15, "RANDOM", "A throw of the die, a new sound.", 32), (16, "MIX", "Dry sound to processed.", 10), (17, "BYPASS", "Your track, untouched.", 10)))
 
 under = recording() + floor()
 def back(x): return under + grain(x, 34) + now() + (arrow(190, 9, x + 3, 9) if x < 150 else "")
@@ -260,7 +260,7 @@ page(24, "LFOs", "Making a control move", "An LFO turns knobs for you, over and 
      + figure("LFO 1, dragged from its tab to a ring", box(4, 6, 68, 30, 4, 1.4) + text(36, 22, "LFO 1", 12) + dial(140, 86, .45, 36, 6) + line("M70 26C110 26 128 40 136 74", 1.5, I, ' stroke-dasharray="4 4"') + line("M129 68L137 77L141 66", 1.5), "<span class='n'>1</span> Drag LFO 1 or LFO 2 from its tab onto a control. To reach another view, hold it over MAIN, ADV or FX on the way.", 190, 136)
      + figure("A numbered dot at the end of an arc", linked() + arrow(172, 62, 172, 30) + arrow(172, 72, 172, 104), "<span class='n'>2</span> Drag the numbered dot up or down to set how far the control moves. Below zero it goes the other way.", 190, 136)
      + figure("A ring without a link", dial(95, 72, .45, 40, 7), "<span class='n'>3</span> Double-click the dot to remove the link.", 190, 136) + "</div>"
-     + controls(("LFO 1 and LFO 2", "", "The first is pink, outside the ring. The second is blue, inside it. With both on one control, their movements add up."), ("The small light", "", "It shows where the control is at this instant."),
+     + controls(("LFO 1 and LFO 2", "", "The first is pink, outside the ring. The second is blue, inside it. With both on one control, their movements add up."), ("The small light", "", "It runs along the arc and shows where the LFO is at this instant."),
                 ("The list of links", "", "The number of knobs, at the top right of the panel, opens it. Drag a bar to change a link, click the cross to remove it."), ("What stays still", "", "PITCH, IN, OUT, CYCLE, CLEAN LOW, the menus and switches, and the LFOs’ own settings. The tables from page 37 say which controls can move."))
      + note("Try this", "FLOAT at 0.1 Hz on POSITION, 30 %, and the same LFO on TINT with HALO. Nothing seems to move, and yet nothing stays the same."))
 v, bent = plugin["shapes"], plugin["bent"]
@@ -315,16 +315,15 @@ places["FX"] += [("RECAST", 28), ("SIFT, SMEAR and AURORA", 29), ("COMB and SINK
 # Names for the drawing only: the presets change too often to be listed here.
 found = {"Space": ("Slow Dawn", "Far Shore"), "Motion": ("Drifting", "Current"), "Rhythm": ("Steps", "Relay"), "Traces": ("Grey Sea", "Dust"), "Extremes": ("Torn", "Landslide")}
 tag = lambda x, w, t: f'<rect x="{x}" y="56" width="{w}" height="20" rx="10" fill="none" stroke="{S}" stroke-width="1.2"/>' + text(x + w / 2, 70, t, 10)
-browser = box(1, 48, 999, 359) + line("M352 17l-6 6 6 6M648 17l6 6-6 6", 1.8) + text(500, 30, "Slow Dawn", 20) + line("M330 62V345", 1.2, S) + text(24, 96, "Init", 18, "start") + text(140, 96, "Random", 18, "start") + line("M226 85a8 8 0 1 1-3 9M226 85l-1-7M226 85l7-1", 1.5) \
+browser = box(1, 48, 999, 359) + line("M352 17l-6 6 6 6M648 17l6 6-6 6", 1.8) + text(500, 30, "Slow Dawn", 20) + line("M330 62V345", 1.2, S) + text(24, 96, "Init", 18, "start") \
     + text(24, 166, "FACTORY", 18, "start", 700) + text(24, 226, "ARTIST", 18, "start") + f'<g transform="translate(66 6) scale(1.36 1.28)">{"".join(tag(*t) for t in ((208, 66, "DRUMS"), (282, 70, "GUITAR"), (360, 56, "KEYS"), (424, 72, "VOCALS"), (504, 54, "PADS")))}</g>' \
     + "".join(text(352 + 126 * i, 160, g.upper(), 15, "start") + "".join(text(352 + 126 * i, 194 + 30 * k, p, 16, "start", 400) for k, p in enumerate(ps)) for i, (g, ps) in enumerate(found.items())) \
     + line("M350 270H980", 1.2, S) + text(352, 316, "Turns a few notes into a slow swell", 17, "start", 400)
 page(32, "Presets", "Choosing a preset", "Click the name at the top of the window to open the list. The arrows beside it go from one to the next.",
-     plate(f'<svg viewBox="0 0 1000 360" role="img" aria-label="The list of presets, drawn in outline, with numbered parts">{browser}</svg>', [(1, 692, 64, None), (2, 86, 250, None), (4, 146, 445, None), (5, 126, 611, None), (6, 868, 250, None), (7, 666, 861, None)] + [(3, 270, 250, None)])
+     plate(f'<svg viewBox="0 0 1000 360" role="img" aria-label="The list of presets, drawn in outline, with numbered parts">{browser}</svg>', [(1, 692, 64, None), (2, 86, 250, None), (3, 146, 445, None), (4, 126, 611, None), (5, 868, 250, None), (6, 666, 861, None)])
      + key((1, "Name and arrows", "A dot means that something has moved since you loaded it.", 0), (2, "Init", "Every setting where it starts. The way back from anything.", 0),
-           # random: a proposal. Without it, take out this line, its number above and its word and arrow in the drawing.
-           (3, "Random", "A new sound at each click, within musical limits. It leaves your levels, MIX, PITCH and SYNC alone. Its arrow takes back the last draw.", 0),
-           (4, "FACTORY", "The ones that come with Nebula FX.", 0), (5, "ARTIST", "All the others, yours included.", 33), (6, "Tags", "Keep only what suits a source. The arrows then stay among those. A second click shows everything.", 0), (7, "The line below", "What the preset under your mouse does.", 0)))
+           (3, "FACTORY", "The ones that come with Nebula FX.", 0), (4, "ARTIST", "All the others, yours included.", 33), (5, "Tags", "Keep only what suits a source. The arrows then stay among those. A second click shows everything.", 0), (6, "The line below", "What the preset under your mouse does.", 0))
+     + f'<div class="withicon">{figure("The RANDOM die", button(4, 4, "random", 44), "", 52, 52)}<div><h3>RANDOM</h3><p>In MAIN, a click throws the die: a new sound, within musical limits. Your levels, MIX, PITCH and SYNC stay as they are. The left arrow beside the name takes back each throw.</p><p>To keep what you like, click the name of a control. It turns violet, and RANDOM leaves it alone. The title of a panel locks the whole panel. A right-click on the die unlocks everything.</p></div></div>')
 form = box(1, 1, 999, 229) + text(24, 34, "SAVE PRESET", 14, "start") + text(24, 62, "NAME", 11, "start") + box(24, 70, 480, 100, 4, 1.4) + text(36, 90, "Grey Morning", 15, "start", 400) + text(520, 62, "ARTIST", 11, "start") + box(520, 70, 976, 100, 4, 1.4, S) + text(532, 90, "You", 15, "start", 400) \
     + text(24, 130, "WORKS BEST ON", 11, "start") + f'<g transform="translate(-60 60)">{"".join(tag(*t) for t in ((208, 66, "DRUMS"), (282, 70, "GUITAR"), (360, 56, "KEYS"), (424, 72, "VOCALS"), (504, 54, "PADS"), (566, 86, "TEXTURES")))}</g>' + text(24, 164, "DESCRIPTION, OPTIONAL", 11, "start") + box(24, 172, 700, 202, 4, 1.4, S) + text(36, 192, "One short line", 14, "start", 400) + box(780, 180, 870, 210, 4, 1.4, S) + text(825, 200, "CANCEL", 12) + box(886, 180, 976, 210, 4, 1.8) + text(931, 200, "SAVE", 12)
 page(33, "Presets", "Saving and sharing yours", "SAVE, in MAIN, keeps the sound you hear under a name.",
@@ -392,7 +391,7 @@ if missing := settings.keys() - seen: sys.exit(f"Give these settings a place in 
 index = {"AFTERIMAGE": 23, "Algorithms": 18, "AURORA": 29, "LFO bank": 26, "BLOOM": 21, "BLUR": 23, "BRIGHT": 28, "BYPASS": 10, "CHAOS": 26, "CLEAN LOW": 17, "COMB": 30, "CYCLE": 31, "DENSITY": 9, "DEPTH, LFO": 25, "DEPTH, SINK": 31, "DIFFUSE": 21, "DRIFT": 19,
          "EXPOSE": 23, "FFT": 29, "FL Studio": 36, "FLARE": 25, "FLOAT": 26, "FLOW": 22, "FREEZE": 12, "FREQ": 30, "GAP": 20, "Settings": 11, "GLOW": 21, "Grain": 6, "HALO": 21, "HOLD": 12, "IN": 17, "Init": 32, "Installing": 4, "JITTER": 15, "Keyboard": 7, "LEAN": 25, "LEAPS": 26,
          "LENGTH, FREEZE": 12, "LENGTH, SMEAR": 29, "LFO": 24, "LINGER": 23, "Links": 24, "LOOP BAR": 12, "MATTER": 28, "MEMORY": 16, "MIX": 10, "MONO LOW": 17, "NOTES": 28, "ORBIT": 20, "OUT": 17, "PAN": 17, "PANIC": 10, "PITCH": 9, "PLAY": 20, "POSITION": 9, "Presets": 32,
-         "RADIUS": 20, "Random": 32, "RANGE": 16, "RATE, LFO": 25, "REACH": 19, "RECAST": 28, "RESONANCE": 20, "RETURN": 16, "REVERSE": 15, "RING": 30, "ROAM": 16, "Sharing": 33, "SHAPE": 15, "SIFT": 29, "SINK": 31, "SIZE": 9, "SMEAR": 29, "SMOOTH": 25, "SPREAD": 15,
+         "RADIUS": 20, "RANDOM": 32, "RANGE": 16, "RATE, LFO": 25, "REACH": 19, "RECAST": 28, "RESONANCE": 20, "RETURN": 16, "REVERSE": 15, "RING": 30, "ROAM": 16, "Sharing": 33, "SHAPE": 15, "SIFT": 29, "SINK": 31, "SIZE": 9, "SMEAR": 29, "SMOOTH": 25, "SPREAD": 15,
          "START, FREEZE": 12, "START, LFO": 25, "STRETCH": 16, "SWELL": 22, "SYNC": 13, "TAIL": 31, "Tags": 32, "TEXTURE": 9, "TIDE": 22, "TILT": 29, "TINT": 21, "Typing a value": 7, "Updates": 34, "WANDER": 19, "WAVES": 22, "WIDTH, AURORA": 29, "WIDTH, SPATIAL": 17, "Window size": 11,
          "Patience": 11, "Sleep": 11, "Weight": 9, "Comet": 11, "Crab": 11, "Pearls": 11, "Solstice": 11, "Wishes": 11}
 french_words = table(Path(__file__).with_name("fr.txt"))

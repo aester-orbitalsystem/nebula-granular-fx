@@ -26,6 +26,32 @@ juce::Colour brighterWhen (bool highlighted, juce::Colour c) { return highlighte
 
 juce::Colour valueColour (float travelled) { return colour::ringLow.interpolatedWith (colour::accent, travelled); }
 
+NameLock::NameLock (Locks& l, const juce::StringArray& what, const juce::String& name) : PushButton (name), locks (l), ids (what)
+{
+    setComponentID ("lock:" + (ids.size() == 1 ? ids[0] : name));
+    setWantsKeyboardFocus (false);   // or the Tab key would stop twice at each knob
+    onHover = [this] (bool) { showState(); };
+    onClick = [this]
+    {
+        locks.toggle (ids);
+        showState();
+    };
+    showState();
+}
+
+void NameLock::showState()
+{
+    setTitle (getName() + (isLocked() ? " locked" : " unlocked"));
+    setHelpText (isLocked() ? "Locked, click to unlock" : "Click to lock");
+    if (auto* parent = getParentComponent())
+        parent->repaint();
+}
+
+juce::Colour NameLock::colour() const
+{
+    return isLocked() ? colour::accent.brighter (isOver() ? 0.25f : 0.0f) : isOver() ? colour::ink.interpolatedWith (colour::accent, 0.45f) : colour::ink;
+}
+
 Knob::Knob (const juce::String& title, juce::RangedAudioParameter& p, Format format, Style s)
     : ValueControl (title, p, std::move (format)), style (s)
 {
@@ -43,7 +69,27 @@ juce::Rectangle<float> Knob::numberArea() const { return ring().withSizeKeepingC
 bool Knob::hitTest (int x, int y)
 {
     const auto p = juce::Point { x, y }.toFloat();
-    return ring().getCentre().getDistanceFrom (p) <= 0.5f * style.diameter || gripAt (p).has_value();
+    return ring().getCentre().getDistanceFrom (p) <= 0.5f * style.diameter || gripAt (p).has_value()
+           || (nameLock != nullptr && nameLock->getBounds().contains (x, y));
+}
+
+juce::Rectangle<float> Knob::nameArea() const { return getLocalBounds().toFloat().withTrimmedTop (link::room + style.diameter + style.gap); }
+
+void Knob::setLocks (Locks& locks)
+{
+    if (! Locks::canLock (getComponentID()))
+        return;
+    nameLock = std::make_unique<NameLock> (locks, juce::StringArray { getComponentID() }, getTitle());
+    addAndMakeVisible (*nameLock);
+    resized();
+}
+
+void Knob::resized()
+{
+    if (nameLock == nullptr)
+        return;
+    const float width = juce::GlyphArrangement::getStringWidth (textFont (style.nameSize, 0.1f), getTitle()) + 10.0f;
+    nameLock->setBounds (nameArea().withSizeKeepingCentre (juce::jmin (width, static_cast<float> (getWidth())), nameArea().getHeight()).expanded (0.0f, 3.0f).getSmallestIntegerContainer());
 }
 
 float Knob::arcRadius (int lfo) const
@@ -120,15 +166,10 @@ void Knob::paint (juce::Graphics& g)
         if (l.to - l.from > 0.002f)
             arcAt (arcRadius (l.lfo), inUse == l.lfo ? link::arcWidthInUse : link::arcWidth, l.from, l.to, c);
     }
-    if (live() >= 0.0f)
-    {
-        const float size = style.valueAlwaysVisible ? 6.0f : 8.0f;   // it must not touch the value
-        const auto mark = centre.getPointOnCircumference (32.5f * unit, startAngle + sweep * live());
-        g.setColour (colour::focus);
-        g.fillEllipse (juce::Rectangle<float> { size, size }.withCentre (mark));
-    }
+    for (const auto& l : reaches (false))
+        drawLight (g, centre.getPointOnCircumference (arcRadius (l.lfo), startAngle + sweep * l.now), l.lfo, style.valueAlwaysVisible ? link::light : link::lightOnMain);
 
-    const auto name = getLocalBounds().toFloat().withTrimmedTop (link::room + style.diameter + style.gap);
+    const auto name = nameArea();
     const auto used = std::find_if (linked.begin(), linked.end(), [&] (const Reach& l) { return inUse == l.lfo; });
     if (used != linked.end())
     {
@@ -139,7 +180,7 @@ void Knob::paint (juce::Graphics& g)
     {
         if (style.valueAlwaysVisible || isInUse())
             drawNumber (g, textFont (style.valueSize));
-        drawText (g, getTitle(), textFont (style.nameSize, 0.1f), colour::ink, name, juce::Justification::centredTop);
+        drawText (g, getTitle(), textFont (style.nameSize, 0.1f), nameLock != nullptr ? nameLock->colour() : colour::ink, name, juce::Justification::centredTop);
     }
     int index = 0;
     for (const auto& l : reaches (false))
@@ -232,14 +273,8 @@ void MixSlider::paint (juce::Graphics& g)
         line (lineHeight (l.lfo), link::arcWidth, 0.0f, 1.0f, link::colourOf (l.lfo).withAlpha (link::restOfArc));
         line (lineHeight (l.lfo), inUse == l.lfo ? link::arcWidthInUse : link::arcWidth, l.from, l.to, link::colourOf (l.lfo));
     }
-    if (live() >= 0.0f)
-    {
-        const juce::Point at { barMargin + live() * travel(), area.getCentreY() };
-        g.setColour (colour::background);
-        g.fillEllipse (juce::Rectangle<float> { 11.0f, 11.0f }.withCentre (at));
-        g.setColour (colour::focus);
-        g.fillEllipse (juce::Rectangle<float> { 8.0f, 8.0f }.withCentre (at));
-    }
+    for (const auto& l : reaches (false))
+        drawLight (g, { barMargin + l.now * travel(), lineHeight (l.lfo) }, l.lfo, link::lightOnMain);
 
     int index = 0;
     for (const auto& l : reaches (false))
@@ -660,39 +695,112 @@ void CornerButton::setLight (float amount)
         repaint();
 }
 
-void CornerButton::paintButton (juce::Graphics& g, bool highlighted, bool)
+namespace
 {
-    const bool on = getToggleState();
-    const juce::Rectangle<float> box { 0.5f * static_cast<float> (getWidth()) - 23.5f, 6.0f, 47.0f, 47.0f };
+// The box of a button like PANIC, with its name below.
+juce::Rectangle<float> drawCornerBox (juce::Graphics& g, const juce::Button& button, bool on, float light, bool highlighted)
+{
+    const juce::Rectangle<float> box { 0.5f * static_cast<float> (button.getWidth()) - 23.5f, 6.0f, 47.0f, 47.0f };
     g.setColour (colour::accentFill.withAlpha (on ? 1.0f : light));
     g.fillRoundedRectangle (box, 9.0f);
     g.setColour (on || light > 0.05f ? colour::accent : highlighted ? colour::muted : colour::strongLine);
     g.drawRoundedRectangle (box.reduced (0.5f), 9.0f, 1.0f);
-    g.setColour (colour::ink);
-    strokeIcon (g, sign, box.withSizeKeepingCentre (24.0f, 24.0f), thickness, juce::PathStrokeType::rounded);
-    drawText (g, getName(), textFont (15.0f, 0.06f), on || highlighted ? colour::ink : colour::muted, getLocalBounds().toFloat().withTop (58.0f).withHeight (20.0f));
-    drawFocus (g, *this, box, 9.0f);
+    drawText (g, button.getName(), textFont (15.0f, 0.06f), on || highlighted ? colour::ink : colour::muted, button.getLocalBounds().toFloat().withTop (58.0f).withHeight (20.0f));
+    drawFocus (g, button, box, 9.0f);
+    return box;
 }
 
-FreezeButton::FreezeButton (juce::RangedAudioParameter& p) : PushButton ("FREEZE", &p) {}
+// Where the dots of each face lie, on three rows of three places.
+constexpr std::array<std::array<bool, 9>, 6> faces { {
+    { 0, 0, 0, 0, 1, 0, 0, 0, 0 },
+    { 0, 0, 1, 0, 0, 0, 1, 0, 0 },
+    { 0, 0, 1, 0, 1, 0, 1, 0, 0 },
+    { 1, 0, 1, 0, 0, 0, 1, 0, 1 },
+    { 1, 0, 1, 0, 1, 0, 1, 0, 1 },
+    { 1, 0, 1, 1, 0, 1, 1, 0, 1 },
+} };
+bool hasDot (int face, std::size_t place) { return faces[static_cast<std::size_t> (face - 1)][place]; }
+}
 
-void FreezeButton::paintButton (juce::Graphics& g, bool highlighted, bool)
+void CornerButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
-    const auto area = getLocalBounds().toFloat();
-    const auto box = area.withWidth (area.getHeight());
-    const bool on = getToggleState();
-    if (on)
-    {
-        g.setColour (colour::accentFill);
-        g.fillRoundedRectangle (box, 9.0f);
-    }
-    g.setColour (on ? colour::accent : brighterWhen (highlighted, colour::strongLine));
-    g.drawRoundedRectangle (box.reduced (0.5f), 9.0f, 1.0f);
+    const auto box = drawCornerBox (g, *this, getToggleState(), light, highlighted);
     g.setColour (colour::ink);
-    strokeIcon (g, "M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 3.5l3 3 3-3M9 20.5l3-3 3 3M2.9 10.6L7 9.5 5.9 5.4M21.1 13.4L17 14.5l1.1 4.1M5.9 18.6L7 14.5l-4.1-1.1M18.1 5.4L17 9.5l4.1 1.1",
-                box.withSizeKeepingCentre (27.0f, 27.0f), 1.5f, juce::PathStrokeType::rounded);
-    drawText (g, getName(), textFont (16.0f, 0.09f), colour::ink, area.withTrimmedLeft (box.getWidth() + 14.0f), juce::Justification::centredLeft);
-    drawFocus (g, *this, box, 9.0f);
+    strokeIcon (g, sign, box.withSizeKeepingCentre (24.0f, 24.0f), thickness, juce::PathStrokeType::rounded);
+}
+
+DieButton::DieButton() : PushButton ("RANDOM")
+{
+    setHelpText ("A new sound on every throw");
+    random.setSeedRandomly();
+    for (std::size_t i = 0; i < dots.size(); ++i)
+        dots[i] = hasDot (value, i) ? 1.0f : 0.0f;
+}
+
+int DieButton::otherFace (int no, int norThis)
+{
+    for (;;)
+        if (const int face = 1 + random.nextInt (6); face != no && face != norThis)
+            return face;
+}
+
+void DieButton::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu())
+        juce::NullCheckedInvocation::invoke (onMenu);
+    else
+        PushButton::mouseDown (e);
+}
+
+void DieButton::clicked()
+{
+    if (left > 0.0f)
+        land();   // an impatient click still gets the sound it asked for before
+    result = otherFace (value, value);
+    value = otherFace (value, result);
+    left = throwSeconds;
+    light = 1.0f;
+    repaint();
+}
+
+void DieButton::land()
+{
+    left = 0.0f;
+    value = result;
+    juce::NullCheckedInvocation::invoke (onLand);
+}
+
+void DieButton::advance (float seconds)
+{
+    if (left > 0.0f)
+    {
+        left -= seconds;
+        if (left <= 0.0f)
+            land();
+    }
+    else if (light > 0.0f)
+        light = juce::jmax (0.0f, light - seconds / 1.2f);
+    else if (std::ranges::all_of (dots, [] (float d) { return d <= 0.0f || d >= 1.0f; }))
+        return;
+    for (std::size_t i = 0; i < dots.size(); ++i)
+    {
+        const float goal = hasDot (value, i) ? 1.0f : 0.0f;
+        dots[i] += (goal - dots[i]) * (1.0f - std::exp (-seconds / 0.07f));
+        if (std::abs (goal - dots[i]) < 0.01f)
+            dots[i] = goal;
+    }
+    repaint();
+}
+
+void DieButton::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto box = drawCornerBox (g, *this, false, light, highlighted || left > 0.0f);
+    for (std::size_t i = 0; i < dots.size(); ++i)
+    {
+        const auto column = static_cast<float> (i % 3) - 1.0f, row = static_cast<float> (i / 3) - 1.0f;
+        g.setColour (colour::ink.withAlpha (dots[i]));
+        g.fillEllipse (juce::Rectangle<float> { 6.4f * dots[i], 6.4f * dots[i] }.withCentre (box.getCentre().translated (9.6f * column, 9.6f * row)));
+    }
 }
 
 ToggleBox::ToggleBox (const juce::String& name, juce::RangedAudioParameter& p) : PushButton (name, &p) {}

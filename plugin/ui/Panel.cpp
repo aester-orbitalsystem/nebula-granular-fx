@@ -32,15 +32,24 @@ juce::Rectangle<float> pictureArea (const juce::Component& panel, bool besideBox
     return { 28.0f, 66.0f, besideBoxes ? 180.0f : static_cast<float> (panel.getWidth()) - 56.0f, 100.0f };
 }
 
-void drawPanel (juce::Graphics& g, const juce::Component& panel)
+void drawPanel (juce::Graphics& g, const juce::Component& panel, juce::Colour title)
 {
     const auto area = panel.getLocalBounds().toFloat();
-    g.setColour (colour::glass);
+    g.setColour (colour::panelGlass);
     g.fillRoundedRectangle (area, panelCorner);
     g.setColour (colour::line);
     g.drawRoundedRectangle (area.reduced (0.5f), panelCorner, 1.0f);
-    drawText (g, panel.getTitle(), panelTitleFont(), colour::ink, { 28.0f, 22.0f, 200.0f, 22.0f }, juce::Justification::centredLeft);
+    drawText (g, panel.getTitle(), panelTitleFont(), title, { 28.0f, 22.0f, 200.0f, 22.0f }, juce::Justification::centredLeft);
 }
+
+LockablePanel::LockablePanel (Locks& locks, const juce::String& title) : titleLock (locks, Locks::ofPanel (title), title)
+{
+    setTitle (title);
+    addAndMakeVisible (titleLock);
+    titleLock.setBounds (22, 18, juce::roundToInt (juce::GlyphArrangement::getStringWidth (panelTitleFont(), title)) + 12, 30);
+}
+
+void LockablePanel::paint (juce::Graphics& g) { drawPanel (g, *this, titleLock.colour()); }
 
 void drawBoxName (juce::Graphics& g, const juce::Component& box)
 {

@@ -82,6 +82,7 @@ if(NEBULA_BUILD_PLUGIN)
     plugin/About.cpp
     plugin/Connections.cpp
     plugin/Interlude.cpp
+    plugin/Locks.cpp
     plugin/NebulaEditor.cpp
     plugin/NebulaGuest.cpp
     plugin/NebulaProcessor.cpp

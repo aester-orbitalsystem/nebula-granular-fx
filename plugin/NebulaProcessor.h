@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GrainEngine.h"
+#include "Locks.h"
 #include "Parameters.h"
 #include "Presets.h"
 #include "UpdateCheck.h"
@@ -70,6 +71,7 @@ public:
     nebula::Interlude& beginInterlude();
     void endInterlude();   // fades it out if it still sounds, which takes a few hundredths of a second
 
+    nebula::Locks locks;                              // what RANDOM leaves alone, saved with the project
     nebula::ui::NebulaOpening nebulaOpening;
     std::atomic<int> windowWidth { 0 };               // saved with the project; 0 = never opened
     std::atomic<int> nebulaMode { 0 };                // a NebulaMode, saved too

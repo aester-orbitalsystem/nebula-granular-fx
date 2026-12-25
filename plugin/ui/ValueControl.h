@@ -84,7 +84,7 @@ protected:
     virtual std::optional<Grip> gripAt (juce::Point<float>) const { return {}; }
     virtual float placeAt (juce::Point<float>) const { return 0.0f; }   // along the control's travel, for an arc
 
-    struct Reach { int lfo; float amount, from, to; };   // from and to are places on the control
+    struct Reach { int lfo; float amount, from, to, now; };   // the last three are places on the control
     std::vector<Reach> reaches (bool withCarried) const;   // LFO 1 first
     int numLinks() const;
     std::optional<int> lfoInUse() const;   // the one whose amount is shown instead of the value
@@ -92,11 +92,12 @@ protected:
     juce::Colour carriedTint() const;      // transparent unless this control can take the LFO being carried
 
 private:
+    float placeWith (float shift) const;   // by an LFO
     std::pair<float, float> reach (int lfo, float amount) const;
     struct Look
     {
         std::array<std::optional<float>, numLfos> amounts;
-        std::array<float, numLfos> depths {};
+        std::array<float, numLfos> depths {}, values {};
         int carried = -1, inUse = -1;
         bool isUnder = false, isAsleep = false;
         float visible = 1.0f;

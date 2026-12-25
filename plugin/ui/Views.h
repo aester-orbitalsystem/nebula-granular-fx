@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Panel.h"
+#include "Presets.h"
 
 namespace nebula::ui
 {
@@ -15,8 +16,9 @@ public:
 
     // The preset is shown in MAIN only. Hints then take the place of the line below its name.
     void showPresets (bool);
-    void setPreset (const juce::String& name, const juce::String& artist, bool changed);
+    void setPreset (const Preset&, bool changed);
     void setSaving (bool);
+    void setGoesBack (bool);   // the left arrow takes back a throw of RANDOM
     void setOpacity (float controls, float logo);
 
     AboutButton about;
@@ -30,7 +32,7 @@ public:
     // One line beside SYNC, or nothing. In MAIN it goes below the preset's name.
     void showHint (const juce::String&);
     const juce::String& shownHint() const { return hint; }
-    bool isShowingOwnHint() const { return about.isOver() || sync.isOver() || main.isOver() || adv.isOver() || fx.isOver(); }
+    bool isShowingOwnHint() const { return about.isOver() || (canGoBack && previous.isOver()) || sync.isOver() || main.isOver() || adv.isOver() || fx.isOver(); }
     juce::Rectangle<float> hintArea() const;   // in ADV and FX
     static juce::Font hintFont() { return textFont (15.0f); }
 
@@ -41,6 +43,7 @@ private:
     NebulaProcessor& processor;
     juce::String hint;
     bool presetsShown = true;
+    bool canGoBack = false;
     float opacity = 1.0f;   // of everything but the logo
 };
 
@@ -73,9 +76,11 @@ public:
     void showModulation (const Modulation&, const MovedTargets&);
     void resized() override;
 
+    DieButton random;
+
 private:
     juce::OwnedArray<Knob> knobs;
-    FreezeButton freeze;
+    CornerButton freeze;
     MixSlider mix;
 };
 

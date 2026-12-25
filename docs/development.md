@@ -66,7 +66,8 @@ The name in the header opens the presets, in place of MAIN's controls. The name 
 
 - Init, at the top, is where a new Nebula starts: every setting at its default. It is a way back from anything.
 - DRUMS, GUITAR, KEYS, VOCALS, PADS and TEXTURES are tags. A click on one shows only the presets that suit that source, in FACTORY and ARTIST, and the arrows in the header stay among them. A second click shows them all again. With the mouse on a preset, a line below the list says what it does.
-- Random, beside Init, draws a new sound at each click, within ranges chosen to stay musical (`plugin/RandomSound.cpp`). IN, OUT, MIX, PITCH, SYNC, MONO LOW, FREEZE, BYPASS and CLEAN LOW never move. The arrow beside it takes back one draw per click, until another preset is loaded.
+- RANDOM, the die in MAIN, draws a new sound at each throw, within ranges chosen to stay musical (`plugin/RandomSound.cpp`). IN, OUT, MIX, PITCH, SYNC, MONO LOW, FREEZE, BYPASS and CLEAN LOW never move. The left arrow in the header takes back one throw per click, until another preset is loaded.
+- A click on the name of a control locks it against RANDOM, and the title of a panel locks all of it (`plugin/Locks`). A locked setting of an algorithm or an effect keeps that one in use, and an LFO on a locked control goes on as it was. A right-click on the die unlocks everything. Locks are saved with the project and belong to no preset.
 - SAVE asks for a name and an artist, and if you like for tags and a line of up to 58 characters, and writes `Documents/ORBITAL SYSTEM/Nebula/Presets/Artist/<artist>/<name>.nebula`. When that preset exists, the button reads REPLACE.
 - SHOW IN FOLDER shows the current preset's file, or the presets folder. To share a preset, send its file. A file received can go anywhere in the presets folder; the list is read again each time it opens.
 - A preset holds every setting of MAIN, ADV and FX except whether FREEZE is pressed, BYPASS and CLEAN LOW. The window's size and the nebula's quality are not part of it.
@@ -244,7 +245,7 @@ A new effect needs its settings in `dsp/fx/FxParams.h`, its place in `dsp/fx/FxC
 Two LFOs each move as many controls as you like. In ADV, drag LFO 1 or LFO 2 from its tab onto a control. Hold it over MAIN, ADV or FX to reach the controls of that view. In FX, a click on the tab opens and closes the LFO's settings. PITCH, IN, OUT, CYCLE, the menus and the settings of the LFOs cannot be moved.
 
 - A numbered dot appears on the control. Drag it up or down to set how far the LFO moves it, from -100 to 100 %. With Shift it is finer. The end of the coloured arc can be pulled too. A double-click removes the link.
-- The arc shows how far the control goes: LFO 1 in pink outside the ring, LFO 2 in blue inside it. The small light dot shows where it is now. The control keeps showing its own value.
+- The arc shows how far the control goes: LFO 1 in pink outside the ring, LFO 2 in blue inside it. A small light on the arc shows where that LFO is now. The control keeps showing its own value.
 - The number of knobs, at the top right of the panel, opens the list of what the LFO moves. Drag a bar sideways to change an amount, or click the cross to remove it. Controls of an algorithm or effect that is not in use are dimmed and kept.
 - A right-click on a control links and unlinks the LFOs, above the menu of the DAW.
 - DEPTH scales everything that the LFO moves, and can be automated. Below zero, it all goes the other way. Two LFOs on one control add up.

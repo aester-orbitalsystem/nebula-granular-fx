@@ -11,6 +11,7 @@ const juce::Identifier versionProperty { "version" };
 const juce::Identifier windowWidthProperty { "windowWidth" };
 const juce::Identifier nebulaModeProperty { "nebulaMode" };
 const juce::Identifier fxPanelProperty { "fxPanel" };
+const juce::Identifier locksProperty { "locks" };
 const juce::Identifier presetProperty { "preset" };
 const juce::Identifier connectionsProperty { "connections" };
 
@@ -328,6 +329,7 @@ void NebulaProcessor::getStateInformation (juce::MemoryBlock& data)
     tree.setProperty (windowWidthProperty, windowWidth.load(), nullptr);
     tree.setProperty (nebulaModeProperty, nebulaMode.load(), nullptr);
     tree.setProperty (fxPanelProperty, fxPanel.load(), nullptr);
+    tree.setProperty (locksProperty, locks.all().joinIntoString (" "), nullptr);
     tree.setProperty (connectionsProperty, juce::JSON::toString (connections.read().toVar(), true), nullptr);
     const auto current = preset();
     tree.setProperty (presetProperty, current.name.isEmpty() ? juce::String {} : current.toJson(), nullptr);
@@ -343,6 +345,7 @@ void NebulaProcessor::setStateInformation (const void* data, int size)
             windowWidth = xml->getIntAttribute (windowWidthProperty, windowWidth);
             nebulaMode = juce::jlimit (0, 2, xml->getIntAttribute (nebulaModeProperty, nebulaMode));
             fxPanel = xml->getIntAttribute (fxPanelProperty, fxPanel);
+            locks.set (juce::StringArray::fromTokens (xml->getStringAttribute (locksProperty), false));
             {
                 auto restored = nebula::Preset::fromJson (xml->getStringAttribute (presetProperty)).value_or (nebula::Preset {});
                 const juce::ScopedLock lock { presetLock };

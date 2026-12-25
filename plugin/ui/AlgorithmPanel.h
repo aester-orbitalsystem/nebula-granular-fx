@@ -7,7 +7,7 @@ namespace nebula::ui
 {
 
 // The ORBITAL algorithm in use and its settings.
-class AlgorithmPanel final : public juce::Component
+class AlgorithmPanel final : public LockablePanel
 {
 public:
     AlgorithmPanel (NebulaProcessor&, const Reading&);

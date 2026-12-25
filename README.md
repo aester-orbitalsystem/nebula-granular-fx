@@ -1,4 +1,4 @@
-# Nebula Granular FX (ALPHA 3 README)
+# Nebula Granular FX (ALPHA 4 README)
 
 **A free, open-source granular effect plugin (VST®3) for Windows, by ORBITAL SYSTEM.** Nebula takes the live sound of a track, breaks it into grains and rebuilds it as clouds, echoes, tides and halos. It is an effect: it does not play notes or samples of its own.
 
@@ -6,14 +6,15 @@
 
 ## What it does
 
-- **MAIN**: SIZE, DENSITY, POSITION, TEXTURE, PITCH, FREEZE and MIX.
-- **ADV**: grain shape, reversed grains, memory, stretch, stereo image, levels and two LFOs that you drag onto the controls they move.
+- **MAIN**: SIZE, DENSITY, POSITION, TEXTURE, PITCH, FREEZE and MIX, with PANIC to silence everything and BYPASS to compare.
+- **ADV**: grain shape, reversed grains, memory, stretch, levels, and a stereo image that can leave your lows untouched (CLEAN LOW).
+- **Two LFOs** that you drag onto the controls they move: 21 shapes to bend, and three living ones that do not repeat every cycle.
 - **Five ORBITAL algorithms**: DRIFT, ORBIT, HALO, TIDE and AFTERIMAGE.
 - **FX**: six effects after the grains. RECAST, SIFT, SMEAR, AURORA, COMB and SINK.
 - **SYNC**: grains, movements and LFOs lock to the tempo and the bar.
 - **FREEZE**: holds an instant, or loops from a beat to four bars, starting right away or on the beat.
 - **A nebula drawn live** from the sound and the grains themselves.
-- **55 presets**, and a folder for your own.
+- **55 presets** with tags that find what suits your sound, and a folder for your own.
 
 ![Nebula's MAIN view](docs/images/main.png)
 

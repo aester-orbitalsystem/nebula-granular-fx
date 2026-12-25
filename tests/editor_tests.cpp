@@ -1666,10 +1666,10 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
         }
     };
     check (adv);
-    CHECK (count == 66);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 24 for the LFOs and their list, 5 for SPATIAL
+    CHECK (count == 66 + 41);   // 6 for the grain, 9 for POSITION, 22 for the algorithms, 24 for the LFOs and their list, 5 for SPATIAL, and the names that lock
     count = 0;
     check (*w.control ("siftTilt").getParentComponent()->getParentComponent());
-    CHECK (count == 53);   // 23 for the effects, a panel and a switch for each of the 3 that can wait, 24 for the LFOs
+    CHECK (count == 53 + 20);   // 23 for the effects, a panel and a switch for each of the 3 that can wait, 24 for the LFOs, and the names that lock
     count = 0;
     check (*w.control ("inLevel").getParentComponent());
     CHECK (count == 2);
@@ -1690,12 +1690,13 @@ TEST_CASE ("everything in ADV says what it does, on one line beside SYNC")
     w.editor->showModulation();
     CHECK_MESSAGE (fits (w.control ("lfo2Target").getHelpText()), w.control ("lfo2Target").getHelpText().toStdString());
     links.say ({}, 0.0f);
-    // The name below a ring counts as the ring, and a hidden control does not count.
-    auto& size = *w.control ("shape").getParentComponent()->getChildComponent (1);
-    const auto name = size.getBounds().getCentre().withY (size.getBottom() - 8);
-    CHECK_FALSE (size.hitTest (size.getWidth() / 2, size.getHeight() - 8));
-    CHECK (NebulaEditor::controlAt (*size.getParentComponent(), name) == &size);
-    CHECK (NebulaEditor::controlAt (*size.getParentComponent(), { 40, 30 }) == nullptr);
+    // The name below a ring locks it, or counts as the ring where nothing can be locked. A hidden control does not count.
+    auto& size = w.control ("size");
+    CHECK (size.getComponentAt (size.getWidth() / 2, size.getHeight() - 8) == &w.control ("lock:size"));
+    auto& monoLow = w.control ("monoLow");
+    CHECK_FALSE (monoLow.hitTest (monoLow.getWidth() / 2, monoLow.getHeight() - 8));
+    CHECK (NebulaEditor::controlAt (*monoLow.getParentComponent(), monoLow.getBounds().getCentre().withY (monoLow.getBottom() - 8)) == &monoLow);
+    CHECK (NebulaEditor::controlAt (*size.getParentComponent(), { 300, 60 }) == nullptr);
     auto& hidden = w.control ("haloGlow");
     CHECK (NebulaEditor::controlAt (*hidden.getParentComponent(), hidden.getBounds().getCentre()) != &hidden);
 

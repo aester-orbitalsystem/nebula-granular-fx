@@ -10,7 +10,7 @@ namespace nebula::ui
 
 // Both LFOs, one at a time: its light, and under it its settings, the bank of shapes or the list of targets. In FX it
 // is wide, with the light on the right.
-class ModulationPanel final : public juce::Component
+class ModulationPanel final : public LockablePanel
 {
 public:
     ModulationPanel (NebulaProcessor&, LfoLinks&, bool isWide = false);

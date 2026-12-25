@@ -238,6 +238,8 @@ TEST_CASE ("the picture receives what each algorithm does, after modulation and 
     CHECK (now.resonance == 2.0f);
     CHECK (now.orbitCycle > 0.0f);
     CHECK (now.lfoCycles[0] == doctest::Approx (1024.0 / rate * 2.0 / 16.0).epsilon (0.01));
+    CHECK (now.lfoValues[0] == doctest::Approx (1.0f));   // a square starts at the top
+    CHECK (now.lfoValues[1] == 0.0f);
 
     p.algorithm = Algorithm::halo;
     engine.setParams (p);

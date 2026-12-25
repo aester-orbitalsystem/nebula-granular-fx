@@ -12,6 +12,10 @@ struct Draw
 {
     juce::Random& random;
     juce::NamedValueSet& values;
+    const Preset& now;
+    const Locks& locks;
+
+    juce::String current (const juce::String& name) const { return now.values[name].toString(); }
 
     bool chance (double part) { return random.nextDouble() < part; }
     double between (double low, double high) { return low + (high - low) * random.nextDouble(); }
@@ -36,7 +40,11 @@ void drawGrains (Draw& d, Targets& targets)
     d.choose ("rangeNote", { "1/16", "1/8" });
     d.set ("position", d.even (20.0, 700.0));
     // A long grain that starts often is much louder than a short one that starts seldom, so the two go together.
-    const juce::String size = d.oneOf ({ "1/16", "1/8", "1/8D", "1/4" });
+    const bool keepsDensity = d.locks.has ("density"), isDense = d.current ("densityNote") == "1/32";
+    const juce::String size = d.locks.has ("size") ? d.current ("sizeNote")
+                              : ! keepsDensity     ? d.oneOf ({ "1/16", "1/8", "1/8D", "1/4" })
+                              : isDense            ? d.oneOf ({ "1/16", "1/8", "1/8D" })
+                                                   : d.oneOf ({ "1/8", "1/8D", "1/4" });
     d.values.set ("sizeNote", size);
     if (size == "1/16")
         d.choose ("densityNote", { "1/32" });
@@ -60,9 +68,23 @@ void drawGrains (Draw& d, Targets& targets)
     targets.insert (targets.end(), { ModTarget::position, ModTarget::range, ModTarget::shape, ModTarget::spread });
 }
 
+// What can be locked of an algorithm or an effect, by the start of the names of its settings.
+juce::StringArray settingsOf (const juce::String& algorithmOrEffect)
+{
+    const auto prefix = algorithmOrEffect == "Afterimage" ? juce::String { "after" } : algorithmOrEffect.toLowerCase();
+    juce::StringArray ids;
+    if (algorithmOrEffect != "Off")
+        for (const auto& id : Locks::everything())
+            if (id.startsWith (prefix))
+                ids.add (id);
+    return ids;
+}
+
 void drawAlgorithm (Draw& d, Targets& targets)
 {
-    const juce::String algorithm = d.oneOf ({ "Off", "Drift", "Orbit", "Halo", "Tide", "Afterimage" });
+    const auto before = d.current ("algorithm");
+    const bool isKept = d.locks.has ("algorithm") || std::ranges::any_of (settingsOf (before), [&] (const auto& id) { return d.locks.has (id); });
+    const juce::String algorithm = isKept ? before : juce::String { d.oneOf ({ "Off", "Drift", "Orbit", "Halo", "Tide", "Afterimage" }) };
     d.values.set ("algorithm", algorithm);
     if (algorithm != "Afterimage" && d.chance (0.3))   // the images already keep the past, and both together pile up
         d.set ("memory", d.between (15.0, 40.0));
@@ -117,59 +139,76 @@ void drawAlgorithm (Draw& d, Targets& targets)
     }
 }
 
+void drawEffect (Draw& d, const juce::String& effect, Targets& targets)
+{
+    d.turnOn ((effect + "On").toRawUTF8());
+    if (effect == "sift")
+    {
+        d.set ("siftAmount", d.between (35.0, 65.0));
+        d.set ("siftTilt", d.between (-30.0, 45.0));
+        d.choose ("siftSize", { "512", "1024", "2048" });
+        targets.insert (targets.end(), { ModTarget::siftTilt, ModTarget::siftAmount });
+    }
+    else if (effect == "smear")
+    {
+        d.set ("smearAmount", d.between (35.0, 85.0));
+        d.set ("smearLength", d.even (400.0, 3000.0));
+        d.choose ("smearLengthNote", { "1/4", "1/2", "1 BAR" });
+        targets.push_back (ModTarget::smearAmount);
+    }
+    else if (effect == "aurora")
+    {
+        d.set ("auroraWidth", d.between (45.0, 100.0));
+        d.set ("auroraRate", d.between (10.0, 60.0));
+        targets.insert (targets.end(), { ModTarget::auroraWidth, ModTarget::auroraRate });
+    }
+    else if (effect == "recast")
+    {
+        d.choose ("recastMatter", { "SINE", "ORGAN", "SAW" });
+        d.set ("recastAmount", d.between (40.0, 90.0));
+        d.set ("recastNotes", 4 + d.random.nextInt (4));
+        d.set ("recastBright", d.between (30.0, 60.0));
+        targets.insert (targets.end(), { ModTarget::recastBright, ModTarget::recastAmount });
+    }
+    else if (effect == "comb")
+    {
+        d.set ("combFreq", d.even (55.0, 330.0));
+        d.set ("combRing", d.even (80.0, 700.0));
+        d.choose ("combRingNote", { "1/16", "1/8", "1/4" });
+        d.set ("combAmount", d.between (15.0, 30.0));
+        targets.push_back (ModTarget::combRing);
+    }
+    else
+    {
+        d.choose ("sinkCycle", { "2 BARS", "4 BARS", "8 BARS" });
+        d.set ("sinkDepth", d.between (0.5, 3.0));
+        d.set ("sinkTail", d.even (800.0, 6000.0));
+        d.choose ("sinkTailNote", { "1/2", "1 BAR", "2 BARS" });
+    }
+}
+
 // None, one or two effects. The two that change the notes the most, COMB and SINK, come less often and stay gentle.
 void drawEffects (Draw& d, Targets& targets)
 {
     std::vector<juce::String> effects { "sift", "sift", "smear", "smear", "aurora", "aurora", "recast", "recast", "comb", "sink" };
+    const auto leaveOut = [&] (const juce::String& effect) { effects.erase (std::remove (effects.begin(), effects.end(), effect), effects.end()); };
     const double count = d.random.nextDouble();
-    for (int left = count < 0.3 ? 0 : count < 0.7 ? 1 : 2; left > 0; --left)
+    int left = count < 0.3 ? 0 : count < 0.7 ? 1 : 2;
+    // One that has a lock stays on, or off.
+    for (const auto* effect : { "sift", "smear", "aurora", "recast", "comb", "sink" })
+        if (std::ranges::any_of (settingsOf (effect), [&] (const auto& id) { return d.locks.has (id); }))
+        {
+            leaveOut (effect);
+            if (! static_cast<bool> (d.now.values[juce::String (effect) + "On"]))
+                continue;
+            drawEffect (d, effect, targets);
+            --left;
+        }
+    for (; left > 0 && ! effects.empty(); --left)
     {
         const auto effect = effects[static_cast<std::size_t> (d.random.nextInt (static_cast<int> (effects.size())))];
-        effects.erase (std::remove (effects.begin(), effects.end(), effect), effects.end());
-        d.turnOn ((effect + "On").toRawUTF8());
-        if (effect == "sift")
-        {
-            d.set ("siftAmount", d.between (35.0, 65.0));
-            d.set ("siftTilt", d.between (-30.0, 45.0));
-            d.choose ("siftSize", { "512", "1024", "2048" });
-            targets.insert (targets.end(), { ModTarget::siftTilt, ModTarget::siftAmount });
-        }
-        else if (effect == "smear")
-        {
-            d.set ("smearAmount", d.between (35.0, 85.0));
-            d.set ("smearLength", d.even (400.0, 3000.0));
-            d.choose ("smearLengthNote", { "1/4", "1/2", "1 BAR" });
-            targets.push_back (ModTarget::smearAmount);
-        }
-        else if (effect == "aurora")
-        {
-            d.set ("auroraWidth", d.between (45.0, 100.0));
-            d.set ("auroraRate", d.between (10.0, 60.0));
-            targets.insert (targets.end(), { ModTarget::auroraWidth, ModTarget::auroraRate });
-        }
-        else if (effect == "recast")
-        {
-            d.choose ("recastMatter", { "SINE", "ORGAN", "SAW" });
-            d.set ("recastAmount", d.between (40.0, 90.0));
-            d.set ("recastNotes", 4 + d.random.nextInt (4));
-            d.set ("recastBright", d.between (30.0, 60.0));
-            targets.insert (targets.end(), { ModTarget::recastBright, ModTarget::recastAmount });
-        }
-        else if (effect == "comb")
-        {
-            d.set ("combFreq", d.even (55.0, 330.0));
-            d.set ("combRing", d.even (80.0, 700.0));
-            d.choose ("combRingNote", { "1/16", "1/8", "1/4" });
-            d.set ("combAmount", d.between (15.0, 30.0));
-            targets.push_back (ModTarget::combRing);
-        }
-        else
-        {
-            d.choose ("sinkCycle", { "2 BARS", "4 BARS", "8 BARS" });
-            d.set ("sinkDepth", d.between (0.5, 3.0));
-            d.set ("sinkTail", d.even (800.0, 6000.0));
-            d.choose ("sinkTailNote", { "1/2", "1 BAR", "2 BARS" });
-        }
+        leaveOut (effect);
+        drawEffect (d, effect, targets);
     }
 }
 
@@ -195,20 +234,54 @@ LfoAmounts drawMovement (Draw& d, Targets targets)
     }
     return amounts;
 }
+
+// Puts back what is locked.
+void keepLocked (Preset& sound, const Preset& now, const Locks& locks)
+{
+    const auto keep = [&] (const juce::Identifier& id) { if (const auto* value = now.values.getVarPointer (id)) sound.values.set (id, *value); };
+    // An effect with every setting locked keeps its lists too.
+    juce::StringArray whole;
+    for (const auto* effect : { "sift", "smear", "aurora", "recast", "comb", "sink" })
+        if (locks.hasAll (settingsOf (effect)))
+            whole.add (effect);
+    const auto before = now.connections.value_or (LfoAmounts {});
+    const bool keepsMovement = locks.has (Locks::movement);
+    std::array<bool, numLfos> keepsLfo {};
+    if (keepsMovement)
+        sound.connections = before;
+    for (int lfo = 0; lfo < numLfos; ++lfo)
+        for (std::size_t t = 1; t < numModTargets; ++t)
+            if (const auto target = static_cast<ModTarget> (t); before.get (lfo, target).has_value() && locks.has (parameterOf (target)))
+            {
+                keepsLfo[static_cast<std::size_t> (lfo)] = true;
+                sound.connections->set (lfo, target, before.get (lfo, target));
+            }
+    for (const auto& value : now.values)
+    {
+        const auto name = value.name.toString();
+        const auto setting = name.endsWith ("Note") ? name.dropLastCharacters (4) : name;
+        if (locks.has (setting) || std::ranges::any_of (whole, [&] (const auto& effect) { return name.startsWith (effect); }))
+            keep (value.name);
+        for (int lfo = 0; lfo < numLfos; ++lfo)
+            if (name.startsWith ("lfo" + juce::String (lfo + 1)) && (keepsLfo[static_cast<std::size_t> (lfo)] || (keepsMovement && ! (Locks::canLock (setting) && sound.values.contains (value.name)))))
+                keep (value.name);
+    }
+    for (const auto* name : kept)
+        keep (name);
+}
 }
 
-Preset randomSound (const Preset& now, juce::Random& random)
+Preset randomSound (const Preset& now, const Locks& locks, juce::Random& random)
 {
     Preset sound { .name = randomName, .artist = {}, .group = {}, .values = {}, .file = {} };
-    Draw draw { random, sound.values };
+    Draw draw { random, sound.values, now, locks };
     Targets targets;
     drawGrains (draw, targets);
     drawAlgorithm (draw, targets);
     drawEffects (draw, targets);
+    std::erase_if (targets, [&] (ModTarget t) { return locks.has (parameterOf (t)); });
     sound.connections = drawMovement (draw, targets);
-    for (const auto* name : kept)
-        if (const auto* value = now.values.getVarPointer (name))
-            sound.values.set (name, *value);
+    keepLocked (sound, now, locks);
     return sound;
 }
 

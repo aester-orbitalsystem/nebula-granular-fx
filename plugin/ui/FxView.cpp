@@ -56,7 +56,7 @@ void Effect::placeKnobs (float left, float cell)
 }
 
 SpectralPanel::SpectralPanel (NebulaProcessor& p)
-    : size ("FFT", p.parameter (id::siftSize)),
+    : LockablePanel (p.locks, "SPECTRAL"), size ("FFT", p.parameter (id::siftSize)),
       siftAmount ("AMOUNT", p.parameter (id::siftAmount), inPercent, panelKnob),
       siftTilt ("TILT", p.parameter (id::siftTilt), inSignedPercent, centred (panelKnob)),
       smearAmount ("AMOUNT", p.parameter (id::smearAmount), inPercent, panelKnob),
@@ -67,7 +67,6 @@ SpectralPanel::SpectralPanel (NebulaProcessor& p)
       smear (*this, "SMEAR", p.parameter (id::smearOn), { &smearAmount, &smearLength }, false),
       aurora (*this, "AURORA", p.parameter (id::auroraOn), { &auroraWidth, &auroraRate }, false)
 {
-    setTitle ("SPECTRAL");
     smearLength.setSyncedParameter (p.parameter (id::smearLengthNote));
     siftAmount.setModTarget (ModTarget::siftAmount);
     siftTilt.setModTarget (ModTarget::siftTilt);
@@ -120,7 +119,7 @@ void SpectralPanel::advance (const FxNow& now, float seconds)
 
 void SpectralPanel::paint (juce::Graphics& g)
 {
-    drawPanel (g, *this);
+    LockablePanel::paint (g);
     drawBoxName (g, size);
     g.setColour (colour::line);
     for (const int group : { 1, 2 })

@@ -6,7 +6,7 @@ namespace nebula::ui
 {
 
 AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, const Reading& reading)
-    : type ("TYPE", p.parameter (id::algorithm)),
+    : LockablePanel (p.locks, "ALGORITHM"), type ("TYPE", p.parameter (id::algorithm)),
       reverse ("REVERSE", p.parameter (id::driftReverse)),
       reach ("REACH", p.parameter (id::driftReach), inMs, panelKnob),
       rate ("RATE", p.parameter (id::driftRate), inHz, panelKnob),
@@ -30,7 +30,6 @@ AlgorithmPanel::AlgorithmPanel (NebulaProcessor& p, const Reading& reading)
       blur ("BLUR", p.parameter (id::afterBlur), inPercent, panelKnob),
       picture (reading, { reach, wander, radius, glow, diffuse, bloom, tint, flow, swell, waves, expose })
 {
-    setTitle ("ALGORITHM");
     reach.setSyncedParameter (p.parameter (id::driftReachNote));
     rate.setSyncedParameter (p.parameter (id::driftRateNote));
     orbitRate.setSyncedParameter (p.parameter (id::orbitRateNote));
@@ -121,7 +120,7 @@ void AlgorithmPanel::resized()
 
 void AlgorithmPanel::paint (juce::Graphics& g)
 {
-    drawPanel (g, *this);
+    LockablePanel::paint (g);
     if (chosen() == Algorithm::orbit)
     {
         drawBoxName (g, resonance);

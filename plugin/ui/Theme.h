@@ -14,6 +14,7 @@ namespace colour
 {
 inline const juce::Colour background { 0xff0b0812 };
 inline const juce::Colour panel { 0xff130e1e };
+inline const juce::Colour panelGlass { juce::Colour { 0xff0c0913 }.withAlpha (0.72f) };   // the panels of ADV and FX, darker
 inline const juce::Colour glass { panel.withAlpha (0.45f) };   // over the blurred nebula
 inline const juce::Colour field { 0xff140f20 };
 inline const juce::Colour ink { 0xffece7f6 };

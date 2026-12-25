@@ -762,7 +762,7 @@ TEST_CASE ("a random sound names real settings with values they accept, and leav
     {
         CAPTURE (seed);
         juce::Random random { static_cast<juce::int64> (static_cast<juce::uint64> (seed + 1) * 0x5deece66d1234567u) };
-        const auto sound = nebula::randomSound (p.capturePreset ({}, {}), random);
+        const auto sound = nebula::randomSound (p.capturePreset ({}, {}), p.locks, random);
         p.loadPreset (sound);
         for (const auto& value : sound.values)
         {
@@ -786,13 +786,123 @@ TEST_CASE ("a random sound names real settings with values they accept, and leav
     }
 }
 
-TEST_CASE ("RANDOM draws a sound, and each draw can be taken back")
+TEST_CASE ("a random sound leaves alone what is locked, and what it needs to be heard")
+{
+    NebulaProcessor p;
+    const auto sizeTarget = nebula::ModTarget::size, glowTarget = nebula::ModTarget::glow;
+    set (p, nebula::id::size, "333");
+    set (p, nebula::id::sizeNote, "1/2");
+    set (p, nebula::id::algorithm, "Halo");
+    set (p, nebula::id::haloGlow, "91");
+    p.parameter (nebula::id::combOn).setValueNotifyingHost (1.0f);
+    set (p, nebula::id::combFreq, "777");
+    p.parameter (nebula::id::sinkOn).setValueNotifyingHost (0.0f);
+    set (p, nebula::id::lfo (2, "Rate"), "3.21");
+    p.setLfoAmount (1, sizeTarget, 0.42f);
+    p.setLfoAmount (0, glowTarget, 0.17f);
+    p.locks.toggle ({ "size", "haloGlow", "combFreq", "sinkDepth", "mix" });
+    p.locks.set (p.locks.all());   // as from a project: MIX cannot be locked
+    CHECK_FALSE (p.locks.has ("mix"));
+    const auto start = p.capturePreset ({}, {});
+    std::set<juce::String> densities, diffuses, rings;
+    for (int seed = 0; seed < 100; ++seed)
+    {
+        CAPTURE (seed);
+        juce::Random random { static_cast<juce::int64> (static_cast<juce::uint64> (seed + 1) * 0x5deece66d1234567u) };
+        p.loadPreset (nebula::randomSound (p.capturePreset ({}, {}), p.locks, random));
+        for (const char* id : { "size", "sizeNote", "algorithm", "haloGlow", "combOn", "combFreq", "sinkOn", "sinkDepth", "lfo2Rate" })
+        {
+            CAPTURE (id);
+            CHECK (nebula::presetValue (p.parameter ({ id, 1 })).toString() == start.values[id].toString());
+        }
+        CHECK (p.lfoAmounts().get (1, sizeTarget).value_or (0.0f) == doctest::Approx (0.42f));
+        CHECK_FALSE (p.lfoAmounts().get (0, sizeTarget).has_value());
+        CHECK (p.lfoAmounts().get (0, glowTarget).value_or (0.0f) == doctest::Approx (0.17f));
+        densities.insert (shown (p, nebula::id::density));
+        diffuses.insert (shown (p, nebula::id::haloDiffuse));
+        rings.insert (shown (p, nebula::id::combRing));
+    }
+    CHECK (densities.size() > 20);
+    CHECK (diffuses.size() > 20);
+    CHECK (rings.size() > 20);
+
+    // Everything locked: only TEXTURE, which has no panel, still moves.
+    for (const char* title : { "GRAIN ENGINE", "POSITION", "SPATIAL", "ALGORITHM", "MODULATION", "SPECTRAL" })
+        if (! p.locks.hasAll (nebula::Locks::ofPanel (title)))
+            p.locks.toggle (nebula::Locks::ofPanel (title));
+    p.locks.toggle ({ "recastAmount", "recastNotes", "recastBright" });
+    p.locks.toggle ({ "combFreq", "combRing", "combAmount" });
+    p.locks.toggle ({ "sinkDepth", "sinkTail" });
+    const auto before = p.capturePreset ({}, {});
+    for (int i = 0; i < 30; ++i)
+        p.loadPreset (nebula::randomSound (p.capturePreset ({}, {}), p.locks, juce::Random::getSystemRandom()));
+    for (const auto& value : before.values)
+        if (value.name.toString() != "texture")
+        {
+            CAPTURE (value.name.toString().toStdString());
+            CHECK (nebula::presetValue (p.parameter ({ value.name.toString(), 1 })).toString() == value.value.toString());
+        }
+    CHECK (p.lfoAmounts().isCloseTo (*before.connections));
+
+    // Locks go with the project, and no preset changes them.
+    juce::MemoryBlock data;
+    p.getStateInformation (data);
+    NebulaProcessor again;
+    again.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
+    CHECK (again.locks.all() == p.locks.all());
+    again.loadPreset (nebula::initPreset());
+    CHECK (again.locks.all() == p.locks.all());
+}
+
+TEST_CASE ("a click on the name of a setting or of a panel locks it")
+{
+    using nebula::ui::NameLock;
+    PresetWindow w;
+    CHECK (PresetWindow::search (w.editor, "lock:mix") == nullptr);
+    CHECK (PresetWindow::search (w.editor, "lock:pitch") == nullptr);
+    CHECK (PresetWindow::search (w.editor, "lock:monoLow") == nullptr);
+    for (const auto& id : nebula::Locks::everything())   // every other knob has one
+        if (dynamic_cast<nebula::ui::Knob*> (PresetWindow::search (w.editor, id)) != nullptr)
+            CHECK (PresetWindow::search (w.editor, "lock:" + id) != nullptr);
+    auto& size = w.get<NameLock> ("lock:size");
+    auto& knob = w.get<nebula::ui::Knob> ("size");
+    CHECK (size.getHelpText() == "Click to lock");
+    // The name takes the click, and the ring still belongs to the knob.
+    CHECK (knob.getComponentAt (size.getBounds().getCentre()) == &size);
+    CHECK (knob.getComponentAt (knob.getWidth() / 2, 60) == &knob);
+    w.click ("lock:size");
+    CHECK (size.isLocked());
+    CHECK (size.getHelpText() == "Locked, click to unlock");
+    set (w.processor, nebula::id::size, "333");
+    auto& die = w.get<nebula::ui::DieButton> ("random");
+    w.editor.showLocks();
+    CHECK (die.getHelpText() == "A new sound, except what is locked");
+    for (int i = 0; i < 5; ++i)
+    {
+        die.clicked();
+        die.advance (nebula::ui::DieButton::throwSeconds);
+        CHECK (shown (w.processor, nebula::id::size) == "333");
+    }
+
+    // A title adds what is not locked yet, then frees it all.
+    w.click ("lock:GRAIN ENGINE");
+    CHECK (w.get<NameLock> ("lock:GRAIN ENGINE").isLocked());
+    CHECK (w.processor.locks.has ("jitter"));
+    CHECK (w.processor.locks.has ("size"));
+    w.click ("lock:GRAIN ENGINE");
+    CHECK (w.processor.locks.isEmpty());
+    w.editor.showLocks();
+    CHECK (die.getHelpText() == "A new sound on every throw");
+}
+
+TEST_CASE ("RANDOM throws its die, then draws a sound, and the left arrow takes back each throw")
 {
     PresetWindow w;
     w.click ("presets");
+    CHECK (PresetWindow::search (w.editor, "preset:Random") == nullptr);
     w.click ("preset:Three Moons");
+    w.click ("presets");
     set (w.processor, nebula::id::size, "333");
-    CHECK_FALSE (w.isVisible ("undoRandom"));
     const auto values = [&]
     {
         std::vector<float> all;
@@ -809,22 +919,45 @@ TEST_CASE ("RANDOM draws a sound, and each draw can be taken back")
         return true;
     };
     const auto start = values();
-    w.click ("preset:Random");
+    auto& die = w.get<nebula::ui::DieButton> ("random");
+    const auto throwDie = [&]
+    {
+        const int before = die.face();
+        die.clicked();
+        CHECK (die.face() != before);
+        const auto sound = values();
+        die.advance (0.5f * nebula::ui::DieButton::throwSeconds);
+        CHECK (isAt (sound));   // not before the die has settled
+        die.advance (nebula::ui::DieButton::throwSeconds);
+        CHECK (die.face() != before);
+    };
+    throwDie();
     const auto first = values();
     CHECK_FALSE (isAt (start));
     CHECK (w.processor.preset().name == "Random");
-    CHECK (w.isVisible ("undoRandom"));
-    w.click ("preset:Random");
+    throwDie();
     CHECK_FALSE (isAt (first));
-    w.click ("undoRandom");
+    w.click ("previous preset");
     CHECK (isAt (first));
-    w.click ("undoRandom");
+    w.click ("previous preset");
     CHECK (isAt (start));
     CHECK (w.processor.preset().name == "Three Moons");
     CHECK (w.processor.differsFrom (w.processor.preset()));   // its SIZE was moved before the draw
-    CHECK_FALSE (w.isVisible ("undoRandom"));
 
-    w.click ("preset:Random");
-    w.click ("preset:Three Moons");   // another preset ends it
-    CHECK_FALSE (w.isVisible ("undoRandom"));
+    // A second click during a throw gives the first sound at once, and then its own.
+    die.clicked();
+    die.clicked();
+    CHECK_FALSE (isAt (start));
+    die.advance (nebula::ui::DieButton::throwSeconds);
+    w.click ("previous preset");
+    w.click ("previous preset");
+    CHECK (isAt (start));
+
+    // After another preset, the arrow steps through the presets as usual.
+    throwDie();
+    w.click ("presets");
+    w.click ("preset:Three Moons");
+    w.click ("previous preset");
+    CHECK (w.processor.preset().name != "Random");
+    CHECK (w.processor.preset().name != "Three Moons");
 }

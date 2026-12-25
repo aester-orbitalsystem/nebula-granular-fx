@@ -383,6 +383,55 @@ TEST_CASE ("RECAST: RETUNE is the time a voice takes to glide to its next note, 
     CHECK (end[0] == doctest::Approx (71.0).epsilon (0.001));
 }
 
+TEST_CASE ("RECAST: with a scale, a held note keeps its voice when others come and go beside it")
+{
+    // In how many moments a note of the chord has no voice.
+    const auto missing = [] (const std::vector<double>& chord, const std::vector<double>& passing)
+    {
+        Mono x (4 * 48000);
+        const auto play = [&] (double pitch, double from, double to)
+        {
+            const double hz = 440.0 * std::exp2 ((pitch - 69.0) / 12.0);
+            for (auto i = static_cast<std::size_t> (from * rate); i < x.size() && static_cast<double> (i) < to * rate; ++i)
+            {
+                const double t = static_cast<double> (i) / rate, edge = std::min ({ 1.0, (t - from) / 0.005, (to - t) / 0.02 });
+                for (int n = 1; n < 6; ++n)
+                    x[i] += static_cast<float> (0.1 * edge / n * std::sin (2.0 * std::numbers::pi * n * hz * t + n * pitch));
+            }
+        };
+        for (const double pitch : chord)
+            play (pitch, 0.0, 10.0);
+        for (std::size_t i = 0; i < passing.size(); ++i)
+            play (passing[i], 1.2 + 0.4 * static_cast<double> (i), 1.4 + 0.4 * static_cast<double> (i));
+        auto v = inScale (Scale::all, 0, 200.0f, Matter::sine);
+        v.recast.notes = 8;
+        int count = 0;
+        for (const auto& moment : notesOf (x, v))
+            for (const double pitch : chord)
+                count += std::any_of (moment.begin(), moment.end(), [&] (float p) { return std::abs (p - static_cast<float> (pitch)) < 0.1f; }) ? 0 : 1;
+        return count;
+    };
+    int count = 0;
+    for (const double low : { 50.0, 57.0, 62.0, 66.0 })
+        count += missing ({ low, low + 4.0, low + 7.0 }, { low + 9.0, low + 2.0, low - 2.0, low + 12.0, low + 5.0, low + 9.0 });
+    CHECK (count < 700);   // of about 36000. More than 2700 when a masked note lends its voice
+}
+
+TEST_CASE ("RECAST: with a scale, a pitch that slides takes its voice along")
+{
+    for (const double from : { 48.0, 60.0, 72.0 })
+    {
+        CAPTURE (from);
+        std::vector<double> slide (400, from);
+        for (int i = 0; i < 400; ++i)
+            slide.push_back (from + 3.0 * i / 400.0);
+        std::size_t most = 0;
+        for (const auto& moment : notesOf (melody (slide, 0.005), inScale (Scale::all, 0, 40.0f)))
+            most = std::max (most, moment.size());
+        CHECK (most == 1);
+    }
+}
+
 TEST_CASE ("RECAST: without a scale, KEY and RETUNE change nothing")
 {
     const auto x = melody ({ 57.3, 62.0, 64.4 }, 0.6);

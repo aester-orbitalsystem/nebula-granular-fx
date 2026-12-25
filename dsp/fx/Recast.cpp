@@ -28,6 +28,8 @@ constexpr double habit = 0.24 / 9;                   // semitones a pitch leans 
 constexpr int furthestPass = 5;                      // semitones a voice may glide to its next note
 constexpr float leastPassed = 0.1f;                  // how loud it must still be, of the next note
 constexpr float endingShare = 0.5f;                  // a note that has fallen this far, of its loudest lately, makes way
+constexpr float stillShare = 0.35f, faintPartial = 0.02f;   // of a partial's power lately, for a note that is only masked. Of the strongest partial, to count
+constexpr double sameTone = 0.6;                     // semitones
 constexpr float quietestVoice = 1.0e-4f;             // of the loudest frequency
 
 constexpr double levelSeconds = 1100.0 / 44100.0;    // window that the rhythm is measured with
@@ -177,6 +179,7 @@ void RecastLine::forget()
     notesLeft = 0;
     finding = {};
     spectra = {};
+    partials = {};
     newest = 0;
     for (std::size_t c = 0; c < voices.size(); ++c)
     {
@@ -342,9 +345,44 @@ std::size_t RecastLine::placeInScale (float hz) const
 
 void RecastLine::keepNotes (int, int, int)
 {
+    if (isTuned())
+        followPartials();
     newest = (newest + 1) % spectra.size();
     spectra[newest] = finding;
     finding = {};
+}
+
+// The attack of another note can hide a held one for some 30 ms. Its partials then stay, while those of a note that ends fall.
+void RecastLine::followPartials()
+{
+    for (std::size_t note = 0; note < partials.size(); ++note)
+    {
+        auto& own = partials[note];
+        const bool isHeard = finding[note].level > 0.0f;
+        if (isHeard)
+            own.hz = finding[note].hz;
+        if (own.hz <= 0.0f)
+            continue;
+        const float least = faintPartial * *std::max_element (own.power.begin(), own.power.end());
+        own.isStill = least > 0.0f;
+        for (std::size_t n = 0; n < own.power.size(); ++n)
+        {
+            const auto k = static_cast<std::size_t> (std::lround (static_cast<double> (own.hz) * static_cast<double> (n + 1) * size / rate));
+            const float now = k + 1 < power.size() ? std::max ({ power[k - 1], power[k], power[k + 1] }) : 0.0f;
+            if (own.power[n] > least && now < stillShare * own.power[n])
+                own.isStill = false;
+            if (isHeard)
+                own.power[n] = std::max (now, 0.9f * own.power[n]);
+        }
+        if (! isHeard && ! own.isStill)
+            own = {};
+    }
+}
+
+// Still there, and not itself the new note: a pitch that slides, or a scale that changes, takes its voice along.
+bool RecastLine::isMasked (std::size_t note, float byHz) const
+{
+    return partials[note].isStill && std::abs (pitchOf (byHz) - pitchOf (partials[note].hz)) > sameTone;
 }
 
 // The newest spectrum is a few ahead of the one that plays.
@@ -370,7 +408,7 @@ void RecastLine::passVoicesOn (const Notes& now)
         for (int d = std::max (0, here - furthestPass); d <= std::min (numNotes - 1, here + furthestPass); ++d)
         {
             const auto place = static_cast<std::size_t> (d);
-            if (voices[place].sounds && voices[place].level > leastPassed * now[c].level && (now[place].level <= 0.0f || isEnding (place))
+            if (voices[place].sounds && voices[place].level > leastPassed * now[c].level && (now[place].level <= 0.0f || isEnding (place)) && ! isMasked (place, now[c].hz)
                 && (from < 0 || std::abs (d - here) < std::abs (from - here)))
                 from = d;
         }

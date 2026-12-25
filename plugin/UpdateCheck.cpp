@@ -131,8 +131,20 @@ juce::String latestRelease (const juce::String& json)
     return latest;
 }
 
+namespace
+{
+juce::File settingsFile()
+{
+    auto folder = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+   #if JUCE_MAC
+    folder = folder.getChildFile ("Application Support");   // JUCE gives ~/Library
+   #endif
+    return folder.getChildFile ("ORBITAL SYSTEM/Nebula/settings.xml");
+}
+}
+
 UpdateCheck::UpdateCheck()
-    : UpdateCheck (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("ORBITAL SYSTEM/Nebula/settings.xml"),
+    : UpdateCheck (settingsFile(),
                    std::make_unique<GitHub>(), pluginVersion())
 {
 }

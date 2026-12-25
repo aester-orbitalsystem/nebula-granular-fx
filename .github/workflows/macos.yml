@@ -1,0 +1,93 @@
+# Builds the macOS plugin and its installer from this source, for Apple and Intel processors, and tries them on GitHub's own Macs.
+# The files are on the run's page, under "Artifacts". A trial for now: it makes no release.
+name: macOS
+
+on:
+  push:
+    branches: ['alpha5/mac*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  JUCE_COMMIT: ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a # 9.0.7
+
+jobs:
+  plugin:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: juce-framework/JUCE
+          ref: ${{ env.JUCE_COMMIT }}
+          path: build-juce
+          persist-credentials: false
+      - name: Choose the version
+        run: echo "VERSION=0.1.0-alpha.5-dev+$(git rev-parse --short=7 HEAD)" | tee -a "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          which ninja || brew install ninja
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 "-DNEBULA_VERSION=$VERSION" "-DFETCHCONTENT_SOURCE_DIR_JUCE=$PWD/build-juce"
+          cmake --build build -- -k 0
+          lipo -archs build/Nebula_artefacts/Release/VST3/Nebula.vst3/Contents/MacOS/Nebula
+
+      - name: Pack
+        run: |
+          installer/build-mac.sh "$VERSION" build/Nebula_artefacts/Release/VST3/Nebula.vst3 build-juce release
+          cat release/SHA256SUMS-macOS.txt
+      # One file each, as it is: GitHub's own zip would lose the permissions of the files in the plugin.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: release/*-Installer.pkg
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: release/*-VST3.zip
+          archive: false
+          if-no-files-found: error
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --timeout 1500
+
+      # As a tester would get it: marked as downloaded, then installed.
+      - name: Install
+        if: always()
+        run: |
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" release/*-Installer.pkg
+          spctl --assess --type install --verbose=4 release/*-Installer.pkg || true
+          sudo installer -pkg release/*-Installer.pkg -target /
+          plugin=/Library/Audio/Plug-Ins/VST3/Nebula.vst3
+          find "$plugin"
+          xattr -r "$plugin"
+          if xattr -r "$plugin" | grep -q quarantine; then echo "The installed plugin is still marked as downloaded"; exit 1; fi
+          codesign --verify --strict --verbose=2 "$plugin"
+      - name: Try the installed plugin in a host
+        if: always()
+        run: |
+          curl -fsSLO https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
+          shasum -a 256 pluginval_macOS.zip
+          ditto -x -k pluginval_macOS.zip pluginval
+          pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 8 --timeout-ms 300000 --validate /Library/Audio/Plug-Ins/VST3/Nebula.vst3
+          echo "Now as on an Intel Mac"
+          arch -x86_64 pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests --timeout-ms 300000 --validate /Library/Audio/Plug-Ins/VST3/Nebula.vst3
+
+      # The nebula as a Mac draws it, in the log, small.
+      - name: Look at the window
+        if: always()
+        run: |
+          for view in main adv; do
+            build/nebula-preview tests/audio/phrase.wav 30 $view &
+            sleep 20
+            screencapture -x $view.png || true
+            wait
+            sips -s format jpeg -s formatOptions 60 -Z 1200 $view.png --out $view.jpg || true
+            echo "PICTURE $view"; base64 -b 120 -i $view.jpg || true; echo "END $view"
+          done

@@ -1323,6 +1323,37 @@ TEST_CASE ("the window opens with the nebula on, whatever the computer offers, a
     }
 }
 
+TEST_CASE ("closing one window leaves the nebula of the others alive")
+{
+    const auto nebulaIn = [] (Window& w) -> NebulaView*
+    {
+        for (auto* child : w.editor->getChildren())
+            if (auto* nebula = dynamic_cast<NebulaView*> (child))
+                return nebula;
+        return nullptr;
+    };
+    const auto open = [] (Window& w)
+    {
+        w.editor->addToDesktop (0);
+        w.editor->setVisible (true);
+    };
+    Window kept;
+    open (kept);
+    {
+        Window closed;
+        open (closed);
+        juce::Thread::sleep (300);
+    }
+    auto* nebula = nebulaIn (kept);
+    REQUIRE (nebula != nullptr);
+    if (! nebula->isDrawn())
+        return;   // no OpenGL here
+    juce::Thread::sleep (300);
+    const int before = nebula->picturesShown();
+    juce::Thread::sleep (700);
+    CHECK (nebula->picturesShown() > before);
+}
+
 TEST_CASE ("a control shows the keyboard's outline only after Tab, never after the mouse")
 {
     Window w;

@@ -35,6 +35,7 @@ public:
     void setLight (float amount, float greyness);   // 1 and 0 = the nebula as it is
     bool isDrawn() const { return context.isAttached() && problem.isEmpty(); }
     juce::String graphicsCard() const;   // empty until OpenGL has started
+    int picturesShown() const { return pictures; }   // since the start, for the tests
     void parentHierarchyChanged() override;
 
     // The hidden moments, see visual/README.md.
@@ -74,6 +75,7 @@ private:
     std::atomic<visual::Quality> quality { visual::Quality::full };
     std::atomic<float> expectedSeconds { 1.0f / 60.0f };
     std::atomic<float> averageSeconds { 0.0f };
+    std::atomic<int> pictures { 0 };
 
     std::atomic<bool> held { false }, sky { false }, calm { false }, starWanted { false };
     std::atomic<float> storm { 0.0f };

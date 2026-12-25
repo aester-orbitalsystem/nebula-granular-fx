@@ -76,7 +76,8 @@ if(NEBULA_BUILD_PLUGIN)
     VST3_CATEGORIES Fx
     VST3_AUTO_MANIFEST ${NEBULA_AUTO_MANIFEST}
     NEEDS_MIDI_INPUT FALSE
-    NEEDS_MIDI_OUTPUT FALSE)
+    NEEDS_MIDI_OUTPUT FALSE
+    NEEDS_CURL TRUE) # used on Linux only
   target_sources(Nebula PRIVATE
     plugin/About.cpp
     plugin/Connections.cpp
@@ -134,11 +135,20 @@ if(NEBULA_BUILD_PLUGIN)
 
   target_compile_definitions(Nebula PUBLIC
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
   target_link_libraries(Nebula
     PRIVATE nebula_dsp nebula_visual nebula_fonts nebula_presets juce::juce_audio_utils juce::juce_opengl
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+  if(UNIX AND NOT APPLE)
+    target_sources(Nebula PRIVATE plugin/EglDisplay.cpp)
+    target_link_options(Nebula PUBLIC -Wl,--as-needed -Wl,--wrap=eglInitialize -Wl,--wrap=eglTerminate)
+    # Without curl, JUCE cannot open the encrypted page that names the newest version. It is loaded when it is needed, not
+    # with the plugin, so Nebula works without it too.
+    target_compile_definitions(Nebula PUBLIC JUCE_USE_CURL=1 JUCE_LOAD_CURL_SYMBOLS_LAZILY=1)
+  else()
+    target_compile_definitions(Nebula PUBLIC JUCE_USE_CURL=0)
+  endif()
 
   add_executable(nebula_plugin_tests tests/plugin_tests.cpp tests/editor_tests.cpp tests/picture_tests.cpp tests/preset_tests.cpp tests/typing_tests.cpp tests/menu_tests.cpp tests/layout_tests.cpp tests/update_tests.cpp tests/manual_tests.cpp tests/interlude_tests.cpp tests/sky_tests.cpp)
   target_include_directories(nebula_plugin_tests PRIVATE plugin)

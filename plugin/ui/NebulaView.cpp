@@ -6,6 +6,9 @@
  #define NOMINMAX
  #define WIN32_LEAN_AND_MEAN
  #include <windows.h>
+#elif JUCE_LINUX
+ #include <EGL/egl.h>
+ #include <EGL/eglext.h>
 #endif
 
 namespace nebula::ui
@@ -106,6 +109,32 @@ bool offersOpenGL()
         wglDeleteContext (plain);
     }
     return isProven;
+}
+#elif JUCE_LINUX
+// Whether the driver gives OpenGL 3.2. JUCE does not say when it cannot start, and the window would stay empty.
+bool offersOpenGL()
+{
+    static const bool offered = []
+    {
+        const auto getDisplay = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC> (eglGetProcAddress ("eglGetPlatformDisplayEXT"));
+        const auto display = getDisplay != nullptr ? getDisplay (EGL_PLATFORM_X11_KHR, nullptr, nullptr) : EGL_NO_DISPLAY;
+        // This connection is the default one, which the host may use too, so it is not ended here.
+        if (display == EGL_NO_DISPLAY || ! eglInitialize (display, nullptr, nullptr))
+            return false;
+        const EGLint wanted[] { EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT, EGL_NONE };
+        const EGLint version[] { EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 2,
+                                 EGL_CONTEXT_OPENGL_PROFILE_MASK, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT, EGL_NONE };
+        EGLConfig config {};
+        EGLint found = 0;
+        if (! eglChooseConfig (display, wanted, &config, 1, &found) || found == 0)
+            return false;
+        const auto apiBefore = eglQueryAPI();   // the host may use OpenGL ES
+        eglBindAPI (EGL_OPENGL_API);
+        const auto context = eglCreateContext (display, config, EGL_NO_CONTEXT, version);
+        eglBindAPI (apiBefore);
+        return context != EGL_NO_CONTEXT && eglDestroyContext (display, context) != EGL_FALSE;
+    }();
+    return offered;
 }
 #else
 bool offersOpenGL() { return true; }
@@ -431,6 +460,7 @@ void NebulaView::renderOpenGL()
     const auto& view = placed.strip;
     nebula.drawOverWindow (context.getFrameBufferID(), width, height,
                            { view.getX(), static_cast<float> (height) - view.getBottom(), view.getWidth(), view.getHeight() });
+    ++pictures;
 }
 
 } // namespace nebula::ui

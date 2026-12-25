@@ -2,7 +2,9 @@
 
 #include "About.h"
 
+#include <algorithm>
 #include <array>
+#include <iterator>
 #include <optional>
 
 namespace nebula
@@ -78,6 +80,13 @@ class GitHub final : public UpdateCheck::Source
 public:
     juce::String read() override
     {
+       #if JUCE_LINUX
+        // JUCE would crash without it.
+        juce::DynamicLibrary curl;
+        const char* const names[] { "libcurl.so", "libcurl.so.4", "libcurl.so.3", "libcurl-gnutls.so.4", "libcurl-gnutls.so.3" };   // JUCE's own list
+        if (std::none_of (std::begin (names), std::end (names), [&] (const char* name) { return curl.open (name); }))
+            return {};
+       #endif
         {
             const juce::ScopedLock l (lock);
             if (cancelled)

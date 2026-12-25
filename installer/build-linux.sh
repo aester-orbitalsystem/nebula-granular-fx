@@ -1,6 +1,6 @@
 #!/bin/sh
 # Packs a built plugin for Linux, with its manual, licences and checksum.
-# Usage: installer/build-linux.sh 0.1.0-alpha.5 /path/to/Nebula.vst3 /path/to/JUCE /path/to/output
+# Usage: installer/build-linux.sh 0.1.0-alpha.4 /path/to/Nebula.vst3 /path/to/JUCE /path/to/output
 set -eu
 version="$1"
 plugin="$(realpath "$2")"

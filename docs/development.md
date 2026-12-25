@@ -34,7 +34,7 @@ The tests and `nebula-render` run under Wine. The plugin's window hangs under Wi
 
 `.github/workflows/linux.yml` builds and tests the plugin on Ubuntu 22.04, so it needs glibc 2.35 or later, then loads it on Arch Linux. `installer/build-linux.sh` packs it. Tests that open a window need a screen: `xvfb-run -a -s "-screen 0 1920x1080x24" ctest --test-dir build`.
 
-JUCE draws through X11 only, so a Wayland desktop needs XWayland. `plugin/EglDisplay.cpp` corrects a fault of JUCE 9.0.7: check whether it is still needed when JUCE changes. curl is not linked, but loaded when Nebula looks for a new version.
+JUCE draws through X11 only, so a Wayland desktop needs XWayland. `plugin/EglDisplay.cpp` corrects two faults of JUCE 9.0.7: check whether they are still there when JUCE changes. curl is not linked, but loaded when Nebula looks for a new version.
 
 ## Listen to it
 

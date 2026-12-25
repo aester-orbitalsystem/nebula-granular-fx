@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
       - name: Build
         run: |
-          version="0.1.0-alpha.5-dev+$(git rev-parse --short=7 HEAD)"
+          version="0.1.0-alpha.4-dev+$(git rev-parse --short=7 HEAD)"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DNEBULA_VERSION=$version" "-DFETCHCONTENT_SOURCE_DIR_JUCE=$PWD/build-juce"
           cmake --build build

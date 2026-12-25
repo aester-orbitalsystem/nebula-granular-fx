@@ -152,6 +152,7 @@ void EffectPanel::add (std::vector<Knob*> knobs)
     {
         content.repaint();
         tile.repaint();
+        switched();
     };
     content.setSize (juce::roundToInt (openWidth), juce::roundToInt (height));
     effect->button.setBounds (4, grid::titleAxis - 20, juce::roundToInt (openWidth) - 8, 40);
@@ -261,16 +262,34 @@ void EffectPanel::Tile::paintButton (juce::Graphics& g, bool highlighted, bool)
 RecastPanel::RecastPanel (NebulaProcessor& p, const LfoLinks& l)
     : EffectPanel (p, l, "RECAST", id::recastOn),
       matter ("MATTER", p.parameter (id::recastMatter)),
+      scale ("SCALE", p.parameter (id::recastScale)),
+      key ("KEY", p.parameter (id::recastKey)),
       amount ("AMOUNT", p.parameter (id::recastAmount), inPercent, panelKnob),
       notes ("NOTES", p.parameter (id::recastNotes), inWhole, panelKnob),
-      bright ("BRIGHT", p.parameter (id::recastBright), inPercent, panelKnob)
+      bright ("BRIGHT", p.parameter (id::recastBright), inPercent, panelKnob),
+      retune ("RETUNE", p.parameter (id::recastRetune), inMs, panelKnob)
 {
     amount.setModTarget (ModTarget::recastAmount);
     notes.setModTarget (ModTarget::recastNotes);
     bright.setModTarget (ModTarget::recastBright);
-    content.addAndMakeVisible (matter);
-    matter.setBounds (grid::padding, 66, (juce::roundToInt (openWidth) - 2 * grid::padding - grid::gap) / 2, grid::boxHeight);   // half the width
-    add ({ &amount, &notes, &bright });
+    constexpr int keyWidth = 72, width = (grid::columnsWidth (4) - 2 * grid::padding - 2 * grid::gap - keyWidth) / 2;
+    int x = grid::padding;
+    for (auto [box, wide] : { std::pair { &matter, width }, std::pair { &scale, width }, std::pair { &key, keyWidth } })
+    {
+        content.addAndMakeVisible (*box);
+        box->setBounds (x, 66, wide, grid::boxHeight);
+        x += wide + grid::gap;
+    }
+    add ({ &amount, &notes, &bright, &retune });
+    scale.onChange = [this] { dimWhatWaits(); };
+    dimWhatWaits();
+}
+
+void RecastPanel::dimWhatWaits()
+{
+    const auto chosen = static_cast<Scale> (juce::roundToInt (scale.value()));
+    key.setAlpha (chosen == Scale::off || chosen == Scale::all ? link::asleep : 1.0f);
+    retune.setAsleep (! isOn() || chosen == Scale::off);
 }
 
 void RecastPanel::advance (const FxNow& now, float seconds)

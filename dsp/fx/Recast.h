@@ -46,9 +46,9 @@ private:
 
     struct Voice
     {
-        bool sounds = false;
+        bool sounds = false, isPassedOn = false;  // the second: its note rings out, but another plays it now
         float level = 0.0f, hz = 0.0f;            // at the end of this hop
-        float left = 0.0f, right = 0.0f;          // how loud on each side
+        Glide left, right;                        // how loud on each side
         const float* saw = nullptr;
         Glide loudness, pitch;                    // the pitch in cycles a sample
         int quietFor = 1000;                      // spectra
@@ -64,6 +64,13 @@ private:
     void collectPeaks (int, int from, int to);
     void findNote (int, int from, int to);
     void keepNotes (int, int, int);
+    bool isTuned() const { return wanted.scale != Scale::off; }
+    bool isInScale (std::size_t note) const;
+    std::size_t placeInScale (float hz) const;                // which note plays this pitch
+    int timesHeard (std::size_t note, int newestSpectra = numSpectra) const;
+    bool isEnding (std::size_t note) const;
+    void passVoicesOn (const Notes& now);
+    std::array<float, 2> sidesOf (std::size_t note) const;    // left and right
 
     void nextNotes();
     void showNotes();

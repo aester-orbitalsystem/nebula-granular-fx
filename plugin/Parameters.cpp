@@ -99,6 +99,8 @@ constexpr std::array<NoteDivision, 6> sinkCycles { { { "1 BAR", { 0.0, 1.0 } }, 
                                                      { "16 BARS", { 0.0, 16.0 } }, { "32 BARS", { 0.0, 32.0 } } } };
 
 const juce::StringArray matters { "SINE", "ORGAN", "SAW" };   // in the order of Matter
+const juce::StringArray scaleNames { "NO SCALE", "ALL NOTES", "MAJOR", "MINOR", "HARMONIC", "MAJ PENTA", "MIN PENTA" };   // in the order of Scale
+const juce::StringArray keyNames { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
 template <std::size_t size>
 std::unique_ptr<juce::AudioParameterChoice> choice (const juce::ParameterID& parameter, const juce::String& name,
@@ -301,6 +303,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     layout.add (std::make_unique<SwitchParameter> (id::cleanLowOn, "Clean Low"),
                 number (id::cleanLow, "Clean Low Frequency", range (CleanLow::lowestHz, CleanLow::highestHz, 120.0f, 1.0f), 120.0f, "Hz"));
     layout.add (std::make_unique<SwitchParameter> (id::bypass, "Bypass"));
+    layout.add (std::make_unique<juce::AudioParameterChoice> (id::recastScale, "Recast Scale", scaleNames, 0),
+                std::make_unique<juce::AudioParameterChoice> (id::recastKey, "Recast Key", keyNames, 0),
+                number (id::recastRetune, "Recast Retune", range (0.0f, 500.0f, 60.0f, 0.1f), 40.0f, "ms"));
     return layout;
 }
 
@@ -534,6 +539,9 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state, con
       recastAmount (*state.getRawParameterValue (id::recastAmount.getParamID())),
       recastNotes (*state.getRawParameterValue (id::recastNotes.getParamID())),
       recastBright (*state.getRawParameterValue (id::recastBright.getParamID())),
+      recastScale (*state.getRawParameterValue (id::recastScale.getParamID())),
+      recastKey (*state.getRawParameterValue (id::recastKey.getParamID())),
+      recastRetune (*state.getRawParameterValue (id::recastRetune.getParamID())),
       auroraOn (*state.getRawParameterValue (id::auroraOn.getParamID())),
       auroraWidth (*state.getRawParameterValue (id::auroraWidth.getParamID())),
       auroraRate (*state.getRawParameterValue (id::auroraRate.getParamID())),
@@ -612,7 +620,10 @@ EngineParams ParameterReader::read() const
                          .matter = static_cast<Matter> (juce::roundToInt (recastMatter.load())),
                          .amount = recastAmount / 100.0f,
                          .notes = juce::roundToInt (recastNotes.load()),
-                         .bright = recastBright / 100.0f },
+                         .bright = recastBright / 100.0f,
+                         .scale = static_cast<Scale> (juce::roundToInt (recastScale.load())),
+                         .key = juce::roundToInt (recastKey.load()),
+                         .retuneMs = recastRetune },
              .sift = { .on = siftOn > 0.5f,
                        .amount = siftAmount / 100.0f,
                        .tilt = siftTilt / 100.0f,

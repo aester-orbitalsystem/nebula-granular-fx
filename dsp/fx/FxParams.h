@@ -13,6 +13,9 @@ namespace nebula
 
 enum class Matter { sine, organ, saw };
 
+// The notes that RECAST may play, counted from the key. All is every semitone. The order is saved in projects.
+enum class Scale { off, all, major, minor, harmonic, majorPenta, minorPenta };
+
 // Plays the notes of the sound again, in another matter.
 struct RecastParams
 {
@@ -21,6 +24,9 @@ struct RecastParams
     float amount = 1.0f;    // 0 = the original sound
     int notes = 5;          // at the same time, 1 to 8
     float bright = 0.55f;
+    Scale scale = Scale::off;
+    int key = 0;                                   // semitones above C, 0 to 11
+    float retuneMs = 40.0f;                        // how long a note takes to reach its place, 0 = at once
 };
 
 // Cuts every frequency below a threshold, and leaves the others untouched.
@@ -72,7 +78,7 @@ struct SinkParams
 // What the effects have to do now: with the LFOs, within limits, and with every note in seconds.
 struct FxValues
 {
-    struct Recast { bool on = false; Matter matter = Matter::saw; float amount = 0.0f; int notes = 5; float bright = 0.0f; } recast {};
+    struct Recast { bool on = false; Matter matter = Matter::saw; float amount = 0.0f; int notes = 5; float bright = 0.0f; Scale scale = Scale::off; int key = 0; float retuneMs = 40.0f; } recast {};
     struct Sift { bool on = false; float amount = 0.0f, tilt = 0.0f; int size = 1024; } sift {};
     struct Smear { bool on = false; float amount = 0.0f; double seconds = 0.9; } smear {};
     struct Aurora { bool on = false; float width = 0.0f, rate = 0.0f; } aurora {};

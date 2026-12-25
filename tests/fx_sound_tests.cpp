@@ -1,6 +1,8 @@
 #include "TestSupport.h"
 #include "fx/FxChain.h"
 
+#include <memory>
+#include <set>
 #include <doctest.h>
 
 #include <random>
@@ -242,6 +244,163 @@ TEST_CASE ("RECAST: NOTES says how many notes are played, the loudest first, and
         CHECK (found.size() == static_cast<std::size_t> (std::min (notes, 4)));
         for (const int f : found) CHECK (std::find (chord.begin(), chord.end(), f) != chord.end());
     }
+}
+
+namespace
+{
+// The notes that RECAST plays, 750 times a second, after the first second.
+std::vector<std::vector<float>> notesOf (const Mono& x, const FxValues& v)
+{
+    auto chain = std::make_unique<FxChain>();
+    chain->prepare (rate, 64);
+    std::vector<std::vector<float>> heard;
+    Mono left = x, right = x;
+    for (std::size_t at = 0; at + 64 <= x.size(); at += 64)
+    {
+        chain->set (v);
+        chain->process (left.data() + at, right.data() + at, 64, nullptr);
+        if (at < 48000)
+            continue;
+        FxNow now;
+        chain->report (now);
+        heard.emplace_back();
+        for (std::size_t i = 0; i < now.recastPitch.size(); ++i)
+            if (now.recastLevel[i] > 0.05f)
+                heard.back().push_back (now.recastPitch[i]);
+    }
+    return heard;
+}
+
+FxValues inScale (Scale scale, int key, float retuneMs, Matter matter = Matter::saw)
+{
+    auto v = recast (matter);
+    v.recast.scale = scale;
+    v.recast.key = key;
+    v.recast.retuneMs = retuneMs;
+    return v;
+}
+
+// Each pitch, in MIDI, with five overtones, for the same time.
+Mono melody (const std::vector<double>& pitches, double secondsEach)
+{
+    Mono x;
+    double cycles = 0.0;
+    for (const double pitch : pitches)
+        for (int i = 0; i < static_cast<int> (secondsEach * rate); ++i)
+        {
+            cycles += 440.0 * std::exp2 ((pitch - 69.0) / 12.0) / rate;
+            double sum = 0.0;
+            for (int n = 1; n < 6; ++n)
+                sum += 0.2 / n * std::sin (2.0 * std::numbers::pi * n * cycles);
+            x.push_back (static_cast<float> (sum));
+        }
+    return x;
+}
+}
+
+TEST_CASE ("RECAST: each scale plays its own notes only, in every key")
+{
+    const std::vector<std::vector<int>> notes { { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, { 0, 2, 4, 5, 7, 9, 11 }, { 0, 2, 3, 5, 7, 8, 10 },
+                                                { 0, 2, 3, 5, 7, 8, 11 }, { 0, 2, 4, 7, 9 }, { 0, 3, 5, 7, 10 } };
+    std::vector<double> climb;
+    for (int i = 0; i < 14; ++i)
+        climb.push_back (60.0 + i * 1.0);
+    for (std::size_t s = 0; s < notes.size(); ++s)
+        for (const int key : { 0, 5, 11 })
+        {
+            CAPTURE (s);
+            CAPTURE (key);
+            std::set<int> played;
+            bool isExact = true;
+            for (const auto& moment : notesOf (melody (climb, 0.25), inScale (static_cast<Scale> (s + 1), key, 0.0f)))
+                for (const float pitch : moment)
+                {
+                    const int note = static_cast<int> (std::lround (pitch));
+                    isExact = isExact && std::abs (pitch - static_cast<float> (note)) < 0.01f;
+                    played.insert ((note + 12 - key) % 12);
+                }
+            CHECK (isExact);
+            for (const int note : played)
+                CHECK (std::find (notes[s].begin(), notes[s].end(), note) != notes[s].end());
+            CHECK (played.size() + 3 >= notes[s].size());   // the first second is not counted
+        }
+}
+
+TEST_CASE ("RECAST: with a scale, a pitch that wavers between two semitones plays only one")
+{
+    Mono wavering (3 * 48000);
+    double cycles = 0.0;
+    for (std::size_t i = 0; i < wavering.size(); ++i)
+    {
+        cycles += 452.9 * std::exp2 (10.0 / 1200.0 * std::sin (2.0 * std::numbers::pi * 5.0 * static_cast<double> (i) / rate)) / rate;
+        wavering[i] = 0.3f * static_cast<float> (std::sin (2.0 * std::numbers::pi * cycles));
+    }
+    const auto most = [] (const auto& heard) { std::size_t n = 0; for (const auto& h : heard) n = std::max (n, h.size()); return n; };
+    CHECK (most (notesOf (wavering, recast (Matter::saw))) == 2);
+    CHECK (most (notesOf (wavering, inScale (Scale::all, 0, 0.0f))) == 1);
+
+    // Two notes a semitone apart are still two, where the spectrum tells them apart.
+    auto pair = sine (880.0, 2, rate, 0.2f);
+    const auto above = sine (932.33, 2, rate, 0.2f);
+    for (std::size_t i = 0; i < pair.size(); ++i)
+        pair[i] += above[i];
+    CHECK (notesOf (pair, inScale (Scale::all, 0, 0.0f)).back().size() == 2);
+}
+
+TEST_CASE ("RECAST: with a scale, an instrument a third of a semitone off plays its own notes, not their neighbours")
+{
+    for (const double off : { -0.33, -0.2, 0.2, 0.33 })
+        for (int first = 45; first < 90; first += 9)
+            for (const int last : { first, first + 1 })
+            {
+                CAPTURE (off);
+                CAPTURE (first);
+                CAPTURE (last);
+                const auto heard = notesOf (melody ({ first + off, 2 * first + 1 - last + off, last + off }, 0.8), inScale (Scale::all, 0, 0.0f));
+                REQUIRE (heard.back().size() >= 1);
+                CHECK (std::any_of (heard.back().begin(), heard.back().end(), [&] (float p) { return std::abs (p - static_cast<float> (last)) < 0.01f; }));
+            }
+}
+
+TEST_CASE ("RECAST: RETUNE is the time a voice takes to glide to its next note, and at zero it jumps")
+{
+    const auto x = melody ({ 69.0, 71.0 }, 1.5);
+    const auto between = [&] (float ms)
+    {
+        int count = 0;
+        for (const auto& moment : notesOf (x, inScale (Scale::major, 0, ms)))
+            count += std::any_of (moment.begin(), moment.end(), [] (float p) { return p > 69.2f && p < 70.8f; }) ? 1 : 0;
+        return count / 750.0;   // seconds
+    };
+    CHECK (between (0.0f) < 0.02);
+    const double quick = between (40.0f), slow = between (250.0f);
+    CHECK (quick > 0.05);
+    CHECK (quick < 0.2);
+    CHECK (slow > 3.0 * quick);
+    // It arrives, and one voice has gone from one note to the other.
+    const auto end = notesOf (x, inScale (Scale::major, 0, 40.0f)).back();
+    REQUIRE (end.size() == 1);
+    CHECK (end[0] == doctest::Approx (71.0).epsilon (0.001));
+}
+
+TEST_CASE ("RECAST: without a scale, KEY and RETUNE change nothing")
+{
+    const auto x = melody ({ 57.3, 62.0, 64.4 }, 0.6);
+    CHECK (play (inScale (Scale::off, 7, 0.0f), both (x)).left == play (inScale (Scale::off, 0, 500.0f), both (x)).left);
+}
+
+TEST_CASE ("RECAST: SCALE, KEY and RETUNE change without a click")
+{
+    const auto x = sine (330.0 * std::exp2 (0.4 / 12.0), 6, rate, 0.3f);
+    const auto out = play (recast (Matter::sine), both (x), 64, [] (FxValues& v, std::size_t at)
+    {
+        v.recast.scale = at > 96000 && at < 192000 ? Scale::major : Scale::off;
+        v.recast.key = at > 144000 ? 1 : 0;
+        v.recast.retuneMs = at > 144000 ? 0.0f : 100.0f;
+    }).left;
+    const double calm = roughness (part (out, 1.2, 0.6));
+    for (const double from : { 1.9, 2.9, 3.9 })
+        CHECK (roughness (part (out, from, 0.6)) < 1.3 * calm);   // a jump of a semitone at RETUNE zero is part of it
 }
 
 TEST_CASE ("RECAST: MATTER changes without a click")

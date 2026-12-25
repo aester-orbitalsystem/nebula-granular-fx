@@ -82,6 +82,127 @@ LangString NotOurs ${LANG_FRENCH} "Un autre plugin utilise déjà ce nom :$\r$\n
   RMDir "${RESOURCES}"
 !macroend
 
+Var Step      ; "check", "open" or "remove"
+Var Foreign   ; "yes" once another maker's plugin is found
+
+; Takes a path. Gives "ours", "foreign", or "unknown" when the file names no maker.
+; Every Nebula we have built names ORBITAL SYSTEM in its version information, test builds included.
+Function MakerOf
+  Exch $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  StrCpy $5 "unknown"
+  System::Call 'version::GetFileVersionInfoSizeW(w r0, p 0) i.r1'
+  ${If} $1 > 0
+    System::Alloc $1
+    Pop $2
+    System::Call 'version::GetFileVersionInfoW(w r0, i 0, i r1, p r2) i.r3'
+    ${If} $3 <> 0
+      StrCpy $5 "foreign"
+      System::Call 'version::VerQueryValueW(p r2, w "\StringFileInfo\040904E4\CompanyName", *p .r3, *i .r4) i.r1'
+      ${If} $1 <> 0
+        System::Call '*$3(&w${NSIS_MAX_STRLEN} .r4)'
+        ${If} $4 == "${PUBLISHER}"
+          StrCpy $5 "ours"
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+    System::Free $2
+  ${EndIf}
+  StrCpy $0 $5
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Exch $0
+FunctionEnd
+
+; Takes the path of one plugin file. Checks whose it is and that no DAW holds it, or removes it.
+Function EarlierFile
+  Exch $0
+  Push $1
+  Push $2
+  ${If} $Step == "check"
+    Push $0
+    Call MakerOf
+    Pop $1
+    ; An install of ours that was cut short leaves a file that names nobody.
+    ${If} $1 == "unknown"
+    ${AndIf} $0 == "$COMMONFILES64\VST3\Nebula.vst3\${BINARY}"
+      ReadRegStr $2 HKLM "${UNINSTALL_KEY}" "Publisher"
+      ${If} $2 == "${PUBLISHER}"
+        StrCpy $1 "ours"
+      ${EndIf}
+    ${EndIf}
+    ${If} $1 != "ours"
+      StrCpy $Foreign "yes"
+    ${EndIf}
+  ${Else}
+    SetFileAttributes $0 NORMAL
+    retry:
+    ClearErrors
+    ${If} $Step == "open"
+      FileOpen $1 $0 a
+      ${IfNot} ${Errors}
+        FileClose $1
+      ${EndIf}
+    ${Else}
+      Delete $0
+    ${EndIf}
+    ${If} ${Errors}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(InUse)" /SD IDCANCEL IDRETRY retry
+      SetErrorLevel 2
+      Abort
+    ${EndIf}
+  ${EndIf}
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
+; Takes a path, a plugin file or a folder, and gives every plugin file in it to EarlierFile.
+Function EarlierPath
+  Exch $0
+  Push $1
+  Push $2
+  ${If} ${FileExists} "$0\*.*"
+    FindFirst $1 $2 "$0\*.*"
+    ${DoWhile} $2 != ""
+      ${If} $2 != "."
+      ${AndIf} $2 != ".."
+        ${If} ${FileExists} "$0\$2\*.*"
+          Push "$0\$2"
+          Call EarlierPath
+        ${Else}
+          StrCpy $2 "$0\$2"
+          Push $2
+          StrCpy $2 $2 "" -5
+          ${If} $2 == ".vst3"
+            Call EarlierFile
+          ${Else}
+            Pop $2
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+      FindNext $1 $2
+    ${Loop}
+    FindClose $1
+    ${If} $Step == "remove"
+      RMDir $0   ; only when empty
+    ${EndIf}
+  ${ElseIf} ${FileExists} $0
+    Push $0
+    Call EarlierFile
+  ${EndIf}
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
 Function .onInit
   ${IfNot} ${AtLeastWin10}
     MessageBox MB_OK|MB_ICONSTOP "$(NeedsWindows10)" /SD IDOK
@@ -94,14 +215,24 @@ Section "Nebula"
   SetShellVarContext all
   SetRegView 64
 
-  ; Ours is a folder. A single file, or a folder without our binary, belongs to someone else.
-  ${If} ${FileExists} "$COMMONFILES64\VST3\Nebula.vst3"
-  ${AndIfNot} ${FileExists} "$COMMONFILES64\VST3\Nebula.vst3\${BINARY}"
+  ; An earlier Nebula of ours can be a folder, a single file copied by hand, or a copy inside a copy: all are replaced.
+  ; Another maker's plugin is left alone, and nothing changes before every file has been checked.
+  StrCpy $Foreign "no"
+  StrCpy $Step "check"
+  Push "$COMMONFILES64\VST3\Nebula.vst3"
+  Call EarlierPath
+  ${If} $Foreign == "yes"
     MessageBox MB_OK|MB_ICONSTOP "$(NotOurs)" /SD IDOK
     SetErrorLevel 2
     Abort
   ${EndIf}
-  !insertmacro CheckNotInUse
+  ; A DAW that has the plugin loaded keeps the file locked. Opening it for writing shows that before anything changes.
+  StrCpy $Step "open"
+  Push "$COMMONFILES64\VST3\Nebula.vst3"
+  Call EarlierPath
+  StrCpy $Step "remove"
+  Push "$COMMONFILES64\VST3\Nebula.vst3"
+  Call EarlierPath
 
   SetOverwrite on
   SetOutPath "$COMMONFILES64\VST3\Nebula.vst3\Contents\x86_64-win"

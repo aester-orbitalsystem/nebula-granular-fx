@@ -57,7 +57,7 @@ private:
     std::array<std::vector<float>, 2> loop;
     std::size_t at = 0;
     std::int64_t written = 0;                 // the loop is not cleared, older sound is just not read
-    Filter lows, highs;
+    Filter lows, highs, deep;
     std::array<Diffuser, 3> diffusers;
     double place = 0.0;                       // in the cycle
     double swing = 0.0;                           // samples

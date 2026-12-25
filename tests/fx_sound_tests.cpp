@@ -591,9 +591,31 @@ TEST_CASE ("SMEAR: a held note keeps its pitch and its level")
         {
             CAPTURE (hz); CAPTURE (amount);
             const auto x = sine (hz, 6);
-            const auto out = play (smeared (amount, 1.5), both (x)).left;
-            CHECK (std::abs (cents (pitchOf (part (out, 2, 3)), hz)) < 2.0);
-            CHECK (std::abs (decibels (rms (part (out, 2, 3)) / rms (x))) < 1.5);
+            const auto out = play (smeared (amount, 1.5), both (x));
+            const auto left = part (out.left, 2, 3), right = part (out.right, 2, 3);
+            CHECK (std::abs (cents (pitchOf (left), hz)) < 2.0);
+            CHECK (std::abs (decibels (std::hypot (rms (left), rms (right)) / (std::numbers::sqrt2 * rms (x)))) < 0.5);
+            CHECK (std::abs (decibels (rms (left) / rms (right))) < 7.0);
+        }
+}
+
+TEST_CASE ("SMEAR: every note of a held chord stays")
+{
+    for (float amount : { 0.35f, 0.55f })
+        for (int first = 48; first < 52; ++first)
+        {
+            Mono x (6 * 48000);
+            for (int note = first; note < 97; note += 4)
+                for (std::size_t i = 0; i < x.size(); ++i)
+                    x[i] += static_cast<float> (0.04 * std::sin (2.0 * std::numbers::pi * 440.0 * std::exp2 ((note - 69) / 12.0) * static_cast<double> (i) / rate + note * note));
+            const auto out = play (smeared (amount, 0.9), both (x));
+            const auto left = part (out.left, 3, 2), right = part (out.right, 3, 2), before = part (x, 3, 2);
+            for (int note = first; note < 97; note += 4)
+            {
+                CAPTURE (amount); CAPTURE (note);
+                const double hz = 440.0 * std::exp2 ((note - 69) / 12.0);
+                CHECK (decibels (std::hypot (levelAt (left, hz), levelAt (right, hz)) / (std::numbers::sqrt2 * levelAt (before, hz))) > -6.0);
+            }
         }
 }
 
@@ -691,6 +713,25 @@ TEST_CASE ("COMB: at the longest RING the string stays finite and keeps the leve
     }
 }
 
+TEST_CASE ("COMB: a slow push does not build up, whatever FREQ is, and the bass stays")
+{
+    auto x = sine (45, 8, rate, 0.2f);
+    const auto high = noise (8);
+    for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] += 0.05f * high[i] + 0.02f;   // the last is constant
+    for (double hz : { 87.0, 440.0, 2000.0 })
+    {
+        CAPTURE (hz);
+        const auto out = part (play (combed (hz, 8, 1), both (x)).left, 5, 2);
+        double sum = 0.0;
+        for (const float v : out)
+            sum += v;
+        CHECK (std::abs (sum / static_cast<double> (out.size())) < 0.04);
+        if (hz > 400.0)
+            CHECK (std::abs (decibels (levelAt (out, 45) / levelAt (part (x, 5, 2), 45))) < 3.0);
+    }
+}
+
 TEST_CASE ("COMB: FREQ moves without a click")
 {
     const auto x = sine (220, 4, rate, 0.3f);
@@ -754,6 +795,17 @@ TEST_CASE ("SINK: TAIL says how long the echoes last and does not change the lev
     std::fill (y.begin() + 48000, y.end(), 0.0f);
     const auto out = play (sinking (0, 8, 8), both (y)).left;
     CHECK (decibels (rms (part (out, 2, 1)) / rms (part (out, 6, 1))) == doctest::Approx (30.0).epsilon (0.2));
+}
+
+TEST_CASE ("SINK: the deepest notes keep their level, whatever TAIL is")
+{
+    for (double hz : { 31.0, 44.0, 55.0, 82.0 })
+        for (double tail : { 1.0, 13.0 })
+        {
+            CAPTURE (hz); CAPTURE (tail);
+            const auto x = sine (hz, 11, rate, 0.3f);
+            CHECK (std::abs (decibels (rms (part (play (sinking (3, 8, tail), both (x), 64, song (8)).left, 3, 8)) / rms (x))) < 3.0);
+        }
 }
 
 TEST_CASE ("SINK: when the song jumps, no click is heard and no pitch bends")

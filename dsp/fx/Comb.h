@@ -30,6 +30,7 @@ private:
     double period = 0.0, wantedPeriod = 0.0, glide = 0.0;   // samples
     float feedback = 0.0f, feedbackStep = 0.0f;
     float direct = 1.0f, directStep = 0.0f, wet = 0.0f, wetStep = 0.0f;
+    std::array<float, 2> slow {};               // of each side, too slow to strike the string. It stays as it is
     double energyBefore = 0.0, energyAfter = 0.0;
     LevelMatch match;
     LinearRamp blend;

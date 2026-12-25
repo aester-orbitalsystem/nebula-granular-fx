@@ -1,0 +1,92 @@
+# Builds the Linux plugin from this source, tests it, then tries it on Arch Linux.
+# The file is on the run's page, under "Artifacts". It makes no release.
+name: Linux
+
+on:
+  push:
+    branches: ['alpha5/linux*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  JUCE_COMMIT: ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a # 9.0.7
+
+jobs:
+  plugin:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    # An older system than the machine's, so that the plugin also loads on distributions that are not the newest.
+    container: ubuntu:22.04
+    timeout-minutes: 90
+    steps:
+      - name: Install what the build needs
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git g++ cmake ninja-build pkg-config binutils xvfb xauth libgl1-mesa-dri libegl-mesa0 \
+            libasound2-dev libcurl4-openssl-dev libegl-dev libfreetype-dev libfontconfig1-dev libgl-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev
+          git config --global --add safe.directory '*'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: juce-framework/JUCE
+          ref: ${{ env.JUCE_COMMIT }}
+          path: build-juce
+          persist-credentials: false
+      - name: Build
+        run: |
+          version="0.1.0-alpha.5-dev+$(git rev-parse --short=7 HEAD)"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DNEBULA_VERSION=$version" "-DFETCHCONTENT_SOURCE_DIR_JUCE=$PWD/build-juce"
+          cmake --build build
+      - name: Test
+        run: LANG=C.UTF-8 xvfb-run -a -s "-screen 0 1920x1080x24" ctest --test-dir build --output-on-failure --timeout 2400 -j 3
+      - name: Pack
+        run: |
+          installer/build-linux.sh "$VERSION" build/Nebula_artefacts/Release/VST3/Nebula.vst3 build-juce release
+          cat release/SHA256SUMS-Linux.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Nebula-Linux
+          path: release
+          if-no-files-found: error
+
+  arch:
+    name: Try it on Arch Linux
+    needs: plugin
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    timeout-minutes: 30
+    steps:
+      - name: Install Ardour
+        run: pacman -Syu --noconfirm --needed ardour pipewire-jack mesa xorg-server-xvfb xorg-xauth unzip git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Nebula-Linux
+          path: release
+      - name: Install Nebula, following INSTALL.txt
+        run: |
+          (cd release && sha256sum -c SHA256SUMS-Linux.txt)
+          tar xzf release/*.tar.gz
+          cd Nebula-*-Linux
+          sed -n 's/^    \(mkdir\|cp\)/\1/p' INSTALL.txt | tee /dev/stderr | sh -e
+          ldd ~/.vst3/Nebula.vst3/Contents/x86_64-linux/Nebula.so | tee /tmp/ldd
+          ! grep 'not found' /tmp/ldd
+      - name: Find Nebula with Ardour's own scanner
+        run: |
+          pacman -Q ardour glibc mesa
+          scanner="$(ls /usr/lib/ardour*/ardour-vst3-scanner)"
+          LD_LIBRARY_PATH="$(dirname "$scanner")" xvfb-run -a "$scanner" -f -v ~/.vst3/Nebula.vst3 2>&1 | tee /tmp/scan
+          grep -q 'Found Plugin: Nebula' /tmp/scan
+      - name: Check the plugin and its window with pluginval
+        run: |
+          curl -fsSLO https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
+          echo 'c01c49d8063965c4c2dea8324468336768f5c9139e0b1caebde14c2400b55352  pluginval_Linux.zip' | sha256sum -c
+          unzip -q pluginval_Linux.zip -d /tmp/pluginval
+          xvfb-run -a -s "-screen 0 1920x1080x24" /tmp/pluginval/pluginval --strictness-level 8 --timeout-ms 300000 --validate ~/.vst3/Nebula.vst3

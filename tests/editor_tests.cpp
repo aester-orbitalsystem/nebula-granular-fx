@@ -1323,36 +1323,41 @@ TEST_CASE ("the window opens with the nebula on, whatever the computer offers, a
     }
 }
 
+#if JUCE_LINUX
+namespace juce::detail { bool dispatchNextMessageOnSystemQueue (bool returnIfNoPendingMessages); }   // JUCE has it, but in no header
+
+// JUCE ends the connection to the graphics driver when a window closes, and all windows share it. See EglDisplay.cpp.
 TEST_CASE ("closing one window leaves the nebula of the others alive")
 {
-    const auto nebulaIn = [] (Window& w) -> NebulaView*
-    {
-        for (auto* child : w.editor->getChildren())
-            if (auto* nebula = dynamic_cast<NebulaView*> (child))
-                return nebula;
-        return nullptr;
-    };
     const auto open = [] (Window& w)
     {
         w.editor->addToDesktop (0);
         w.editor->setVisible (true);
     };
+    const auto wait = [] (int milliseconds)   // as a host does, handling the windows' messages
+    {
+        for (const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32> (milliseconds); juce::Time::getMillisecondCounter() < end;)
+            if (! juce::detail::dispatchNextMessageOnSystemQueue (true))
+                juce::Thread::sleep (1);
+    };
     Window kept;
     open (kept);
+    const auto& nebula = *kept.control ("shape").findParentComponentOfClass<NebulaView>();
+    wait (1500);
+    if (! nebula.isDrawn())
+        return;   // no OpenGL here
+    CHECK (nebula.picturesShown() > 0);
     {
         Window closed;
         open (closed);
-        juce::Thread::sleep (300);
+        wait (1000);
     }
-    auto* nebula = nebulaIn (kept);
-    REQUIRE (nebula != nullptr);
-    if (! nebula->isDrawn())
-        return;   // no OpenGL here
-    juce::Thread::sleep (300);
-    const int before = nebula->picturesShown();
-    juce::Thread::sleep (700);
-    CHECK (nebula->picturesShown() > before);
+    wait (500);   // one may be on its way
+    const int before = nebula.picturesShown();
+    wait (1500);
+    CHECK (nebula.picturesShown() > before);
 }
+#endif
 
 TEST_CASE ("a control shows the keyboard's outline only after Tab, never after the mouse")
 {

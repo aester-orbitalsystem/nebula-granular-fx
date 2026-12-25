@@ -6,7 +6,7 @@ How the engine behaves, control by control, and how to build and test it. People
 
 Needs CMake 3.22 and a C++20 compiler. CMake downloads JUCE 9.0.7 for the plugin. Add `-DNEBULA_BUILD_PLUGIN=OFF` to build only the engine and its tests, which do not use JUCE.
 
-On Linux, JUCE also needs these packages: `libasound2-dev libegl-dev libfreetype-dev libfontconfig1-dev libgl-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev`.
+On Linux, JUCE also needs these packages: `libasound2-dev libcurl4-openssl-dev libegl-dev libfreetype-dev libfontconfig1-dev libgl-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev`.
 
 ```
 cmake -B build
@@ -29,6 +29,12 @@ cmake --build build-win
 ```
 
 The tests and `nebula-render` run under Wine. The plugin's window hangs under Wine 9, because JUCE waits for `IDXGIOutput::WaitForVBlank`, which Wine does not implement. Use `pluginval --skip-gui-tests` there. Set `LANG=C.UTF-8`, or Wine cannot create file names with accents and a preset test fails. To see the window in Wine, build against a copy of JUCE where `juce_VBlank_windows.cpp` sleeps for 16 ms instead of that call, and run `nebula-preview sound.wav software`.
+
+### Linux
+
+`.github/workflows/linux.yml` builds and tests the plugin on Ubuntu 22.04, so it needs glibc 2.35 or later, then loads it on Arch Linux. `installer/build-linux.sh` packs it. Tests that open a window need a screen: `xvfb-run -a -s "-screen 0 1920x1080x24" ctest --test-dir build`.
+
+JUCE draws through X11 only, so a Wayland desktop needs XWayland. `plugin/EglDisplay.cpp` corrects a fault of JUCE 9.0.7: check whether it is still needed when JUCE changes. curl is not linked, but loaded when Nebula looks for a new version.
 
 ## Listen to it
 

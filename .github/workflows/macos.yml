@@ -54,23 +54,60 @@ jobs:
           archive: false
           if-no-files-found: error
 
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --timeout 1500
+      # The jobs below share these. A tar keeps the permissions.
+      - name: Gather the tests
+        run: tar czf tests.tgz build/nebula_tests build/nebula_plugin_tests build/nebula-render build/nebula-preview $(find build -maxdepth 1 -name CTestTestfile.cmake)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests
+          path: tests.tgz
+          retention-days: 3
+          if-no-files-found: error
 
+  test:
+    name: Test (${{ matrix.suite }})
+    needs: plugin
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [nebula_tests, render_tool, nebula_plugin_tests]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tests
+      - run: |
+          tar xzf tests.tgz
+          ctest --test-dir build --output-on-failure --timeout 1200 -R "^${{ matrix.suite }}$"
+
+  install:
+    name: Install, and load in a host
+    needs: plugin
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: Nebula-*
+          path: release
+          merge-multiple: true
+          skip-decompress: true
       # As a tester would get it: marked as downloaded, then installed.
       - name: Install
-        if: always()
         run: |
+          find release
           xattr -w com.apple.quarantine "0081;00000000;Safari;" release/*-Installer.pkg
           spctl --assess --type install --verbose=4 release/*-Installer.pkg || true
           sudo installer -pkg release/*-Installer.pkg -target /
           plugin=/Library/Audio/Plug-Ins/VST3/Nebula.vst3
           find "$plugin"
-          xattr -r "$plugin"
-          if xattr -r "$plugin" | grep -q quarantine; then echo "The installed plugin is still marked as downloaded"; exit 1; fi
+          if xattr -r "$plugin" | grep quarantine; then echo "The installed plugin is still marked as downloaded"; exit 1; fi
           codesign --verify --strict --verbose=2 "$plugin"
       - name: Try the installed plugin in a host
-        if: always()
         run: |
           curl -fsSLO https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
           shasum -a 256 pluginval_macOS.zip
@@ -79,15 +116,32 @@ jobs:
           echo "Now as on an Intel Mac"
           arch -x86_64 pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests --timeout-ms 300000 --validate /Library/Audio/Plug-Ins/VST3/Nebula.vst3
 
-      # The nebula as a Mac draws it, in the log, small.
-      - name: Look at the window
-        if: always()
-        run: |
+  look:
+    name: Look at the window
+    needs: plugin
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tests
+      # The window as a Mac draws it, in the log, small.
+      - run: |
+          tar xzf tests.tgz
           for view in main adv; do
-            build/nebula-preview tests/audio/phrase.wav 30 $view &
+            build/nebula-preview tests/audio/phrase.wav $view > $view.txt 2>&1 &
+            preview=$!
             sleep 20
-            screencapture -x $view.png || true
-            wait
+            screencapture -x $view.png & shot=$!
+            sleep 8
+            kill $shot 2> /dev/null || true
+            ps -o %cpu,etime,command -p $preview || true
+            sample $preview 1 -mayDie 2> /dev/null | grep -iE "opengl|render|shader" | head -12 || true
+            kill -9 $preview || true
+            cat $view.txt
             sips -s format jpeg -s formatOptions 60 -Z 1200 $view.png --out $view.jpg || true
             echo "PICTURE $view"; base64 -b 120 -i $view.jpg || true; echo "END $view"
           done

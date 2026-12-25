@@ -108,7 +108,7 @@ private:
         float x = 0.0f, y = 0.0f, speedX = 0.0f, speedY = 0.0f;
         float restX = 0.0f, restY = 0.0f;    // where it stopped
         float still = 0.0f;                  // for how long, in seconds
-        float glow = 0.0f, idle = 9.0f;
+        float glow = 0.0f, idle = 9.0f;      // glow: what the last beat leaves
         bool isOver = false, isUsed = false; // isUsed: this press has already ended in a blast or was let go by a move
     };
     // It beats where the mouse is held still, faster and faster.

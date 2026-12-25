@@ -2,10 +2,6 @@
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
-#if NEBULA_HAS_ASIDE
- #include <NebulaAside.h>
-#endif
-
 #include <cmath>
 #include <limits>
 #include <map>
@@ -131,21 +127,44 @@ float rounded (float x)
     const float size = std::abs (x);
     return size <= 0.8f ? x : std::copysign (0.8f + 0.2f * std::tanh ((size - 0.8f) / 0.2f), x);
 }
+
+// They are scrambled, so that nobody finds music by looking through the files. Empty when the file is missing or damaged.
+juce::MemoryBlock unscrambled (const juce::File& file)
+{
+    juce::MemoryBlock all;
+    if (file.getSize() < 8 || file.getSize() > 64'000'000 || ! file.loadFileAsData (all) || all.getSize() < 8)
+        return {};
+    juce::uint32 s = 0x4e42554c;
+    for (char& byte : all)
+    {
+        s ^= s << 13;
+        s ^= s >> 17;
+        s ^= s << 5;
+        byte = static_cast<char> (static_cast<juce::uint8> (byte) ^ (s & 255u));
+    }
+    juce::uint64 sum = 0xcbf29ce484222325;   // FNV-1a of what follows it
+    for (std::size_t i = 8; i < all.getSize(); ++i)
+        sum = (sum ^ static_cast<juce::uint8> (all[i])) * 0x100000001b3;
+    if (sum != juce::ByteOrder::littleEndianInt64 (all.getData()))
+        return {};
+    all.removeSection (0, 8);
+    return all;
+}
 }
 
-bool Interlude::exists()
+juce::File& Interlude::recordings()
 {
-   #if NEBULA_HAS_ASIDE
-    return true;
-   #else
-    return false;
-   #endif
+    // The plugin is Nebula.vst3/Contents/<system>/<file>.
+    static juce::File file = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory().getSiblingFile ("Resources").getChildFile ("aside.bin");
+    return file;
 }
+
+bool Interlude::exists() { return recordings().existsAsFile(); }
 
 double Interlude::impact() { return bar (33); }
 
 Interlude::Interlude (double sampleRate)
-    : Thread ("Nebula stems"), rate (sampleRate), second (std::make_unique<NebulaProcessor>())
+    : Thread ("Nebula stems"), file (recordings()), rate (sampleRate), second (std::make_unique<NebulaProcessor>())
 {
     second->setPlayHead (this);
     second->nebulaOpening.stars = 0;
@@ -166,17 +185,7 @@ Interlude::~Interlude()
 
 void Interlude::run()
 {
-   #if NEBULA_HAS_ASIDE
-    // They are scrambled, so that nobody finds music by looking through the file.
-    juce::MemoryBlock all { aside::data(), static_cast<std::size_t> (aside::size()) };
-    juce::uint32 s = 0x4e42554c;
-    for (std::size_t i = 0; i < all.getSize(); ++i)
-    {
-        s ^= s << 13;
-        s ^= s >> 17;
-        s ^= s << 5;
-        all[i] = static_cast<char> (static_cast<juce::uint8> (all[i]) ^ (s & 255u));
-    }
+    const auto all = unscrambled (file);
     juce::MemoryInputStream head { all, false };
     if (head.readInt() != numStems)
         return;
@@ -210,7 +219,6 @@ void Interlude::run()
     }
     at = static_cast<juce::int64> ((-lead - firstSample) * rate);
     ready = true;
-   #endif
 }
 
 juce::Optional<juce::AudioPlayHead::PositionInfo> Interlude::getPosition() const

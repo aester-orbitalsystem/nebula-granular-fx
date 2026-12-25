@@ -12,6 +12,14 @@ namespace
 {
 constexpr int block = 512;
 
+// They are not in the repository. Set NEBULA_ASIDE to their file to run these tests.
+bool hasRecordings()
+{
+    const auto path = juce::SystemStats::getEnvironmentVariable ("NEBULA_ASIDE", {});
+    Interlude::recordings() = path.isEmpty() ? juce::File {} : juce::File { path };
+    return Interlude::exists();
+}
+
 struct Played { std::vector<float> samples; bool stateKept = false; double seconds = 0.0; };
 
 // The music by itself, over silence. It is enraged and let go at these times.
@@ -76,8 +84,8 @@ double loudest (const std::vector<float>& s, double from, double to)
 
 TEST_CASE ("the interlude leaves the settings alone, and its outburst is no louder than its music")
 {
-    if (! Interlude::exists())
-        return;   // built without its recordings
+    if (! hasRecordings())
+        return;
     const auto usual = play (99.0, 99.0), angry = play (12.0, 99.0);
     CHECK (usual.stateKept);
     CHECK (angry.stateKept);
@@ -91,10 +99,48 @@ TEST_CASE ("the interlude leaves the settings alone, and its outburst is no loud
 
 TEST_CASE ("the interlude stops at once when it is let go, and stays out of an export")
 {
-    if (! Interlude::exists())
+    if (! hasRecordings())
         return;
     const auto stopped = play (4.0, 8.0);
     CHECK (stopped.stateKept);
     CHECK (stopped.seconds < 8.1);
     CHECK (peak (play (99.0, 99.0, true).samples) == doctest::Approx (0.0f));
+}
+
+TEST_CASE ("without its recordings, or with damaged ones, there is no interlude")
+{
+    const bool isHere = hasRecordings();
+    const auto real = Interlude::recordings();
+    const auto isReady = []
+    {
+        Interlude music { 48000.0 };
+        for (int i = 0; i < 1000 && music.isReading(); ++i)
+            juce::Thread::sleep (5);
+        return music.isReady();
+    };
+    Interlude::recordings() = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("nebula-aside", ".bin");
+    const auto& file = Interlude::recordings();
+    CHECK_FALSE (Interlude::exists());
+    CHECK_FALSE (isReady());
+    for (const int size : { 0, 7, 8, 40, 5000 })
+    {
+        juce::MemoryBlock noise { static_cast<std::size_t> (size) };
+        juce::Random { 1 }.fillBitsRandomly (noise.getData(), noise.getSize());
+        file.replaceWithData (noise.getData(), noise.getSize());
+        CHECK_FALSE (isReady());
+    }
+    if (isHere)
+    {
+        juce::MemoryBlock all;
+        real.loadFileAsData (all);
+        file.replaceWithData (all.getData(), all.getSize());
+        CHECK (isReady());
+        all[all.getSize() / 2] ^= 1;
+        file.replaceWithData (all.getData(), all.getSize());
+        CHECK_FALSE (isReady());
+        file.replaceWithData (all.getData(), all.getSize() / 2);
+        CHECK_FALSE (isReady());
+    }
+    file.deleteFile();
+    Interlude::recordings() = real;
 }

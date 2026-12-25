@@ -1,4 +1,5 @@
 ; The Windows installer. See installer/build.sh.
+; With RECORDINGS, it also installs the recordings in the plugin's Resources and their licence.
 ; Needs: VERSION (0.1.0-alpha.1), VERSION_NUMBER (0.1.0.1), PLUGIN (the Nebula.vst3 folder), LICENCES, MANUAL (its folder), OUTPUT.
 Unicode true
 Target amd64-unicode
@@ -14,6 +15,7 @@ RequestExecutionLevel admin
 !define PUBLISHER "ORBITAL SYSTEM"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OrbitalSystemNebula"
 !define BINARY "Contents\x86_64-win\Nebula.vst3"
+!define RESOURCES "$COMMONFILES64\VST3\Nebula.vst3\Contents\Resources"
 
 Name "Nebula ${VERSION}"
 BrandingText "${PUBLISHER}"
@@ -51,7 +53,7 @@ VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
 LangString WelcomeText ${LANG_ENGLISH} "This installs Nebula, a granular audio effect, as a 64-bit VST3 plugin.$\r$\n$\r$\nClose your DAW first.$\r$\n$\r$\nThis is an alpha version. Its sound and settings can still change, so keep a copy of the projects that matter to you."
 LangString WelcomeText ${LANG_FRENCH} "Ce programme installe Nebula, un effet audio granulaire, en plugin VST3 64 bits.$\r$\n$\r$\nFermez d'abord votre DAW.$\r$\n$\r$\nCeci est une version alpha. Le son et les réglages peuvent encore changer : gardez une copie des projets qui comptent pour vous."
 LangString FinishText ${LANG_ENGLISH} "Nebula is installed. Open your DAW and rescan your plugins. Nebula is listed as an effect by ${PUBLISHER}.$\r$\n$\r$\nIts manual is in the Start menu, under Nebula manual, and behind the logo in the plugin."
-LangString FinishText ${LANG_FRENCH} "Nebula est installé. Ouvrez votre DAW et relancez la recherche de plugins. Nebula y figure parmi les effets, sous ${PUBLISHER}.$\r$\n$\r$\nSon manuel, en anglais, est dans le menu Démarrer, sous Nebula manual, et derrière le logo du plugin."
+LangString FinishText ${LANG_FRENCH} "Nebula est installé. Ouvrez votre DAW et relancez la recherche de plugins. Nebula y figure parmi les effets, sous ${PUBLISHER}.$\r$\n$\r$\nSon manuel est dans le menu Démarrer, sous Nebula manual, et derrière le logo du plugin."
 LangString NeedsWindows10 ${LANG_ENGLISH} "Nebula needs 64-bit Windows 10 or later."
 LangString NeedsWindows10 ${LANG_FRENCH} "Nebula demande Windows 10 64 bits ou plus récent."
 LangString InUse ${LANG_ENGLISH} "Nebula is in use. Close your DAW, then try again."
@@ -72,6 +74,12 @@ LangString NotOurs ${LANG_FRENCH} "Un autre plugin utilise déjà ce nom :$\r$\n
     ${EndIf}
     FileClose $0
   ${EndIf}
+!macroend
+
+!macro RemoveRecordings
+  Delete "${RESOURCES}\aside.bin"
+  Delete "${RESOURCES}\LICENCE-MUSIC.txt"
+  RMDir "${RESOURCES}"
 !macroend
 
 Function .onInit
@@ -98,6 +106,12 @@ Section "Nebula"
   SetOverwrite on
   SetOutPath "$COMMONFILES64\VST3\Nebula.vst3\Contents\x86_64-win"
   File "${PLUGIN}/Contents/x86_64-win/Nebula.vst3"
+  !insertmacro RemoveRecordings   ; of an older version
+!ifdef RECORDINGS
+  SetOutPath "${RESOURCES}"
+  File "${PLUGIN}/Contents/Resources/aside.bin"
+  File "${PLUGIN}/Contents/Resources/LICENCE-MUSIC.txt"
+!endif
 
   SetOutPath "$INSTDIR"
   File "${LICENCES}/LICENSE.txt"
@@ -129,6 +143,7 @@ Section "Uninstall"
   !insertmacro CheckNotInUse
   Delete "$COMMONFILES64\VST3\Nebula.vst3\${BINARY}"
   RMDir "$COMMONFILES64\VST3\Nebula.vst3\Contents\x86_64-win"
+  !insertmacro RemoveRecordings
   RMDir "$COMMONFILES64\VST3\Nebula.vst3\Contents"
   RMDir "$COMMONFILES64\VST3\Nebula.vst3"
   Delete "$INSTDIR\LICENSE.txt"

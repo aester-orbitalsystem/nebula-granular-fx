@@ -60,8 +60,8 @@ void NebulaRenderer::followHand (const Hearing& sound, float seconds)
     hand.isOver = now.isOver && isAsleep;
     const float speed = std::hypot (hand.speedX, hand.speedY);
     hand.idle = speed > 0.02f ? 0.0f : hand.idle + seconds;
-    const float glow = hand.isOver ? std::min (1.0f, speed / 0.9f) * (now.isDown ? 0.42f : 0.26f) : 0.0f;
-    hand.glow += (glow - hand.glow) * (1.0f - std::exp (-seconds / (sound.level > 0.04f ? 0.06f : glow > hand.glow ? 0.12f : 0.45f)));
+    // What the last beat leaves goes out. The mouse itself brings no light.
+    hand.glow *= std::exp (-seconds / (sound.level > 0.04f ? 0.06f : 0.45f));
     if (hand.glow < 0.002f)
         hand.glow = 0.0f;
 
@@ -130,10 +130,9 @@ void NebulaRenderer::stir (float seconds)
     if (hand.isOver && speed > 0.02f)
     {
         const bool isDown = surprises.hand.isDown;
-        const float fast = std::min (1.0f, speed / 1.2f), push = (isDown ? 0.80f : 0.50f) * std::tanh (speed / 0.6f) * (1.0f - std::exp (-seconds / 0.10f));
-        const float amount = (isDown ? 0.45f : 0.22f) * fast * seconds * 4.0f;
+        const float push = (isDown ? 0.80f : 0.50f) * std::tanh (speed / 0.6f) * (1.0f - std::exp (-seconds / 0.10f));
         const auto moved = bend (hand.x, hand.y);   // so that the picture finds the gas under the mouse
-        addDrop ({ hand.x + moved[0], hand.y + moved[1], 0.075f, 0.0f }, { amount * 0.5f, amount * 0.7f, amount * 0.25f, amount * 0.25f },
+        addDrop ({ hand.x + moved[0], hand.y + moved[1], 0.075f, 0.0f }, {},   // it only pushes: new gas would shine
                  { hand.speedX / speed, hand.speedY / speed, 1.2f, push });
     }
     if (surprises.storm > 0.0f)

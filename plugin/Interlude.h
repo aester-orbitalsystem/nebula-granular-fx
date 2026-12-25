@@ -7,15 +7,17 @@ namespace nebula
 
 // Nebula plays by itself for half a minute: five stems, the melody through a second Nebula of its own, which moves its own
 // settings. The plugin around it is never touched, so nothing has to be put back afterwards, and the host sees nothing.
-// The stems are not in the source. A build that is not given their file has no interlude.
+// The stems are not in the source and not under its licence: they are a file beside the plugin. Without it there is no interlude.
 class Interlude final : private juce::Thread, private juce::AudioPlayHead
 {
 public:
+    static juce::File& recordings();          // where the stems are. The tests choose another place.
     static bool exists();
 
     explicit Interlude (double sampleRate);   // starts reading the stems, which takes a second or two
     ~Interlude() override;
     bool isReady() const { return ready; }
+    bool isReading() const { return isThreadRunning(); }
 
     // Times are in seconds of the music. 0 is the drop.
     static constexpr double lead = 1.2;       // it begins so long before
@@ -48,6 +50,7 @@ private:
     juce::Optional<PositionInfo> getPosition() const override;
 
     static constexpr int mostSamples = 256, numStems = 5, melody = 4;
+    const juce::File file;
     const double rate;
     std::unique_ptr<NebulaProcessor> second;
     std::array<juce::AudioBuffer<float>, numStems> stems;

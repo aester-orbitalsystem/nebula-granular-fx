@@ -102,8 +102,9 @@ TEST_CASE ("PITCH transposes the whole sound by the requested interval")
             const auto out = render (e, in, in, 512);
             const double lowShare = shareNear (out.left, 300 * ratio), highShare = shareNear (out.left, 450 * ratio);
             CHECK (lowShare + highShare > 0.9);
-            CHECK (lowShare > 0.2);
-            CHECK (highShare > 0.2);
+            // The timbre stays, so an octave up the higher note comes where there was little, and is quieter.
+            CHECK (lowShare > 0.05);
+            CHECK (highShare > 0.05);
         }
 }
 
@@ -119,8 +120,10 @@ TEST_CASE ("PITCH moves the highs by the same interval, so a bright note stays i
         const double ratio = std::pow (2.0, semitones / 12.0);
         auto e = makeEngine ({ .positionMs = 400, .pitchSemitones = semitones });
         const auto out = render (e, in, in, 512);
-        CHECK (shareNear (out.left, 5000 * ratio) > 0.35);
-        CHECK (shareNear (out.left, 10000 * ratio) > 0.35);
+        // The timbre stays, so what comes far from where the sound was is quieter.
+        CHECK (shareNear (out.left, 5000 * ratio) > 0.01);
+        CHECK (shareNear (out.left, 10000 * ratio) > 0.01);
+        CHECK (shareNear (out.left, 5000 * ratio) + shareNear (out.left, 10000 * ratio) > 0.95);
     }
 }
 
@@ -159,8 +162,9 @@ TEST_CASE ("PITCH keeps low notes in tune, alone and two at once")
             transpose.prepare (48000, 512);
             transpose.setSemitones (semitones);
             auto right = in;
+            float late[512];
             for (std::size_t i = 0; i + 512 <= in.size(); i += 512)
-                transpose.process (in.data() + i, right.data() + i, 512);
+                transpose.process (in.data() + i, right.data() + i, late, 512);
             const double ratio = std::pow (2.0, semitones / 12.0);
             CHECK (std::abs (centsOff (in, low * ratio)) <= 4.0);
             if (high > 0.0)
@@ -185,14 +189,142 @@ TEST_CASE ("PITCH does not move the sound in time")
     }
 }
 
-TEST_CASE ("PITCH reports the shortest delay it can work with")
+TEST_CASE ("PITCH is as late as it reports, at any POSITION, and at 0 nothing is added")
 {
-    auto e = makeEngine ({ .positionMs = 0, .pitchSemitones = 3 });
-    CHECK (e.effectivePositionMs() > 50.0f);
-    CHECK (e.effectivePositionMs() < 130.0f);
-    e.setParams ({ .positionMs = 0 });
-    e.reset();
-    CHECK (e.effectivePositionMs() == 0.0f);
+    Mono in = tone (220, 3);
+    std::fill (in.begin(), in.begin() + 48000, 0.0f);
+    for (float semitones : { 0.0f, 3.0f, -12.0f, 12.0f })
+    {
+        CAPTURE (semitones);
+        auto e = makeEngine ({ .sizeMs = 40, .positionMs = 0, .pitchSemitones = semitones });
+        CHECK (e.effectivePositionMs() == 0.0f);
+        CHECK (e.latency() == (semitones == 0.0f ? 144 : e.mostLatency()));
+        const auto out = render (e, in, in, 512);
+        std::size_t first = 0;
+        while (first < out.left.size() && std::abs (out.left[first]) < 0.1f) ++first;
+        CHECK (std::abs (static_cast<double> (first) / 48000.0 - 1.0) < 0.03);
+    }
+}
+
+TEST_CASE ("PITCH leaves a single pure note as loud as it was")
+{
+    for (float semitones : { -12.0f, -5.0f, 7.0f, 12.0f })
+        for (double hz : { 110.0, 1000.0, 4000.0 })
+        {
+            CAPTURE (semitones);
+            CAPTURE (hz);
+            auto x = sine (hz, 3, 48000, 0.3f), y = x;
+            std::vector<float> late (x.size());
+            GlobalTranspose transpose;
+            transpose.prepare (48000, static_cast<int> (x.size()));
+            transpose.setSemitones (semitones);
+            transpose.reset();
+            transpose.process (x.data(), y.data(), late.data(), static_cast<int> (x.size()));
+            const Mono end { x.begin() + 48000, x.begin() + 96000 };
+            CHECK (std::abs (20.0 * std::log10 (rms (end) / (0.3 / std::numbers::sqrt2))) < 2.0);
+        }
+}
+
+TEST_CASE ("PITCH keeps the timbre in place, and the level")
+{
+    // A noise that is loud in the lows and quiet in the highs, as most sounds are.
+    const auto noise = [] {
+        Mono x (6 * 48000);
+        std::uint32_t seed = 1;
+        float low = 0.0f;
+        for (auto& v : x)
+        {
+            seed = seed * 1664525u + 1013904223u;
+            low += 0.05f * (static_cast<float> (seed >> 8) / 8388608.0f - 1.0f - low);
+            v = low;
+        }
+        return x;
+    }();
+    // The level between two frequencies, by a chain of simple filters, in dB.
+    const auto level = [] (const Mono& x, double from, double to)
+    {
+        double low[2] {}, high[2] {}, sum = 0.0;
+        const double a = 1.0 - std::exp (-2.0 * std::numbers::pi * to / 48000.0), b = 1.0 - std::exp (-2.0 * std::numbers::pi * from / 48000.0);
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            low[0] += a * (x[i] - low[0]);
+            low[1] += a * (low[0] - low[1]);
+            high[0] += b * (low[1] - high[0]);
+            const double first = low[1] - high[0];
+            high[1] += b * (first - high[1]);
+            if (i > 96000)
+                sum += (first - high[1]) * (first - high[1]);
+        }
+        return 10.0 * std::log10 (sum);
+    };
+    for (float semitones : { -12.0f, -5.0f, 7.0f, 12.0f })
+    {
+        CAPTURE (semitones);
+        auto x = noise, y = noise;
+        std::vector<float> late (x.size());
+        GlobalTranspose transpose;
+        transpose.prepare (48000, static_cast<int> (x.size()));
+        transpose.setSemitones (semitones);
+        transpose.reset();
+        transpose.process (x.data(), y.data(), late.data(), static_cast<int> (x.size()));
+        for (auto [from, to] : { std::pair { 200.0, 400.0 }, std::pair { 800.0, 1600.0 }, std::pair { 3000.0, 6000.0 } })
+        {
+            CAPTURE (from);
+            CHECK (std::abs (level (x, from, to) - level (noise, from, to)) < 3.0);
+        }
+    }
+}
+
+TEST_CASE ("turning PITCH on and back to 0 makes no click, and the dry sound stays with the processed one")
+{
+    // Dry and processed are the same constant here, so any gap between them or a click shows.
+    for (const bool plays : { false, true })
+    {
+        CAPTURE (plays);
+        auto e = makeEngine ({ .sizeMs = 100, .density = 8, .positionMs = 0, .mix = 0.0f });
+        const auto in = sine (110, 8);
+        const auto out = renderLate (e, in, in, 512, [&] (GrainEngine& g, std::size_t at)
+        {
+            g.setTransport ({ .bpm = 120, .playing = plays, .position = static_cast<double> (at) / 24000.0 });
+            g.setParams ({ .sizeMs = 100, .density = 8, .positionMs = 0, .pitchSemitones = at >= 48000 && at < 96000 ? 7.0f : 0.0f, .mix = 0.0f });
+        });
+        float step = 0.0f, inStep = 0.0f;
+        for (std::size_t i = 1; i < in.size(); ++i)
+        {
+            step = std::max (step, std::abs (out.left[i] - out.left[i - 1]));
+            inStep = std::max (inStep, std::abs (in[i] - in[i - 1]));
+        }
+        CHECK (step < 1.5f * inStep);
+        // Once PITCH is back at 0 the sound is late only while the song plays.
+        CHECK (e.latency() == (plays ? e.mostLatency() : 144));
+        const auto late = static_cast<std::size_t> (e.latency());
+        for (std::size_t i = 7 * 48000; i < in.size(); ++i)
+            if (out.left[i] != in[i - late])
+            {
+                CHECK (i == 0);
+                break;
+            }
+    }
+}
+
+TEST_CASE ("with PITCH, CLEAN LOW leaves no gap in the bass when it is switched on or off")
+{
+    const Mono in = sine (60, 6, 48000.0, 0.3f);
+    EngineParams p { .sizeMs = 200, .density = 8, .positionMs = 0, .pitchSemitones = 5.0f };
+    auto e = makeEngine (p);
+    const auto out = render (e, in, in, 512, [&p] (GrainEngine& engine, std::size_t at)
+    {
+        p.cleanLowHz = at >= 96000 && at < 192000 ? 200.0f : 0.0f;
+        engine.setParams (p);
+    });
+    for (double from = 1.5; from < 5.5; from += 0.05)
+    {
+        CAPTURE (from);
+        double sum = 0.0;
+        for (int i = 0; i < 4800; ++i)
+            sum += std::pow (out.left[static_cast<std::size_t> (from * 48000.0) + static_cast<std::size_t> (i)], 2.0);
+        CHECK (10.0 * std::log10 (sum / 4800.0 / 0.045) > -9.0);
+    }
 }
 
 TEST_CASE ("PITCH does not transpose the dry signal")

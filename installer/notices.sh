@@ -28,8 +28,6 @@ This software is based in part on the work of the Independent JPEG Group.
 VST is a registered trademark of Steinberg Media Technologies GmbH.
 INTRO
 
-part "Signalsmith Stretch" third_party/licenses/signalsmith-stretch.txt
-part "Signalsmith Linear" third_party/licenses/signalsmith-linear.txt
 part "Inter (font)" assets/fonts/Inter-OFL.txt
 part "Gilda Display (font)" assets/fonts/GildaDisplay-OFL.txt
 part "VST 3 SDK" "$m/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt"

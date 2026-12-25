@@ -137,7 +137,7 @@ page(9, "MAIN", "The five rings", "In these drawings, each filled shape is one g
            ("Two grains with a gap between them", under + grains(52, 148), "Low: separate dots"), ("Many grains that overlap", under + grains(*range(20, 190, 16)), "High: a cloud")),
           ((10, "POSITION"), reach("position"), "How far back in the recording the grains are taken. The upright line is now.",
            ("A grain close to the present", back(170), "Low: with your playing"), ("A grain far back", back(40), "High: like an echo")),
-          ((11, "PITCH"), reach("pitch").replace("st", "semitones"), "Moves the whole processed sound. The dry sound under MIX stays where it is. Away from 0, it adds 92 ms.",
+          ((11, "PITCH"), reach("pitch").replace("st", "semitones"), "Moves the whole processed sound. The dry sound under MIX stays where it is. Away from 0, Nebula is 270 ms late, and your DAW makes up for it.",
            ("A slow wave", tone(3), "Low: an octave down"), ("A fast wave", tone(12), "High: an octave up")),
           ((12, "TEXTURE"), reach("texture"), "Disorder, in one knob: uneven grains, scattered in time and from left to right. It adds to SPREAD, JITTER and RANGE in ADV.",
            ("Even grains", even(h=.8), "Low: in line"), ("Uneven grains", scattered(), "High: scattered"))))
@@ -185,7 +185,7 @@ page(13, "Time", "SYNC", "One click in the header, and grains start on the song�
      + "<p>In SYNC, DENSITY is the time from one grain to the next. Make SIZE shorter than DENSITY and there is silence between grains, which is where rhythm comes from. Every control keeps two values, one for each world, so switching never loses a setting.</p>"
      + f"<table class='small'><thead><tr><th scope='col'>At 120 BPM</th><th scope='col'>Straight</th><th scope='col'>Dotted, D</th><th scope='col'>Triplet, T</th></tr></thead><tbody>{lengths}</tbody></table>"
      + "<ul><li>Grains stay on the grid through loops, jumps and changes of tempo. With the song stopped, the grid goes on at the last tempo.</li>"
-     "<li>TEXTURE and RANGE jump back by whole steps of DENSITY, so the rhythm holds however wild they get.</li><li>A SIZE or POSITION too long for the recording is halved until it fits.</li><li>With PITCH away from 0, the first grain after you press play can be up to 92 ms late.</li></ul>")
+     "<li>TEXTURE and RANGE jump back by whole steps of DENSITY, so the rhythm holds however wild they get.</li><li>A SIZE or POSITION too long for the recording is halved until it fits.</li><li>With PITCH away from 0, the rhythm stays exact: your DAW makes up for the delay.</li></ul>")
 
 # --- ADV
 page(14, "ADV", "The ADV view", "The same sound as in MAIN, with everything that MAIN keeps simple.",
@@ -344,7 +344,7 @@ page(34, "Reference", "Behind the logo", "The logo and the name open a small pan
 page(35, "Reference", "If something is off", "", '<dl class="help">' + "".join(f"<div><dt>{q}</dt><dd>{a}</dd></div>\n" for q, a in (
      ("No sound", "Look at BYPASS, IN and OUT first. If FREEZE is on, it may have frozen a silence: release it. With SIFT on, a high AMOUNT lets very little through. Init brings a sound back for sure."),
      ("It got loud, or it won’t stop", "PANIC, at the bottom left. Then lower MEMORY."),
-     ("The sound comes late", "POSITION is a delay: bring it to 0. PITCH away from 0 adds up to 92 ms, and TIDE up to 96 ms when POSITION is lower than that."),
+     ("The sound comes late", "POSITION is a delay: bring it to 0. PITCH away from 0 adds 270 ms when you play live, and TIDE up to 96 ms when POSITION is lower than that."),
      ("A knob does nothing", "LENGTH only works with LOOP BAR, PLAY only in SYNC, RETURN only with STRETCH above 0. An effect’s knobs wait for its switch."),
      ("The nebula’s place is empty", "It needs a graphics card with OpenGL 3.2. Check that the settings menu is not on Off, and update your graphics driver. The sound works without it."),
      ("The computer struggles", "If it is the picture, choose Light in the settings menu. If it is the sound, lower DENSITY, or use larger audio buffers in your DAW."),

@@ -80,6 +80,7 @@ public:
 
 private:
     void processOwn (juce::AudioBuffer<float>&);
+    void updateLatency();
     void updateTail();
     void keepInput (const juce::AudioBuffer<float>&);
     void swapWithLatest (juce::AudioBuffer<float>& late, const juce::AudioBuffer<float>& input);

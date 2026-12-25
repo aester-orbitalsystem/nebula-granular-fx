@@ -44,6 +44,31 @@ std::vector<float> run (GrainEngine& engine, int samples)
 }
 }
 
+TEST_CASE ("with PITCH, the picture shows a grain when it is heard")
+{
+    VisualFeed feed;
+    GrainEngine engine;
+    engine.setVisualFeed (&feed);
+    engine.setParams ({ .sizeMs = 50, .density = 4, .positionMs = 0, .pitchSemitones = 5.0f });
+    engine.prepare ({ .sampleRate = rate });
+    feed.open();
+    const int wait = engine.mostLatency() - 144;
+    int shown = 0;
+    for (int at = 0; at < wait - 480; at += 480)
+    {
+        run (engine, 480);
+        shown += static_cast<int> (drain (feed).grains.size());
+    }
+    CHECK (shown == 0);
+    run (engine, 960);
+    shown = static_cast<int> (drain (feed).grains.size());
+    CHECK (shown > 0);
+    run (engine, 48000 - 480 * ((wait - 480 + 479) / 480) - 960);
+    shown += static_cast<int> (drain (feed).grains.size());
+    CHECK (shown < static_cast<int> (engine.grainsStarted()));
+    CHECK (shown > static_cast<int> (engine.grainsStarted()) / 2);
+}
+
 TEST_CASE ("the picture receives the finished sound and every grain")
 {
     VisualFeed feed;

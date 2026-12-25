@@ -143,7 +143,7 @@ Low: with your playing => Bas : avec votre jeu
 A grain far back => Un grain loin en arrière
 High: like an echo => Haut : comme un écho
 ± 12 semitones => ± 12 demi-tons
-Moves the whole processed sound. The dry sound under MIX stays where it is. Away from 0, it adds 92 ms. => Transpose tout le son traité. Le son d’origine, sous MIX, ne bouge pas. Hors de 0, il ajoute 92 ms.
+Moves the whole processed sound. The dry sound under MIX stays where it is. Away from 0, Nebula is 270 ms late, and your DAW makes up for it. => Transpose tout le son traité. Le son d’origine, sous MIX, ne bouge pas. Hors de 0, Nebula a 270 ms de retard, que votre DAW compense.
 A slow wave => Une onde lente
 Low: an octave down => Bas : une octave dessous
 A fast wave => Une onde rapide
@@ -215,7 +215,7 @@ Triplet, T => Triolet, T
 Grains stay on the grid through loops, jumps and changes of tempo. With the song stopped, the grid goes on at the last tempo. => Les grains restent sur la grille malgré les boucles, les sauts et les changements de tempo. À l’arrêt, la grille continue au dernier tempo.
 TEXTURE and RANGE jump back by whole steps of DENSITY, so the rhythm holds however wild they get. => TEXTURE et RANGE reculent par pas entiers de DENSITY : le rythme tient, même quand vous les poussez.
 A SIZE or POSITION too long for the recording is halved until it fits. => Une valeur de SIZE ou de POSITION trop longue pour l’enregistrement est divisée par deux jusqu’à tenir.
-With PITCH away from 0, the first grain after you press play can be up to 92 ms late. => Quand PITCH n’est pas à 0, le premier grain après le départ peut avoir jusqu’à 92 ms de retard.
+With PITCH away from 0, the rhythm stays exact: your DAW makes up for the delay. => Quand PITCH n’est pas à 0, le rythme reste exact : votre DAW compense le retard.
 
 # ADV
 The same sound as in MAIN, with everything that MAIN keeps simple. => Le même son que dans MAIN, avec tout ce que MAIN garde simple.
@@ -542,7 +542,7 @@ Look at BYPASS, IN and OUT first. If FREEZE is on, it may have frozen a silence:
 It got loud, or it won’t stop => C’est trop fort, ou ça ne s’arrête plus
 PANIC, at the bottom left. Then lower MEMORY. => PANIC, en bas à gauche. Puis baissez MEMORY.
 The sound comes late => Le son arrive en retard
-POSITION is a delay: bring it to 0. PITCH away from 0 adds up to 92 ms, and TIDE up to 96 ms when POSITION is lower than that. => POSITION est un retard : ramenez-le à 0. PITCH hors de 0 ajoute jusqu’à 92 ms, et TIDE jusqu’à 96 ms si POSITION est plus bas que ça.
+POSITION is a delay: bring it to 0. PITCH away from 0 adds 270 ms when you play live, and TIDE up to 96 ms when POSITION is lower than that. => POSITION est un retard : ramenez-le à 0. PITCH hors de 0 ajoute 270 ms au jeu en direct, et TIDE jusqu’à 96 ms si POSITION est plus bas que ça.
 A knob does nothing => Un bouton ne fait rien
 LENGTH only works with LOOP BAR, PLAY only in SYNC, RETURN only with STRETCH above 0. An effect’s knobs wait for its switch. => LENGTH ne sert qu’avec LOOP BAR, PLAY qu’en SYNC, RETURN qu’avec STRETCH au-dessus de 0. Les boutons d’un effet n’agissent que s’il est allumé.
 The nebula’s place is empty => À la place de la nébuleuse, il n’y a rien

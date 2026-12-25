@@ -96,7 +96,7 @@ PANIC and BYPASS are in the lower corners of every view.
 | SIZE | Grain length, 5 to 4000 ms |
 | DENSITY | Average number of overlapping grains, 0.1 to 256, with at most 512 sounding |
 | POSITION | How far back in time grains start |
-| PITCH | Transposes the whole processed sound. Grains have no pitch of their own, and the dry signal is never transposed |
+| PITCH | Transposes the whole processed sound, and keeps its timbre and level in place. Grains have no pitch of their own, and the dry signal is never transposed. See below |
 | FREEZE | Holds the moment heard when it is pressed, or repeats what has just played. Three menus in ADV choose which, when it starts and how much it repeats. Recording continues, so release returns to the live input |
 | TEXTURE | Irregular timing, up to 1.5 s of extra delay, varied grain lengths and levels, and stereo spread. Its colour is gold: the gold arcs on SPREAD, JITTER and RANGE in ADV are what it adds to them. It starts at 0 |
 | SPREAD, JITTER, RANGE | Parts of TEXTURE on their own: stereo place; uneven lengths, levels and starts; and how much further back than POSITION grains read. TEXTURE adds to all three |
@@ -111,10 +111,11 @@ PANIC and BYPASS are in the lower corners of every view.
 | MIX | Dry to wet, at the same loudness halfway |
 | SYNC | Starts grains on the song's grid. See below |
 
-Two controls set a minimum delay, and `effectivePositionMs()` reports the value in use:
+FREEZE sets a minimum delay of one grain length, because a frozen grain must end before the freeze point. `effectivePositionMs()` reports the value in use.
 
-- PITCH needs about 92 ms, unless it is at 0. The transposer switches off two seconds after returning to 0.
-- FREEZE needs one grain length, because a frozen grain must end before the freeze point.
+PITCH makes the whole plugin about 270 ms late, unless it is at 0. The host is told, and makes up for it on recorded tracks: the dry sound, MIX, OUT and BYPASS wait for the transposed sound, so everything stays together. What is played live through Nebula is heard that much later. Two seconds after PITCH is back at 0 the transposer rests, and once the song has stopped, the delay is 3 ms again. It does not change while the song plays, because hosts stumble when it does. The one exception is the moment PITCH first leaves 0.
+
+`dsp/output/TimbreTranspose` does the work. It stretches the sound and then reads it faster or slower. Low sounds are measured over 170 ms and high ones over 25 ms, with one chain of phases through all of them, spread from the loudest sounds to the quietest as in "Phase Vocoder Done Right" (Průša and Holighaus, 2017). The outline of the spectrum stays where it was, so a voice or a guitar keeps its body. The work is spread over time, and the output is the same at every buffer size.
 
 Frozen grains all read the same short moment. Each one is moved by up to 20 ms so that it continues the wave of those already playing. STRETCH and ROAM move theirs by up to 25 ms for the same reason, and the level follows how well the grains then fit. Otherwise they cancel each other, and a held chord turns rough. With SYNC, grains 60 ms or more apart move only where they would clearly cancel, so their rhythm stays exact.
 
@@ -132,7 +133,7 @@ SIZE, DENSITY, POSITION and RANGE each have a second value in notes, from 1/64 t
 - TEXTURE goes back by up to four whole steps of DENSITY and changes level and stereo place, but not when grains start or how long they are.
 - RANGE goes back by whole steps too. JITTER itself makes lengths uneven, but not starts.
 - ROAM moves by whole steps and repeats every 8 bars.
-- With PITCH in use, grains start early to make up for the transposer's delay. The first grain after pressing play can be late by up to 92 ms.
+- With PITCH in use, the grid stays exact, because the host makes up for the delay.
 - With FREEZE on HOLD, grains 60 ms or more apart repeat the same frozen moment.
 - A SIZE or POSITION too long for the buffer is halved until it fits. If more than 64 grains would overlap, grains start on every second line, or every fourth, and so on.
 

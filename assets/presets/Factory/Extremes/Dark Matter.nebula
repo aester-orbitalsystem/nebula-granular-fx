@@ -17,6 +17,6 @@
     "haloTint": -60,
     "width": 150,
     "monoLow": 150,
-    "outLevel": 0.8
+    "outLevel": -0.2
   }
 }

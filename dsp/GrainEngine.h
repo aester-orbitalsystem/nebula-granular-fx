@@ -137,7 +137,7 @@ public:
     // Call before each process call when the host reports its tempo or position.
     void setTransport (const Transport& transport);
 
-    // Call when the host starts Nebula again after a pause, with the last latency() samples of the input. The dry
+    // Call when the host starts Nebula again after a pause, with the last mostLatency() samples of the input. The dry
     // sound goes on from there, instead of from before the pause.
     void resume (const float* left, const float* right);
 
@@ -151,8 +151,9 @@ public:
                   float* const* output, int numOutputs, int numSamples);
 
     // Everything leaves this many samples late, the dry sound too, so the limiters can see peaks coming. Report
-    // it to the host.
-    int latency() const { return limiter.latency() + outLimiter.latency(); }
+    // it to the host. While PITCH is in use it is mostLatency(), and process() can change it.
+    int latency() const;
+    int mostLatency() const { return limiter.latency() + outLimiter.latency() + transpose.latency(); }
 
     int activeGrains() const;
     std::uint64_t grainsStarted() const { return started; }
@@ -194,6 +195,7 @@ private:
     void reportHeard();
     // How late the grains are heard. They start early by the same amount.
     double wetDelay() const;
+    double lateForPitch() const;
     double halvedToFit (double quarters, double longestSamples) const;
     bool freezeWaits() const { return wantsFreeze != params.freeze; }
     double freezeStep() const { return params.freezeStart.inQuarters (clock.quartersPerBar()); }
@@ -274,6 +276,8 @@ private:
     void followSong();
     void reportRecorded (int numSamples);
     void emptyAll();
+    void showGrain();
+    void showGrains (int numSamples);
     void processSegment (const float* const* input, int numInputs,
                          float* const* output, int numOutputs, int offset, int numSamples);
 
@@ -324,6 +328,10 @@ private:
     FxChain effects;
     FxValues fxValues;              // after modulation
     LateGrains lateGrains;          // for MEMORY
+    struct GrainToShow { GrainEvent event; bool isPlain = true; std::int64_t at = 0; };
+    std::vector<GrainToShow> grainsToShow;   // a ring
+    std::size_t firstToShow = 0, numToShow = 0;
+    std::int64_t shownUntil = 0;             // samples
     BandMeter meter;                // for the picture in FX
     BandMeter grainMeter;           // and for those in ADV
     std::array<BandMeter, orbit::numSatellites> satelliteMeters;
@@ -356,6 +364,7 @@ private:
     float lastMix = 1.0f;     // MIX of the last sample and its gains, which take long to work out
     MixGains lastGains {};
     struct Waiting { CleanLow::Pair dry {}, low {}; MixGains mix {}; float gain = 1.0f; };
+    Waiting waited (float lateShare) const;
     std::vector<Waiting> waiting;   // the dry sound and the clean lows on their way, with MIX and OUT of its moment
     std::size_t nextWaiting = 0;
     int boostLeft = 0;              // samples until nothing that may be too loud is left on its way

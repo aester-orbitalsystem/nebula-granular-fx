@@ -1327,6 +1327,7 @@ void GrainEngine::reportAlgorithm()
         const double lfo = params.sync || isLiving (params.lfos[i].shape) ? lfoCycles (i, 0.0) : phases[i].cyclesSinceReset();
         now.lfoCycles[i] = fraction (lfo);
         now.lfoTurns[i] = static_cast<float> (std::floor (lfo));
+        now.lfoValues[i] = params.lfos[i].depth * lfoValue (params.lfos[i], i, lfoCycles (i, 1.0));
     }
     feed->setAlgorithm (now);
 }

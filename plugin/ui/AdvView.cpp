@@ -30,7 +30,7 @@ void Sparks::advance (const Reading& now)
 }
 
 GrainPanel::GrainPanel (NebulaProcessor& p, const Reading& reading)
-    : now (reading), sizeRange (p.parameter (id::size)),
+    : LockablePanel (p.locks, "GRAIN ENGINE"), now (reading), sizeRange (p.parameter (id::size)),
       shape ("SHAPE", p.parameter (id::shape), inSignedPercent, centred (panelKnob)),
       size ("SIZE", p.parameter (id::size), inMs, panelKnob),
       density ("DENSITY", p.parameter (id::density), asOverlap, panelKnob),
@@ -38,7 +38,6 @@ GrainPanel::GrainPanel (NebulaProcessor& p, const Reading& reading)
       jitter ("JITTER", p.parameter (id::jitter), inPercent, panelKnob),
       reverse ("REVERSE", p.parameter (id::reverse), inPercent, panelKnob)
 {
-    setTitle ("GRAIN ENGINE");
     size.setSyncedParameter (p.parameter (id::sizeNote));
     density.setSyncedParameter (p.parameter (id::densityNote));
     shape.setModTarget (ModTarget::shape);
@@ -107,7 +106,7 @@ void GrainPanel::drawWindow (float from, float width, float peak, float height, 
 
 void GrainPanel::paint (juce::Graphics& g)
 {
-    drawPanel (g, *this);
+    LockablePanel::paint (g);
     const auto area = picture();
     const float bottom = area.getHeight() - 6.0f, tall = area.getHeight() - 18.0f;
     light.open (g, area.getWidth(), area.getHeight());
@@ -158,7 +157,7 @@ void GrainPanel::paint (juce::Graphics& g)
 }
 
 PositionPanel::PositionPanel (NebulaProcessor& p, const Reading& reading)
-    : now (reading), scale (p.parameter (id::position)),
+    : LockablePanel (p.locks, "POSITION"), now (reading), scale (p.parameter (id::position)),
       position ("POSITION", p.parameter (id::position), inMs, panelKnob),
       range ("RANGE", p.parameter (id::range), inMs, panelKnob),
       roam ("ROAM", p.parameter (id::roam), inPercent, panelKnob),
@@ -169,7 +168,6 @@ PositionPanel::PositionPanel (NebulaProcessor& p, const Reading& reading)
       freezeStart ("START", p.parameter (id::freezeStart)),
       freezeLength ("LENGTH", p.parameter (id::freezeLength))
 {
-    setTitle ("POSITION");
     position.setSyncedParameter (p.parameter (id::positionNote));
     range.setSyncedParameter (p.parameter (id::rangeNote));
     stretchTime.setSyncedParameter (p.parameter (id::stretchTimeNote));
@@ -237,7 +235,7 @@ void PositionPanel::advance (bool rangeIsMoved)
 
 void PositionPanel::paint (juce::Graphics& g)
 {
-    drawPanel (g, *this);
+    LockablePanel::paint (g);
     for (const auto* box : { &freeze, &freezeStart, &freezeLength })
         drawBoxName (g, *box);
     const auto area = picture();
@@ -306,12 +304,11 @@ void PositionPanel::showTexture (double own, double seconds, double secondsPerQu
 }
 
 SpatialPanel::SpatialPanel (NebulaProcessor& p, const Reading& reading)
-    : width ("WIDTH", p.parameter (id::width), inPercent, panelKnob),
+    : LockablePanel (p.locks, "SPATIAL"), width ("WIDTH", p.parameter (id::width), inPercent, panelKnob),
       pan ("PAN", p.parameter (id::pan), asPan, centred (panelKnob)),
       monoLow ("MONO LOW", p.parameter (id::monoLow), asCutoff, panelKnob),
       cleanLow ("CLEAN LOW", p.parameter (id::cleanLowOn)), cleanLowHz ("CLEAN LOW FREQUENCY", p.parameter (id::cleanLow), asFrequency), now (reading)
 {
-    setTitle ("SPATIAL");
     for (auto* c : std::initializer_list<juce::Component*> { &cleanLow, &cleanLowHz })
         addAndMakeVisible (c);
     width.setModTarget (ModTarget::width);
@@ -348,7 +345,7 @@ void SpatialPanel::advance()
 
 void SpatialPanel::paint (juce::Graphics& g)
 {
-    drawPanel (g, *this);
+    LockablePanel::paint (g);
     const float w = spatialPicture.getWidth(), h = spatialPicture.getHeight(), deep = h - 18.0f;
     const juce::Point listener { 0.5f * w, h - 9.0f };
     const float axis = 2.0f * softPan.now() - 1.0f, half = juce::jmax (0.02f, 2.0f * softWidth.now() * (1.0f - std::abs (axis))), mono = softMono.now();

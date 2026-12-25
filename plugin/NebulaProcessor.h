@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GrainEngine.h"
+#include "Locks.h"
 #include "Parameters.h"
 #include "Presets.h"
 #include "UpdateCheck.h"
@@ -63,6 +64,7 @@ public:
     void setPreset (const nebula::Preset&);   // without changing the sound
     bool differsFrom (const nebula::Preset&) const;
 
+    nebula::Locks locks;                              // what RANDOM leaves alone, saved with the project
     nebula::ui::NebulaOpening nebulaOpening;
     std::atomic<int> windowWidth { 0 };               // saved with the project; 0 = never opened
     std::atomic<int> nebulaMode { 0 };                // a NebulaMode, saved too

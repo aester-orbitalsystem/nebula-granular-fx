@@ -20,9 +20,8 @@ ModulationPanel::Lfo::Lfo (NebulaProcessor& p, int number, LfoLinks& links, bool
 }
 
 ModulationPanel::ModulationPanel (NebulaProcessor& p, LfoLinks& l, bool isWide)
-    : tabs (l), processor (p), links (l), wide (isWide), lfos { Lfo { p, 1, l, isWide }, Lfo { p, 2, l, isWide } }, list (l, isWide)
+    : LockablePanel (p.locks, "MODULATION"), tabs (l), processor (p), links (l), wide (isWide), lfos { Lfo { p, 1, l, isWide }, Lfo { p, 2, l, isWide } }, list (l, isWide)
 {
-    setTitle ("MODULATION");
     if (! wide)
         addAndMakeVisible (tabs);
     addAndMakeVisible (display);
@@ -156,6 +155,6 @@ void ModulationPanel::resized()
     }
 }
 
-void ModulationPanel::paint (juce::Graphics& g) { drawPanel (g, *this); }
+void ModulationPanel::paint (juce::Graphics& g) { LockablePanel::paint (g); }
 
 } // namespace nebula::ui

@@ -65,6 +65,7 @@ def button(x, y, kind, size=33):
     cx, cy, u = x + size / 2, y + size / 2, size / 33
     if kind == "panic": return r + line(f"M{cx} {cy - 9 * u}v{10 * u}M{cx} {cy + 7 * u}v.5", 1.8 * u, I, ' stroke-linecap="round"')
     if kind == "freeze": return r + line("".join(f"M{cx - 9 * u * cos(t):.1f} {cy - 9 * u * sin(t):.1f}L{cx + 9 * u * cos(t):.1f} {cy + 9 * u * sin(t):.1f}" for t in (pi / 2, pi / 6, -pi / 6)), 1.5 * u)
+    if kind == "random": return r + "".join(dot(cx + 6.7 * u * a, cy + 6.7 * u * b, 2.2 * u) for a, b in ((-1, -1), (1, -1), (0, 0), (-1, 1), (1, 1)))
     return r + line(f"M{cx} {cy - 9 * u}v{8 * u}M{cx - 5.5 * u} {cy - 5 * u}a{8 * u} {8 * u} 0 1 0 {11 * u} 0", 1.6 * u)
 def box(x, y, x1, y1, r=7, width=1.4, colour=I): return f'<rect x="{x}" y="{y}" width="{x1 - x}" height="{y1 - y}" rx="{r}" fill="none" stroke="{colour}" stroke-width="{width}"/>'
 def menu(x, y, w, t, size=11): return box(x, y, x + w, y + 22, 4, 1.1, S) + text(x + 9, y + 15, t, size, "start") + line(f"M{x + w - 17} {y + 9}l4 4 4-4", 1.2)
@@ -99,8 +100,8 @@ def cloud(dx=0, dy=0, size=1):
 def main_view():
     x = lambda i: 164 + 168.4 * i
     w = cloud() + "".join(dial(x(i), 336, v) + text(x(i), 399, t, 13) for i, (v, t) in enumerate(((.47, "SIZE"), (.5, "DENSITY"), (.37, "POSITION"), (.5, "PITCH"), (.28, "TEXTURE"))))
-    w += button(104, 429, "freeze") + text(148, 451, "FREEZE", 13, "start") + slider(216, 820, 446, .5) + text(884, 451, "MIX", 13)
-    return window("MAIN", w, "The MAIN view, drawn in outline, with sixteen numbered parts")
+    w += button(80.5, 429, "freeze") + text(97, 480, "FREEZE") + button(139, 429, "random") + text(155.5, 480, "RANDOM") + slider(216, 820, 446, .5) + text(884, 451, "MIX", 13)
+    return window("MAIN", w, "The MAIN view, drawn in outline, with seventeen numbered parts")
 
 def small_dials(x0, x1, y, *named, r=23):
     step = (x1 - x0) / len(named)

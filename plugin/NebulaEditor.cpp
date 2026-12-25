@@ -1,5 +1,6 @@
 #include "NebulaEditor.h"
 
+#include "RandomSound.h"
 #include "ui/Hints.h"
 
 namespace nebula::ui
@@ -74,6 +75,12 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
     header.save.onClick = [this] { showBrowser (! browser.isSaving(), true); };
     header.previous.onClick = [this] { stepPreset (-1); };
     header.next.onClick = [this] { stepPreset (1); };
+    main.random.onLand = [this] { drawSound(); };
+    main.random.onMenu = [this]
+    {
+        const bool none = processor.locks.isEmpty();
+        menu.openAtMouse (main.random, { { .text = none ? "Nothing is locked" : "Unlock everything", .action = [this] { processor.locks.clear(); showLocks(); }, .enabled = ! none } });
+    };
     browser.onChange = [this]
     {
         header.setSaving (browser.isSaving());
@@ -93,6 +100,10 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p, const juce::File& presetsFolder)
         {
             if (auto* control = dynamic_cast<ValueControl*> (child))
                 controls.push_back (control);
+            if (auto* knob = dynamic_cast<Knob*> (child))
+                knob->setLocks (processor.locks);
+            if (auto* lock = dynamic_cast<NameLock*> (child))
+                nameLocks.push_back (lock);
             findControls (*child);
         }
     };
@@ -233,9 +244,9 @@ const juce::Component* NebulaEditor::controlAt (const juce::Component& under, ju
 
 void NebulaEditor::showHintOf (const juce::Component* control)
 {
-    // In MAIN, only the LFOs' dots and arcs need a word, and TEXTURE, which moves more than itself.
+    // In MAIN, only the LFOs' dots and arcs need a word, RANDOM, the names that lock, and TEXTURE, which moves more than itself.
     const auto* value = dynamic_cast<const ValueControl*> (control);
-    const bool isQuiet = control != nullptr && main.isParentOf (control) && (value == nullptr || ! (value->isOnLink() || value->modTarget() == ModTarget::texture));
+    const bool isQuiet = control != nullptr && main.isParentOf (control) && control != &main.random && dynamic_cast<const NameLock*> (control) == nullptr && (value == nullptr || ! (value->isOnLink() || value->modTarget() == ModTarget::texture));
     hoverHint = control != nullptr && ! isQuiet ? control->getHelpText() : juce::String {};
     updateHint();
 }
@@ -289,6 +300,7 @@ void NebulaEditor::timerCallback()
         updates->look();
         showUpdates();
     }
+    showLocks();
     showModulation();
     const double now = juce::Time::getMillisecondCounterHiRes();
     if (leftControl > 0.0 && now - leftControl > 150.0)
@@ -325,6 +337,7 @@ void NebulaEditor::timerCallback()
     menu.advance (juce::jmin (0.05f, passed));
     header.settings.advance (juce::jmin (0.05f, passed));
     fx.fade (juce::jmin (0.05f, passed));
+    main.random.advance (juce::jmin (0.05f, passed));
     if (fade.isMoving() || browserFade.isMoving() || aboutFade.isMoving())
     {
         fade.advance (juce::jmin (0.05f, passed));
@@ -562,8 +575,41 @@ void NebulaEditor::showUpdates()
 
 void NebulaEditor::showSetup() { about.setSetup (setupOf (processor, nebula.graphicsCard()), nebula.framesPerSecond()); }
 
+void NebulaEditor::showLocks()
+{
+    if (const int now = processor.locks.version(); std::exchange (shownLocks, now) == now)
+        return;
+    for (auto* lock : nameLocks)
+        lock->showState();
+    main.random.setHelpText (processor.locks.isEmpty() ? "A new sound on every throw" : "A new sound, except what is locked");
+}
+
+void NebulaEditor::drawSound()
+{
+    constexpr std::size_t mostDraws = 50;
+    const auto preset = processor.preset();
+    if (! isRandomSound (preset))
+        draws.clear();   // another preset was loaded since
+    else if (draws.size() == mostDraws)
+        draws.erase (draws.begin());
+    const auto now = processor.capturePreset ({}, {});
+    draws.push_back ({ now, preset });
+    processor.loadPreset (randomSound (now, processor.locks, juce::Random::getSystemRandom()));
+    showPreset();
+    browser.follow();
+}
+
 void NebulaEditor::stepPreset (int step)
 {
+    if (step < 0 && ! draws.empty() && isRandomSound (processor.preset()))
+    {
+        const auto before = std::move (draws.back());
+        draws.pop_back();
+        processor.loadPreset (before.sound);
+        processor.setPreset (before.preset);
+        showPreset();
+        return browser.follow();
+    }
     library.refresh();
     const auto all = browser.steps();
     const auto current = processor.preset();
@@ -578,7 +624,8 @@ void NebulaEditor::stepPreset (int step)
 void NebulaEditor::showPreset()
 {
     const auto preset = processor.preset();
-    header.setPreset (preset.name, preset.artist, preset.name.isNotEmpty() && processor.differsFrom (preset));
+    header.setPreset (preset, preset.name.isNotEmpty() && processor.differsFrom (preset));
+    header.setGoesBack (! draws.empty() && isRandomSound (preset));
 }
 
 void NebulaEditor::applyFade()

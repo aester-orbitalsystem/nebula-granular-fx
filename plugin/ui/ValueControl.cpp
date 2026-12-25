@@ -154,6 +154,9 @@ void ValueControl::showLinks()
         {
             now.amounts[static_cast<std::size_t> (lfo)] = links->amount ({ lfo, target });
             now.depths[static_cast<std::size_t> (lfo)] = links->depth (lfo);
+            // In steps too small to see, so that a still LFO redraws nothing.
+            if (now.amounts[static_cast<std::size_t> (lfo)].has_value())
+                now.values[static_cast<std::size_t> (lfo)] = 0.002f * std::round (500.0f * links->value (lfo));
         }
     if (links->carry.has_value())
     {
@@ -184,16 +187,16 @@ int ValueControl::numLinks() const
     return static_cast<int> (std::count_if (look.amounts.begin(), look.amounts.end(), [] (const auto& amount) { return amount.has_value(); }));
 }
 
+float ValueControl::placeWith (float shift) const
+{
+    Modulation m;
+    m.add (target, shift);
+    return movedByLfos (parameter(), target, synced && second != nullptr, m);
+}
+
 std::pair<float, float> ValueControl::reach (int lfo, float amount) const
 {
-    const float far = std::abs (amount * links->depth (lfo));
-    const auto placeWith = [&] (float shift)
-    {
-        Modulation m;
-        m.add (target, shift);
-        return movedByLfos (parameter(), target, synced && second != nullptr, m);
-    };
-    const float a = placeWith (-far), b = placeWith (far);
+    const float far = std::abs (amount * links->depth (lfo)), a = placeWith (-far), b = placeWith (far);
     return { juce::jmin (a, b), juce::jmax (a, b) };
 }
 
@@ -210,7 +213,7 @@ std::vector<ValueControl::Reach> ValueControl::reaches (bool withCarried) const
         if (! amount.has_value())
             continue;
         const auto [from, to] = reach (lfo, *amount);
-        result.push_back ({ lfo, *amount, from, to });
+        result.push_back ({ lfo, *amount, from, to, placeWith (*amount * links->value (lfo)) });
     }
     return result;
 }

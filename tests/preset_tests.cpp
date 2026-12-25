@@ -779,6 +779,9 @@ TEST_CASE ("a random sound names real settings with values they accept, and leav
     set (p, nebula::id::outLevel, "2");
     set (p, nebula::id::pitch, "5");
     set (p, nebula::id::monoLow, "90");
+    set (p, nebula::id::recastScale, "MINOR");
+    set (p, nebula::id::recastKey, "A");
+    set (p, nebula::id::recastRetune, "200");
     p.parameter (nebula::id::sync).setValueNotifyingHost (1.0f);
     p.parameter (nebula::id::cleanLowOn).setValueNotifyingHost (1.0f);
     p.parameter (nebula::id::freeze).setValueNotifyingHost (1.0f);
@@ -809,6 +812,9 @@ TEST_CASE ("a random sound names real settings with values they accept, and leav
         CHECK (shown (p, nebula::id::outLevel) == "2.0");
         CHECK (shown (p, nebula::id::pitch) == "+5");
         CHECK (shown (p, nebula::id::monoLow) == "90");
+        CHECK (shown (p, nebula::id::recastScale) == "MINOR");
+        CHECK (shown (p, nebula::id::recastKey) == "A");
+        CHECK (shown (p, nebula::id::recastRetune).getIntValue() == 200);
         for (const auto& id : { nebula::id::sync, nebula::id::cleanLowOn, nebula::id::freeze, nebula::id::bypass })
             CHECK (p.parameter (id).getValue() == 1.0f);
     }

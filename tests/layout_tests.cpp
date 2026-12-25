@@ -266,8 +266,10 @@ TEST_CASE ("FX stands on the grid, whatever is open")
         dynamic_cast<juce::Button&> (w.control (open)).onClick();
         checkRow (w, w.panelOf (knob));
     }
-    checkPanel (w, w.panelOf ("recastAmount"), 0, 3, false);
-    checkPanel (w, w.panelOf ("siftAmount"), 3, 6, false);
+    checkPanel (w, w.panelOf ("recastAmount"), 0, 4, false);
+    checkPanel (w, w.panelOf ("siftAmount"), 4, 6, false);
+    CHECK_AT ("MATTER", w.place (w.control ("recastMatter")).getX(), w.place (w.panelOf ("recastAmount")).getX() + grid::padding);
+    checkRight (w, w.control ("recastKey"), w.panelOf ("recastAmount"));
 
     auto& spectral = w.panelOf ("siftAmount");
     const auto knobs = w.knobs (spectral);

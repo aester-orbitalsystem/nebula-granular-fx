@@ -48,7 +48,7 @@ private:
 class EffectPanel : public juce::Component
 {
 public:
-    static constexpr float openWidth = grid::columnsWidth (3), height = grid::lowerHeight;
+    static constexpr float openWidth = grid::columnsWidth (4), height = grid::lowerHeight;
 
     EffectPanel (NebulaProcessor&, const LfoLinks&, const juce::String& name, const juce::ParameterID& on);
     void setSynced (bool synced) { effect->setSynced (synced); }
@@ -72,6 +72,8 @@ protected:
 
     void add (std::vector<Knob*>);
     void repaintPicture();
+    virtual void switched() {}   // on or off
+    bool isOn() const { return effect->isOn(); }
     virtual void drawPicture (juce::Graphics&, juce::Rectangle<float> area, Look) const = 0;
     virtual juce::Rectangle<float> picture() const { return { 20.0f, 74.0f, openWidth - 40.0f, 90.0f }; }
 
@@ -114,8 +116,11 @@ private:
     void drawPicture (juce::Graphics&, juce::Rectangle<float>, Look) const override;
     juce::Rectangle<float> picture() const override { return { 20.0f, 112.0f, openWidth - 40.0f, 72.0f }; }
 
-    ChoiceBox matter;
-    Knob amount, notes, bright;
+    void switched() override { dimWhatWaits(); }
+    void dimWhatWaits();   // KEY and RETUNE, while SCALE has no use for them
+
+    ChoiceBox matter, scale, key;
+    Knob amount, notes, bright, retune;
     struct Line { float pitch = 60.0f, level = 0.0f; };
     std::array<Line, fx::mostNotes> lines {};   // shown
     int numLines = 5;

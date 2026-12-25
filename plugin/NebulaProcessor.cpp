@@ -47,6 +47,7 @@ NebulaProcessor::NebulaProcessor()
       state (*this, nullptr, "Nebula", nebula::createParameterLayout())
 {
     engine.setVisualFeed (&feed);
+    locks.onChange = [this] { updateHostDisplay (ChangeDetails {}.withNonParameterStateChanged (true)); };
     // The parameter's own default is 50 %, which projects and presets of alpha 1 count on when they leave it out.
     for (int number = 1; number <= nebula::numLfos; ++number)
         parameter (nebula::id::lfo (number, "Depth")).setValueNotifyingHost (1.0f);

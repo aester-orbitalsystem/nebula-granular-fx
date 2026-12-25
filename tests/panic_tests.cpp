@@ -55,7 +55,11 @@ TEST_CASE ("PANIC ends every tail at once, whatever is on")
             p.cleanLowHz = cleanLowHz;
             const auto without = play (p, in, in.size(), 480), with = play (p, in, 2 * rate + 4800, 480);
             CHECK (peakBetween (without.left, 2.2, 5.0) > 0.01f);
-            CHECK (peakBetween (with.left, 2.12, 5.0) < 1.0e-6f);
+            // PITCH keeps the clean lows of the input back for a while.
+            nebula::GrainEngine late;
+            late.setParams (p);
+            late.prepare ({});
+            CHECK (peakBetween (with.left, 2.12 + (cleanLowHz > 0.0f ? static_cast<double> (late.latency()) / rate : 0.0), 5.0) < 1.0e-6f);
             CHECK (largestStep (with.left) < 1.2f * largestStep (without.left) + 0.01f);   // no click
         }
 }

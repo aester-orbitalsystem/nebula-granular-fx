@@ -17,10 +17,9 @@ else()
   target_compile_options(nebula_warnings INTERFACE -Wall -Wextra -Wpedantic -Wconversion -Wno-sign-conversion)
 endif()
 
-# The engine. No JUCE. Its only dependency is the header-only transposer.
-add_library(nebula_dsp STATIC dsp/GrainEngine.cpp dsp/algorithms/Afterimage.cpp dsp/algorithms/Halo.cpp dsp/algorithms/Tide.cpp dsp/fx/Aurora.cpp dsp/fx/Comb.cpp dsp/fx/FxChain.cpp dsp/fx/Recast.cpp dsp/fx/Sift.cpp dsp/fx/Sink.cpp dsp/fx/Smear.cpp dsp/modulation/LfoShapes.cpp dsp/output/GlobalTranspose.cpp)
+# The engine. No JUCE, and no other dependency.
+add_library(nebula_dsp STATIC dsp/GrainEngine.cpp dsp/algorithms/Afterimage.cpp dsp/algorithms/Halo.cpp dsp/algorithms/Tide.cpp dsp/fx/Aurora.cpp dsp/fx/Comb.cpp dsp/fx/FxChain.cpp dsp/fx/Recast.cpp dsp/fx/Sift.cpp dsp/fx/Sink.cpp dsp/fx/Smear.cpp dsp/modulation/LfoShapes.cpp dsp/output/GlobalTranspose.cpp dsp/output/TimbreTranspose.cpp)
 target_include_directories(nebula_dsp PUBLIC dsp)
-target_include_directories(nebula_dsp SYSTEM PRIVATE third_party/signalsmith)
 set_target_properties(nebula_dsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(nebula_dsp PRIVATE nebula_warnings)
 

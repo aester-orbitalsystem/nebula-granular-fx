@@ -320,12 +320,52 @@ TEST_CASE ("the plugin tells the host how late it is")
     CHECK (plugin.getLatencySamples() == 144);   // 3 ms, for the limiters
 }
 
+TEST_CASE ("PITCH tells the host its delay, and gives it back once the song has stopped")
+{
+    NebulaProcessor saved;
+    set (saved, "pitch", "+7");
+    saved.prepareToPlay (48000.0, 512);
+    const int late = saved.getLatencySamples();
+    CHECK (late > 48 * 200);
+    CHECK (late < 48 * 300);
+
+    Host host;
+    NebulaProcessor p;
+    p.setPlayHead (&host);
+    p.setPlayConfigDetails (2, 2, 48000, 512);
+    p.prepareToPlay (48000.0, 512);
+    juce::AudioBuffer<float> audio (2, 512);
+    juce::MidiBuffer midi;
+    const auto play = [&] (bool song, double seconds)
+    {
+        juce::AudioPlayHead::PositionInfo info;
+        info.setBpm (120.0);
+        info.setPpqPosition (0.0);
+        info.setIsPlaying (song);
+        host.position = info;
+        for (int i = 0; i < static_cast<int> (seconds * 48000.0 / 512.0); ++i)
+        {
+            audio.clear();
+            p.processBlock (audio, midi);
+        }
+        return p.getLatencySamples();
+    };
+    CHECK (play (true, 0.5) == 144);
+    set (p, "pitch", "-3");
+    CHECK (play (true, 0.5) == late);
+    set (p, "pitch", "0");
+    CHECK (play (true, 4.0) == late);   // a host stumbles when the delay changes while it plays
+    CHECK (play (false, 0.5) == 144);
+}
+
 TEST_CASE ("a plugin switched off in the host stays in time with the other tracks")
 {
-    for (int channels : { 1, 2 })
+    for (const auto& [channels, pitch] : { std::pair { 1, "0" }, std::pair { 2, "0" }, std::pair { 2, "+7" } })
     {
         CAPTURE (channels);
+        CAPTURE (pitch);
         NebulaProcessor p;
+        set (p, "pitch", pitch);
         set (p, "mix", "0");   // on or off, only the dry sound leaves
         p.setPlayConfigDetails (channels, 2, 48000, 64);
         p.prepareToPlay (48000, 64);
@@ -361,6 +401,7 @@ TEST_CASE ("BYPASS lets the dry sound through as late as before, and comes and g
             CAPTURE (block);
             NebulaProcessor p;
             set (p, "mix", "100");
+            set (p, "pitch", channels == 1 ? "0" : "+7");
             set (p, "outLevel", "-inf");   // on, it is silent. IN and OUT do not count while it is bypassed.
             p.setPlayConfigDetails (channels, 2, 48000, block);
             p.prepareToPlay (48000, block);
